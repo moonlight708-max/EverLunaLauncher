@@ -7,6 +7,7 @@ enum class PcAppType(val defaultTitle: String) {
     SETTINGS("Settings"),
     PHOTOS("Hydro Photos"),
     MEDIA_PLAYER("Media Player"),
+    MUSIC_PLAYER("Hydro Music"),
     NOTEPAD("Notepad"),
     TERMINAL("HydroShell"),
     CALCULATOR("Calculator"),
@@ -163,3 +164,33 @@ data class ClipboardFileOp(
     val paths: List<String>,
     val isCut: Boolean
 )
+
+data class AudioTrack(
+    val path: String,
+    val title: String,
+    val artist: String = "Unknown Artist",
+    val durationMs: Long = 0L,
+    val sizeBytes: Long = 0L
+)
+
+enum class MusicRepeatMode(val label: String) {
+    OFF("Repeat Off"),
+    ALL("Repeat All"),
+    ONE("Repeat One")
+}
+
+data class MusicPlaybackState(
+    val libraryTracks: List<AudioTrack> = emptyList(),
+    val queue: List<AudioTrack> = emptyList(),
+    val currentIndex: Int = -1,
+    val isPlaying: Boolean = false,
+    val positionMs: Long = 0L,
+    val durationMs: Long = 0L,
+    val isShuffle: Boolean = false,
+    val repeatMode: MusicRepeatMode = MusicRepeatMode.ALL,
+    val volume: Float = 0.85f,
+    val isActiveSession: Boolean = false
+) {
+    val currentTrack: AudioTrack?
+        get() = queue.getOrNull(currentIndex)
+}

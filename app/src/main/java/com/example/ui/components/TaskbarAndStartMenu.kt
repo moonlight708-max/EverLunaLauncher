@@ -41,6 +41,9 @@ import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
 import androidx.compose.material.icons.rounded.Mouse
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -76,6 +79,7 @@ import androidx.compose.ui.unit.sp
 import com.example.data.LauncherSettingsState
 import com.example.model.DeviceFileItem
 import com.example.model.InstalledApp
+import com.example.model.MusicPlaybackState
 import com.example.model.OrientationMode
 import com.example.model.PcAppType
 import com.example.model.PcWindow
@@ -104,6 +108,7 @@ import java.util.Calendar
 fun Windows11Taskbar(
     uiState: DesktopUiState,
     settings: LauncherSettingsState,
+    musicState: MusicPlaybackState,
     onStartClick: () -> Unit,
     onSearchClick: () -> Unit,
     onTaskViewClick: () -> Unit,
@@ -114,6 +119,8 @@ fun Windows11Taskbar(
     onWindowTaskbarClick: (String) -> Unit,
     onLaunchAndroidApp: (String) -> Unit,
     onToggleTrackpad: () -> Unit,
+    onToggleMusicPlayPause: () -> Unit,
+    onStopMusic: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeDesktopWindows = uiState.windows.filter { it.desktopId == uiState.activeDesktop }
@@ -123,6 +130,7 @@ fun Windows11Taskbar(
         PcAppType.BROWSER,
         PcAppType.PHOTOS,
         PcAppType.MEDIA_PLAYER,
+        PcAppType.MUSIC_PLAYER,
         PcAppType.TERMINAL,
         PcAppType.SETTINGS
     )
@@ -277,6 +285,56 @@ fun Windows11Taskbar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
+            // Persistent Music Mini-Pill with Close/Stop Button in Tray
+            val trayTrack = musicState.currentTrack
+            if (musicState.isActiveSession && trayTrack != null) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .height(34.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(HydroCyan.copy(alpha = 0.16f))
+                        .border(1.dp, HydroCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
+                        .clickable { onOpenPcApp(PcAppType.MUSIC_PLAYER) }
+                        .padding(horizontal = 7.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.MusicNote,
+                        contentDescription = null,
+                        tint = RoyalGold,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text(
+                        text = trayTrack.title,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = PneumaIce,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.width(74.dp)
+                    )
+                    Icon(
+                        imageVector = if (musicState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (musicState.isPlaying) "Pause Music" else "Play Music",
+                        tint = HydroCyan,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onToggleMusicPlayPause)
+                    )
+                    Icon(
+                        imageVector = Icons.Rounded.Close,
+                        contentDescription = "Stop Music",
+                        tint = WindowCloseRed,
+                        modifier = Modifier
+                            .size(18.dp)
+                            .clip(CircleShape)
+                            .clickable(onClick = onStopMusic)
+                            .testTag("taskbar_music_stop_button")
+                    )
+                }
+            }
+
             // Virtual Trackpad & PC Cursor Quick Toggle
             Box(
                 contentAlignment = Alignment.Center,

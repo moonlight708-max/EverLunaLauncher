@@ -2,16 +2,22 @@ package com.example.viewmodel
 
 import android.app.Application
 import android.content.Intent
+import android.media.AudioAttributes
+import android.media.MediaPlayer
+import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.LauncherPreferences
 import com.example.data.LauncherSettingsState
 import com.example.data.SystemRepository
+import com.example.model.AudioTrack
 import com.example.model.ClipboardFileOp
 import com.example.model.DesktopShortcut
 import com.example.model.DeviceFileItem
 import com.example.model.InstalledApp
 import com.example.model.MimeCategory
+import com.example.model.MusicPlaybackState
+import com.example.model.MusicRepeatMode
 import com.example.model.OrientationMode
 import com.example.model.PcAppType
 import com.example.model.PcWindow
@@ -23,6 +29,7 @@ import com.example.model.TaskbarAlignment
 import com.example.model.VirtualDesktopId
 import com.example.model.WallpaperTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -31,6 +38,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
 
@@ -81,24 +89,32 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     private val _uiState = MutableStateFlow(DesktopUiState())
     val uiState: StateFlow<DesktopUiState> = _uiState.asStateFlow()
 
+    private val _musicState = MutableStateFlow(MusicPlaybackState())
+    val musicState: StateFlow<MusicPlaybackState> = _musicState.asStateFlow()
+
+    private var musicPlayer: MediaPlayer? = null
+    private var musicProgressJob: Job? = null
+
     private var topZIndex = 10
 
     val builtInShortcuts: List<DesktopShortcut> = listOf(
         DesktopShortcut("sc_this_pc", "This PC", PcAppType.THIS_PC, col = 0, row = 0),
         DesktopShortcut("sc_photos", "Hydro Photos", PcAppType.PHOTOS, col = 0, row = 1),
         DesktopShortcut("sc_media", "Media Player", PcAppType.MEDIA_PLAYER, col = 0, row = 2),
-        DesktopShortcut("sc_browser", "HydroEdge", PcAppType.BROWSER, col = 0, row = 3),
-        DesktopShortcut("sc_settings", "Settings", PcAppType.SETTINGS, col = 1, row = 0),
-        DesktopShortcut("sc_notepad", "Notepad", PcAppType.NOTEPAD, col = 1, row = 1),
-        DesktopShortcut("sc_terminal", "HydroShell", PcAppType.TERMINAL, col = 1, row = 2),
-        DesktopShortcut("sc_calc", "Calculator", PcAppType.CALCULATOR, col = 1, row = 3),
-        DesktopShortcut("sc_taskmgr", "Task Manager", PcAppType.TASK_MANAGER, col = 2, row = 0),
-        DesktopShortcut("sc_recycle", "Recycle Bin", PcAppType.RECYCLE_BIN, col = 2, row = 1)
+        DesktopShortcut("sc_music", "Hydro Music", PcAppType.MUSIC_PLAYER, col = 0, row = 3),
+        DesktopShortcut("sc_browser", "HydroEdge", PcAppType.BROWSER, col = 1, row = 0),
+        DesktopShortcut("sc_settings", "Settings", PcAppType.SETTINGS, col = 1, row = 1),
+        DesktopShortcut("sc_notepad", "Notepad", PcAppType.NOTEPAD, col = 1, row = 2),
+        DesktopShortcut("sc_terminal", "HydroShell", PcAppType.TERMINAL, col = 1, row = 3),
+        DesktopShortcut("sc_calc", "Calculator", PcAppType.CALCULATOR, col = 2, row = 0),
+        DesktopShortcut("sc_taskmgr", "Task Manager", PcAppType.TASK_MANAGER, col = 2, row = 1),
+        DesktopShortcut("sc_recycle", "Recycle Bin", PcAppType.RECYCLE_BIN, col = 2, row = 2)
     )
 
     init {
         refreshPermissionsAndSystem()
         loadInstalledApps()
+        loadAudioLibrary()
         startTelemetryTicker()
     }
 
@@ -117,6 +133,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             val granted = repository.hasAllFilesAccess()
             val volumes = repository.getStorageVolumes()
             val recent = if (granted) repository.getRecentMediaFiles(8) else emptyList()
+            val audioTracks = repository.loadDeviceAudioTracks()
             val telemetry = repository.readTelemetry()
             _uiState.update {
                 it.copy(
@@ -125,6 +142,10 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                     recentFiles = recent,
                     telemetry = telemetry
                 )
+            }
+            _musicState.update { state ->
+                val activeQueue = if (state.queue.isEmpty()) audioTracks else state.queue
+                state.copy(libraryTracks = audioTracks, queue = activeQueue)
             }
         }
     }
@@ -191,6 +212,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             PcAppType.THIS_PC -> 820f to 470f
             PcAppType.SETTINGS -> 780f to 470f
             PcAppType.PHOTOS, PcAppType.MEDIA_PLAYER -> 760f to 460f
+            PcAppType.MUSIC_PLAYER -> 740f to 460f
             PcAppType.BROWSER -> 840f to 480f
             PcAppType.TERMINAL -> 680f to 400f
             PcAppType.NOTEPAD -> 640f to 420f
@@ -220,6 +242,10 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         when (item.mimeCategory) {
             MimeCategory.IMAGE -> openApp(PcAppType.PHOTOS, item.path, item.name)
             MimeCategory.VIDEO -> openApp(PcAppType.MEDIA_PLAYER, item.path, item.name)
+            MimeCategory.AUDIO -> {
+                playAudioFilePath(item.path)
+                openApp(PcAppType.MUSIC_PLAYER, item.path, item.name)
+            }
             MimeCategory.TEXT -> openApp(PcAppType.NOTEPAD, item.path, item.name)
             else -> {
                 repository.openFileExternally(item.path).onFailure {
@@ -617,5 +643,250 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             delay(2600L)
             _uiState.update { if (it.toastMessage == msg) it.copy(toastMessage = null) else it }
         }
+    }
+
+    // --- Persistent Background Music Engine (keeps playing when Music window tab is closed) ---
+
+    fun loadAudioLibrary() {
+        viewModelScope.launch(Dispatchers.IO) {
+            val tracks = repository.loadDeviceAudioTracks()
+            _musicState.update { state ->
+                val queue = if (state.queue.isEmpty()) tracks else state.queue
+                state.copy(libraryTracks = tracks, queue = queue)
+            }
+        }
+    }
+
+    fun playAudioFilePath(filePath: String) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val file = File(filePath)
+            if (!file.exists()) return@launch
+            val existingLibrary = _musicState.value.libraryTracks
+            val siblingAudio = repository.getSiblingMediaFiles(filePath, MimeCategory.AUDIO)
+                .map { repository.buildAudioTrackFromFile(File(it.path)) }
+            val merged = (existingLibrary + siblingAudio).distinctBy { it.path }
+            val target = merged.firstOrNull { it.path == filePath } ?: repository.buildAudioTrackFromFile(file)
+            val queue = if (siblingAudio.any { it.path == filePath }) siblingAudio else (listOf(target) + merged).distinctBy { it.path }
+            withContext(Dispatchers.Main) {
+                playAudioTrack(target, queue)
+            }
+        }
+    }
+
+    fun playPickedAudioUri(uri: Uri) {
+        viewModelScope.launch(Dispatchers.IO) {
+            repository.importAudioFromUri(uri)
+                .onSuccess { track ->
+                    val updatedLib = (listOf(track) + _musicState.value.libraryTracks).distinctBy { it.path }
+                    _musicState.update { it.copy(libraryTracks = updatedLib) }
+                    withContext(Dispatchers.Main) {
+                        playAudioTrack(track, updatedLib)
+                    }
+                }
+                .onFailure { err ->
+                    showToast(err.message ?: "Unable to open audio file")
+                }
+        }
+    }
+
+    fun playAudioTrack(track: AudioTrack, newQueue: List<AudioTrack>? = null) {
+        val queue = newQueue ?: _musicState.value.queue.ifEmpty { _musicState.value.libraryTracks }.ifEmpty { listOf(track) }
+        val index = queue.indexOfFirst { it.path == track.path }.let { if (it >= 0) it else 0 }
+
+        releaseMusicPlayerOnly()
+        val vol = _musicState.value.volume
+
+        runCatching {
+            val mp = MediaPlayer().apply {
+                setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_MEDIA)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                        .build()
+                )
+                setDataSource(track.path)
+                setVolume(vol, vol)
+                setOnPreparedListener { player ->
+                    val totalDur = player.duration.toLong().coerceAtLeast(track.durationMs)
+                    player.start()
+                    _musicState.update {
+                        it.copy(
+                            queue = queue,
+                            currentIndex = index,
+                            isPlaying = true,
+                            positionMs = 0L,
+                            durationMs = totalDur,
+                            isActiveSession = true
+                        )
+                    }
+                    startMusicProgressLoop()
+                }
+                setOnCompletionListener {
+                    handleTrackCompletion()
+                }
+                setOnErrorListener { _, _, _ ->
+                    showToast("Playback error for ${track.title}")
+                    _musicState.update { it.copy(isPlaying = false) }
+                    true
+                }
+                prepareAsync()
+            }
+            musicPlayer = mp
+            _musicState.update {
+                it.copy(
+                    queue = queue,
+                    currentIndex = index,
+                    isPlaying = false,
+                    positionMs = 0L,
+                    durationMs = track.durationMs,
+                    isActiveSession = true
+                )
+            }
+        }.onFailure { err ->
+            showToast(err.message ?: "Failed to play ${track.title}")
+        }
+    }
+
+    private fun handleTrackCompletion() {
+        val st = _musicState.value
+        when (st.repeatMode) {
+            MusicRepeatMode.ONE -> {
+                val track = st.currentTrack ?: return
+                playAudioTrack(track, st.queue)
+            }
+            MusicRepeatMode.ALL -> {
+                if (st.queue.isNotEmpty()) nextMusicTrack()
+            }
+            MusicRepeatMode.OFF -> {
+                if (st.currentIndex in 0 until (st.queue.size - 1)) {
+                    nextMusicTrack()
+                } else {
+                    _musicState.update { it.copy(isPlaying = false, positionMs = 0L) }
+                }
+            }
+        }
+    }
+
+    fun toggleMusicPlayPause() {
+        val mp = musicPlayer
+        val st = _musicState.value
+        if (mp == null) {
+            val fallback = st.currentTrack ?: st.libraryTracks.firstOrNull()
+            if (fallback != null) playAudioTrack(fallback, st.queue.ifEmpty { st.libraryTracks })
+            return
+        }
+        runCatching {
+            if (mp.isPlaying) {
+                mp.pause()
+                _musicState.update { it.copy(isPlaying = false) }
+            } else {
+                mp.start()
+                _musicState.update { it.copy(isPlaying = true, isActiveSession = true) }
+                startMusicProgressLoop()
+            }
+        }
+    }
+
+    fun nextMusicTrack() {
+        val st = _musicState.value
+        if (st.queue.isEmpty()) return
+        val nextIdx = if (st.isShuffle && st.queue.size > 1) {
+            val candidates = st.queue.indices.filter { it != st.currentIndex }
+            candidates.random()
+        } else {
+            (st.currentIndex + 1) % st.queue.size
+        }
+        playAudioTrack(st.queue[nextIdx], st.queue)
+    }
+
+    fun previousMusicTrack() {
+        val st = _musicState.value
+        if (st.queue.isEmpty()) return
+        if (st.positionMs > 3500L) {
+            seekMusicTo(0L)
+            return
+        }
+        val prevIdx = if (st.currentIndex - 1 < 0) st.queue.lastIndex else st.currentIndex - 1
+        playAudioTrack(st.queue[prevIdx], st.queue)
+    }
+
+    fun seekMusicTo(posMs: Long) {
+        runCatching {
+            musicPlayer?.seekTo(posMs.toInt())
+            _musicState.update { it.copy(positionMs = posMs.coerceAtLeast(0L)) }
+        }
+    }
+
+    fun toggleMusicShuffle() {
+        _musicState.update { it.copy(isShuffle = !it.isShuffle) }
+    }
+
+    fun cycleMusicRepeat() {
+        _musicState.update { st ->
+            val next = when (st.repeatMode) {
+                MusicRepeatMode.OFF -> MusicRepeatMode.ALL
+                MusicRepeatMode.ALL -> MusicRepeatMode.ONE
+                MusicRepeatMode.ONE -> MusicRepeatMode.OFF
+            }
+            st.copy(repeatMode = next)
+        }
+    }
+
+    fun setMusicVolume(volume: Float) {
+        val clamped = volume.coerceIn(0f, 1f)
+        runCatching { musicPlayer?.setVolume(clamped, clamped) }
+        _musicState.update { it.copy(volume = clamped) }
+    }
+
+    fun stopAndDismissMusic() {
+        releaseMusicPlayerOnly()
+        _musicState.update {
+            it.copy(
+                currentIndex = -1,
+                isPlaying = false,
+                positionMs = 0L,
+                durationMs = 0L,
+                isActiveSession = false
+            )
+        }
+        showToast("Music playback stopped")
+    }
+
+    private fun startMusicProgressLoop() {
+        musicProgressJob?.cancel()
+        musicProgressJob = viewModelScope.launch {
+            while (true) {
+                val mp = musicPlayer
+                if (mp != null && runCatching { mp.isPlaying }.getOrDefault(false)) {
+                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    val dur = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                    _musicState.update {
+                        it.copy(
+                            positionMs = pos.coerceAtLeast(0L),
+                            durationMs = if (dur > 0L) dur else it.durationMs,
+                            isPlaying = true
+                        )
+                    }
+                }
+                delay(300L)
+            }
+        }
+    }
+
+    private fun releaseMusicPlayerOnly() {
+        musicProgressJob?.cancel()
+        musicProgressJob = null
+        runCatching {
+            musicPlayer?.stop()
+        }
+        runCatching {
+            musicPlayer?.release()
+        }
+        musicPlayer = null
+    }
+
+    override fun onCleared() {
+        super.onCleared()
+        releaseMusicPlayerOnly()
     }
 }

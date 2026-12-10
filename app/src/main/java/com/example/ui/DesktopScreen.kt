@@ -31,14 +31,22 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mouse
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.Terminal
 import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -70,6 +78,7 @@ import com.example.model.SettingsTab
 import com.example.ui.apps.BrowserApp
 import com.example.ui.apps.CalculatorApp
 import com.example.ui.apps.MediaPlayerApp
+import com.example.ui.apps.MusicPlayerApp
 import com.example.ui.apps.NotepadApp
 import com.example.ui.apps.PhotosViewerApp
 import com.example.ui.apps.RecycleBinApp
@@ -77,6 +86,8 @@ import com.example.ui.apps.SettingsApp
 import com.example.ui.apps.TaskManagerApp
 import com.example.ui.apps.TerminalApp
 import com.example.ui.apps.ThisPcApp
+import com.example.ui.apps.HydroVinylDisc
+import com.example.ui.apps.formatAudioTime
 import com.example.ui.components.AndroidAppIconImage
 import com.example.ui.components.CalendarFlyout
 import com.example.ui.components.DesktopWindowFrame
@@ -97,8 +108,10 @@ import com.example.ui.theme.HydroEmerald
 import com.example.ui.theme.HydroGlassDark
 import com.example.ui.theme.PneumaIce
 import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.TextMuted
 import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WindowCloseRed
 import com.example.viewmodel.DesktopViewModel
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -110,6 +123,7 @@ fun DesktopScreen(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val musicState by viewModel.musicState.collectAsStateWithLifecycle()
 
     BackHandler(enabled = true) {
         when {
@@ -292,18 +306,34 @@ fun DesktopScreen(
                         }
                     }
 
-                    // Floating Fontaine Desktop Info Widget (rendered underneath windows)
-                    if (settings.showDesktopWidget) {
-                        FontaineDesktopWidget(
-                            telemetry = uiState.telemetry,
-                            virtualScale = settings.virtualScale,
-                            isLiveVideo = settings.wallpaperTheme == com.example.model.WallpaperTheme.CUSTOM_VIDEO,
-                            onScaleClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY) },
-                            onWallpaperClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.PERSONALIZATION) },
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(top = 16.dp, end = 16.dp)
-                        )
+                    // Floating Fontaine Desktop Info Widget + Persistent Lobby Music Mini-Bar (rendered underneath windows)
+                    Column(
+                        horizontalAlignment = Alignment.End,
+                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(top = 16.dp, end = 16.dp)
+                    ) {
+                        if (settings.showDesktopWidget) {
+                            FontaineDesktopWidget(
+                                telemetry = uiState.telemetry,
+                                virtualScale = settings.virtualScale,
+                                isLiveVideo = settings.wallpaperTheme == com.example.model.WallpaperTheme.CUSTOM_VIDEO,
+                                onScaleClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY) },
+                                onWallpaperClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.PERSONALIZATION) }
+                            )
+                        }
+
+                        if (musicState.isActiveSession && musicState.currentTrack != null) {
+                            LobbyMusicWidget(
+                                musicState = musicState,
+                                onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
+                                onPrevious = { viewModel.previousMusicTrack() },
+                                onNext = { viewModel.nextMusicTrack() },
+                                onOpenPlayer = { viewModel.openApp(PcAppType.MUSIC_PLAYER) },
+                                onStopMusic = { viewModel.stopAndDismissMusic() }
+                            )
+                        }
                     }
 
                     // Active Desktop Floating Windows
@@ -388,6 +418,23 @@ fun DesktopScreen(
                                     onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
                                     onSetVideoWallpaper = { viewModel.setVideoWallpaperFromFile(it) },
                                     onUpdateTitle = { viewModel.updateWindowTitle(win.id, it) }
+                                )
+                                PcAppType.MUSIC_PLAYER -> MusicPlayerApp(
+                                    musicState = musicState,
+                                    hasStorageAccess = uiState.hasStorageAccess,
+                                    onRequestStoragePermission = onRequestStoragePermission,
+                                    onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
+                                    onRefreshLibrary = { viewModel.loadAudioLibrary() },
+                                    onPickAudioUri = { viewModel.playPickedAudioUri(it) },
+                                    onPlayTrack = { viewModel.playAudioTrack(it) },
+                                    onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
+                                    onNextTrack = { viewModel.nextMusicTrack() },
+                                    onPreviousTrack = { viewModel.previousMusicTrack() },
+                                    onSeekTo = { viewModel.seekMusicTo(it) },
+                                    onToggleShuffle = { viewModel.toggleMusicShuffle() },
+                                    onCycleRepeat = { viewModel.cycleMusicRepeat() },
+                                    onVolumeChange = { viewModel.setMusicVolume(it) },
+                                    onStopMusic = { viewModel.stopAndDismissMusic() }
                                 )
                                 PcAppType.NOTEPAD -> NotepadApp(
                                     repository = viewModel.repository,
@@ -581,6 +628,7 @@ fun DesktopScreen(
                 Windows11Taskbar(
                     uiState = uiState,
                     settings = settings,
+                    musicState = musicState,
                     onStartClick = { viewModel.toggleStartMenu() },
                     onSearchClick = { viewModel.toggleSearch() },
                     onTaskViewClick = { viewModel.toggleTaskView() },
@@ -590,7 +638,9 @@ fun DesktopScreen(
                     onOpenPcApp = { viewModel.openApp(it) },
                     onWindowTaskbarClick = { viewModel.focusOrRestoreWindow(it) },
                     onLaunchAndroidApp = { viewModel.launchAndroidApp(it) },
-                    onToggleTrackpad = { viewModel.setTrackpadEnabled(!settings.isTrackpadEnabled) }
+                    onToggleTrackpad = { viewModel.setTrackpadEnabled(!settings.isTrackpadEnabled) },
+                    onToggleMusicPlayPause = { viewModel.toggleMusicPlayPause() },
+                    onStopMusic = { viewModel.stopAndDismissMusic() }
                 )
             }
 
@@ -758,6 +808,165 @@ private fun FontaineDesktopWidget(
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LobbyMusicWidget(
+    musicState: com.example.model.MusicPlaybackState,
+    onTogglePlayPause: () -> Unit,
+    onPrevious: () -> Unit,
+    onNext: () -> Unit,
+    onOpenPlayer: () -> Unit,
+    onStopMusic: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val track = musicState.currentTrack ?: return
+    val progress = if (musicState.durationMs > 0L) {
+        (musicState.positionMs.toFloat() / musicState.durationMs.toFloat()).coerceIn(0f, 1f)
+    } else 0f
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .width(235.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(HydroGlassDark.copy(alpha = 0.78f))
+            .border(1.dp, HydroCyan.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
+            .cursorOccluding()
+            .padding(12.dp)
+            .testTag("lobby_music_widget")
+    ) {
+        // Header with Vinyl icon, Title, and prominent Close / Stop Music button
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            HydroVinylDisc(
+                isPlaying = musicState.isPlaying,
+                modifier = Modifier
+                    .size(30.dp)
+                    .clickable(onClick = onOpenPlayer)
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .clickable(onClick = onOpenPlayer)
+            ) {
+                Text(
+                    text = track.title,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = PneumaIce,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = track.artist,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = TextSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            // Turn off music right from the desktop lobby
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(24.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(WindowCloseRed.copy(alpha = 0.22f))
+                    .border(1.dp, WindowCloseRed.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
+                    .clickable(onClick = onStopMusic)
+                    .testTag("lobby_music_stop_button")
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.Close,
+                    contentDescription = "Turn off music",
+                    tint = WindowCloseRed,
+                    modifier = Modifier.size(14.dp)
+                )
+            }
+        }
+
+        // Progress Bar + Time
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            LinearProgressIndicator(
+                progress = { progress },
+                color = HydroCyan,
+                trackColor = FontaineNavy,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(2.dp))
+            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(formatAudioTime(musicState.positionMs), style = MaterialTheme.typography.labelSmall, color = HydroCyan)
+                Text(formatAudioTime(musicState.durationMs), style = MaterialTheme.typography.labelSmall, color = TextMuted)
+            }
+        }
+
+        // Controls Row: Prev, Play/Pause, Next, Open Window, Stop Pill
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(FontaineNavy.copy(alpha = 0.75f))
+                        .clickable(onClick = onPrevious)
+                ) {
+                    Icon(Icons.Rounded.SkipPrevious, contentDescription = "Previous", tint = PneumaIce, modifier = Modifier.size(16.dp))
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(9.dp))
+                        .background(HydroCyan)
+                        .clickable(onClick = onTogglePlayPause)
+                        .testTag("lobby_music_play_pause")
+                ) {
+                    Icon(
+                        imageVector = if (musicState.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                        contentDescription = if (musicState.isPlaying) "Pause" else "Play",
+                        tint = AbyssalMidnight,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(28.dp)
+                        .clip(RoundedCornerShape(7.dp))
+                        .background(FontaineNavy.copy(alpha = 0.75f))
+                        .clickable(onClick = onNext)
+                ) {
+                    Icon(Icons.Rounded.SkipNext, contentDescription = "Next", tint = PneumaIce, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(7.dp))
+                    .background(HydroCyan.copy(alpha = 0.14f))
+                    .clickable(onClick = onOpenPlayer)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open Hydro Music", tint = HydroCyan, modifier = Modifier.size(12.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Open", style = MaterialTheme.typography.labelSmall, color = HydroCyan)
             }
         }
     }

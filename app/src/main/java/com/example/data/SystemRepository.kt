@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.media.MediaMetadataRetriever
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -13,10 +14,13 @@ import android.os.BatteryManager
 import android.os.Build
 import android.os.Environment
 import android.os.StatFs
+import android.provider.MediaStore
+import android.provider.OpenableColumns
 import android.provider.Settings
 import android.webkit.MimeTypeMap
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.example.model.AudioTrack
 import com.example.model.DeviceFileItem
 import com.example.model.FileSortField
 import com.example.model.InstalledApp
@@ -378,6 +382,133 @@ class SystemRepository(private val context: Context) {
             }
         } ?: error("Cannot read selected media")
         Uri.fromFile(target).toString()
+    }
+
+    fun loadDeviceAudioTracks(): List<AudioTrack> {
+        val trackMap = linkedMapOf<String, AudioTrack>()
+
+        // 1. Scan internal imported audio directory (works even before All-Files permission)
+        val importedDir = File(context.filesDir, "music_imports")
+        if (importedDir.exists() && importedDir.isDirectory) {
+            importedDir.listFiles()?.forEach { file ->
+                if (file.isFile && classifyExtension(file.extension) == MimeCategory.AUDIO) {
+                    val track = buildAudioTrackFromFile(file)
+                    trackMap[track.path] = track
+                }
+            }
+        }
+
+        // 2. Scan MediaStore & device folders when storage access is available
+        if (hasAllFilesAccess()) {
+            val projection = arrayOf(
+                MediaStore.Audio.Media.DATA,
+                MediaStore.Audio.Media.TITLE,
+                MediaStore.Audio.Media.ARTIST,
+                MediaStore.Audio.Media.DURATION,
+                MediaStore.Audio.Media.SIZE,
+                MediaStore.Audio.Media.IS_MUSIC
+            )
+            runCatching {
+                context.contentResolver.query(
+                    MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
+                    projection,
+                    "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+                    null,
+                    "${MediaStore.Audio.Media.TITLE} ASC"
+                )?.use { cursor ->
+                    val dataCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DATA)
+                    val titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE)
+                    val artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST)
+                    val durCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+                    val sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.SIZE)
+                    while (cursor.moveToNext()) {
+                        val path = cursor.getString(dataCol) ?: continue
+                        val f = File(path)
+                        if (!f.exists() || !f.isFile) continue
+                        val rawTitle = cursor.getString(titleCol)?.takeIf { it.isNotBlank() } ?: f.nameWithoutExtension
+                        val rawArtist = cursor.getString(artistCol)
+                        val artist = if (rawArtist.isNullOrBlank() || rawArtist == "<unknown>") "Unknown Artist" else rawArtist
+                        val dur = cursor.getLong(durCol).coerceAtLeast(0L)
+                        val size = cursor.getLong(sizeCol).coerceAtLeast(f.length())
+                        trackMap[path] = AudioTrack(
+                            path = path,
+                            title = rawTitle,
+                            artist = artist,
+                            durationMs = dur,
+                            sizeBytes = size
+                        )
+                    }
+                }
+            }
+
+            // Fallback folder scan in Music / Download / Recordings / Audio
+            val root = Environment.getExternalStorageDirectory()
+            val scanDirs = listOf(
+                File(root, Environment.DIRECTORY_MUSIC),
+                File(root, Environment.DIRECTORY_DOWNLOADS),
+                File(root, "Audio"),
+                File(root, "Recordings")
+            )
+            scanDirs.forEach { dir ->
+                if (dir.exists() && dir.isDirectory) {
+                    dir.walkTopDown().maxDepth(3).forEach { file ->
+                        if (file.isFile && !file.name.startsWith(".") && classifyExtension(file.extension) == MimeCategory.AUDIO) {
+                            if (!trackMap.containsKey(file.absolutePath)) {
+                                trackMap[file.absolutePath] = buildAudioTrackFromFile(file)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        return trackMap.values.sortedBy { it.title.lowercase(Locale.getDefault()) }
+    }
+
+    fun buildAudioTrackFromFile(file: File): AudioTrack {
+        var title = file.nameWithoutExtension
+        var artist = "Unknown Artist"
+        var duration = 0L
+        val retriever = MediaMetadataRetriever()
+        runCatching {
+            retriever.setDataSource(file.absolutePath)
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_TITLE)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { title = it }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_ARTIST)
+                ?.takeIf { it.isNotBlank() && it != "<unknown>" }
+                ?.let { artist = it }
+            retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)
+                ?.toLongOrNull()
+                ?.let { duration = it.coerceAtLeast(0L) }
+        }
+        runCatching { retriever.release() }
+        return AudioTrack(
+            path = file.absolutePath,
+            title = title,
+            artist = artist,
+            durationMs = duration,
+            sizeBytes = file.length()
+        )
+    }
+
+    fun importAudioFromUri(sourceUri: Uri): Result<AudioTrack> = runCatching {
+        val dir = File(context.filesDir, "music_imports").apply { mkdirs() }
+        var displayName = "track_${System.currentTimeMillis()}.mp3"
+        context.contentResolver.query(sourceUri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) {
+                val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                if (idx >= 0) {
+                    cursor.getString(idx)?.takeIf { it.isNotBlank() }?.let { displayName = it }
+                }
+            }
+        }
+        val safeName = displayName.replace(Regex("[^a-zA-Z0-9._ -]"), "_")
+        val target = File(dir, safeName)
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            target.outputStream().use { output -> input.copyTo(output) }
+        } ?: error("Cannot open selected audio file")
+        buildAudioTrackFromFile(target)
     }
 
     fun loadInstalledApps(): List<InstalledApp> {

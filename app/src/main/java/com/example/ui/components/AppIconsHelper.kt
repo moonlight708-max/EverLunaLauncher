@@ -16,6 +16,7 @@ import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Language
 import androidx.compose.material.icons.rounded.Memory
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayCircle
 import androidx.compose.material.icons.rounded.Settings
@@ -70,6 +71,11 @@ fun PcAppIconBadge(
             Icons.Rounded.PlayCircle,
             listOf(Color(0xFF6366F1), Color(0xFF0EA5E9)),
             Color.White
+        )
+        PcAppType.MUSIC_PLAYER -> Triple(
+            Icons.Rounded.MusicNote,
+            listOf(Color(0xFF0EA5E9), Color(0xFF8B5CF6)),
+            Color(0xFFF0F9FF)
         )
         PcAppType.NOTEPAD -> Triple(
             Icons.Rounded.Description,
