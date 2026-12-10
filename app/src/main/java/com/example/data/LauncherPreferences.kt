@@ -20,7 +20,7 @@ private val Context.launcherDataStore: DataStore<Preferences> by preferencesData
 )
 
 data class LauncherSettingsState(
-    val virtualScale: Float = 0.68f,
+    val virtualScale: Float = 0.55f,
     val wallpaperTheme: WallpaperTheme = WallpaperTheme.OPERA_EPICLESE,
     val customWallpaperUri: String? = null,
     val customVideoWallpaperUri: String? = null,
@@ -35,6 +35,7 @@ data class LauncherSettingsState(
     val isTrackpadEnabled: Boolean = true,
     val isCursorVisible: Boolean = true,
     val cursorAnimationEnabled: Boolean = true,
+    val cursorSoundEnabled: Boolean = true,
     val showDesktopWidget: Boolean = true,
     val trackpadWidthDp: Float = 268f,
     val trackpadHeightDp: Float = 182f,
@@ -59,6 +60,7 @@ class LauncherPreferences(private val context: Context) {
         val TRACKPAD_ENABLED = booleanPreferencesKey("trackpad_enabled")
         val CURSOR_VISIBLE = booleanPreferencesKey("cursor_visible")
         val CURSOR_ANIMATION = booleanPreferencesKey("cursor_animation_enabled")
+        val CURSOR_SOUND_ENABLED = booleanPreferencesKey("cursor_sound_enabled")
         val SHOW_DESKTOP_WIDGET = booleanPreferencesKey("show_desktop_widget")
         val TRACKPAD_WIDTH_DP = floatPreferencesKey("trackpad_width_dp")
         val TRACKPAD_HEIGHT_DP = floatPreferencesKey("trackpad_height_dp")
@@ -79,13 +81,13 @@ class LauncherPreferences(private val context: Context) {
         } ?: TaskbarAlignment.CENTER
 
         LauncherSettingsState(
-            virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.68f).coerceIn(0.45f, 1.0f),
+            virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.55f).coerceIn(0.45f, 1.0f),
             wallpaperTheme = wallpaper,
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
             customVideoWallpaperUri = prefs[Keys.CUSTOM_VIDEO_URI],
             muteVideoWallpaper = prefs[Keys.MUTE_VIDEO_WALLPAPER] ?: true,
             immersiveFullscreen = prefs[Keys.IMMERSIVE_FULLSCREEN] ?: true,
-            orientationMode = orientation,
+            orientationMode = OrientationMode.LANDSCAPE_PC,
             taskbarAlignment = alignment,
             glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: 0.84f).coerceIn(0.55f, 0.96f),
             userName = prefs[Keys.USER_NAME] ?: "Furina de Fontaine",
@@ -94,6 +96,7 @@ class LauncherPreferences(private val context: Context) {
             isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
             isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
             cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
+            cursorSoundEnabled = prefs[Keys.CURSOR_SOUND_ENABLED] ?: true,
             showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
             trackpadWidthDp = (prefs[Keys.TRACKPAD_WIDTH_DP] ?: 268f).coerceIn(180f, 460f),
             trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 182f).coerceIn(135f, 340f),
@@ -172,6 +175,10 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setCursorAnimationEnabled(enabled: Boolean) {
         context.launcherDataStore.edit { it[Keys.CURSOR_ANIMATION] = enabled }
+    }
+
+    suspend fun setCursorSoundEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { it[Keys.CURSOR_SOUND_ENABLED] = enabled }
     }
 
     suspend fun setShowDesktopWidget(show: Boolean) {

@@ -23,7 +23,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.example.model.OrientationMode
 import com.example.ui.DesktopScreen
 import com.example.ui.components.CursorAndTrackpadLayer
 import com.example.ui.theme.FurinaWinTheme
@@ -35,6 +34,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
         enableEdgeToEdge()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
             window.attributes = window.attributes.apply {
@@ -77,12 +77,8 @@ class MainActivity : ComponentActivity() {
                     applyImmersiveMode(settings.immersiveFullscreen)
                 }
 
-                LaunchedEffect(settings.orientationMode) {
-                    requestedOrientation = when (settings.orientationMode) {
-                        OrientationMode.LANDSCAPE_PC -> ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-                        OrientationMode.AUTO_ROTATE -> ActivityInfo.SCREEN_ORIENTATION_FULL_SENSOR
-                        OrientationMode.PORTRAIT -> ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
-                    }
+                LaunchedEffect(Unit) {
+                    requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
                 }
 
                 FurinaWinTheme {

@@ -72,7 +72,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.model.DesktopShortcut
-import com.example.model.OrientationMode
 import com.example.model.PcAppType
 import com.example.model.SettingsTab
 import com.example.ui.apps.BrowserApp
@@ -399,6 +398,7 @@ fun DesktopScreen(
                                     onPickWallpaperUri = { uri, isVideo -> viewModel.setWallpaperFromPickedUri(uri, isVideo) },
                                     onSetMuteVideoWallpaper = { viewModel.setMuteVideoWallpaper(it) },
                                     onSetCursorAnimationEnabled = { viewModel.setCursorAnimationEnabled(it) },
+                                    onSetCursorSoundEnabled = { viewModel.setCursorSoundEnabled(it) },
                                     onSetShowDesktopWidget = { viewModel.setShowDesktopWidget(it) }
                                 )
                                 PcAppType.PHOTOS -> PhotosViewerApp(
@@ -569,14 +569,7 @@ fun DesktopScreen(
                         uiState = uiState,
                         settings = settings,
                         onToggleImmersive = { viewModel.setImmersiveFullscreen(!settings.immersiveFullscreen) },
-                        onCycleOrientation = {
-                            val next = when (settings.orientationMode) {
-                                OrientationMode.LANDSCAPE_PC -> OrientationMode.AUTO_ROTATE
-                                OrientationMode.AUTO_ROTATE -> OrientationMode.PORTRAIT
-                                OrientationMode.PORTRAIT -> OrientationMode.LANDSCAPE_PC
-                            }
-                            viewModel.setOrientationMode(next)
-                        },
+                        onToggleCursorSound = { viewModel.setCursorSoundEnabled(!settings.cursorSoundEnabled) },
                         onSelectPresetScale = { viewModel.setVirtualScale(it) },
                         onVolumeChange = { viewModel.setVolumeLevel(it) },
                         onOpenDisplaySettings = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY) },

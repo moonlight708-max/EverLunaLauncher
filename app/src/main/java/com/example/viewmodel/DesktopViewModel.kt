@@ -571,6 +571,10 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { preferences.setCursorAnimationEnabled(enabled) }
     }
 
+    fun setCursorSoundEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setCursorSoundEnabled(enabled) }
+    }
+
     fun setShowDesktopWidget(show: Boolean) {
         viewModelScope.launch { preferences.setShowDesktopWidget(show) }
     }

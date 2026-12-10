@@ -831,7 +831,7 @@ fun QuickSettingsFlyout(
     uiState: DesktopUiState,
     settings: LauncherSettingsState,
     onToggleImmersive: () -> Unit,
-    onCycleOrientation: () -> Unit,
+    onToggleCursorSound: () -> Unit,
     onSelectPresetScale: (Float) -> Unit,
     onVolumeChange: (Float) -> Unit,
     onOpenDisplaySettings: () -> Unit,
@@ -882,10 +882,10 @@ fun QuickSettingsFlyout(
                     modifier = Modifier.weight(1f)
                 )
                 QuickTile(
-                    icon = Icons.Rounded.ScreenRotation,
-                    label = settings.orientationMode.label,
-                    active = settings.orientationMode == OrientationMode.LANDSCAPE_PC,
-                    onClick = onCycleOrientation,
+                    icon = Icons.Rounded.VolumeUp,
+                    label = "Click Sound",
+                    active = settings.cursorSoundEnabled,
+                    onClick = onToggleCursorSound,
                     modifier = Modifier.weight(1f)
                 )
             }

@@ -123,6 +123,7 @@ fun SettingsApp(
     onPickWallpaperUri: (Uri, Boolean) -> Unit,
     onSetMuteVideoWallpaper: (Boolean) -> Unit,
     onSetCursorAnimationEnabled: (Boolean) -> Unit,
+    onSetCursorSoundEnabled: (Boolean) -> Unit,
     onSetShowDesktopWidget: (Boolean) -> Unit
 ) {
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
@@ -203,22 +204,16 @@ fun SettingsApp(
                     item {
                         SettingsSectionCard(
                             title = "Screen Orientation",
-                            subtitle = "Choose PC Landscape monitor lock or allow device rotation."
+                            subtitle = "EverLuna Launcher runs exclusively in horizontal PC Landscape mode."
                         ) {
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                OrientationMode.entries.forEach { mode ->
-                                    val selected = settings.orientationMode == mode
-                                    Box(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else HydroSurfaceElevated)
-                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(8.dp))
-                                            .clickable { onSetOrientationMode(mode) }
-                                            .padding(horizontal = 10.dp, vertical = 6.dp)
-                                    ) {
-                                        Text(mode.label, style = MaterialTheme.typography.labelMedium, color = if (selected) HydroCyan else TextPrimary)
-                                    }
-                                }
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(HydroCyan.copy(alpha = 0.2f))
+                                    .border(1.dp, HydroCyan, RoundedCornerShape(8.dp))
+                                    .padding(horizontal = 12.dp, vertical = 6.dp)
+                            ) {
+                                Text("Landscape Locked", style = MaterialTheme.typography.labelMedium, color = HydroCyan)
                             }
                         }
                     }
@@ -498,6 +493,21 @@ fun SettingsApp(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = AbyssalMidnight,
                                     checkedTrackColor = RoyalGold
+                                )
+                            )
+                        }
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "Cursor Click Sound",
+                            subtitle = "Play crisp Hydro acoustic click feedback on Left and Right PC mouse clicks."
+                        ) {
+                            Switch(
+                                checked = settings.cursorSoundEnabled,
+                                onCheckedChange = onSetCursorSoundEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
                                 )
                             )
                         }

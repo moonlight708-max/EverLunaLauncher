@@ -1,11 +1,15 @@
 package com.example.ui.components
 
+import android.media.AudioAttributes
+import android.media.AudioFormat
+import android.media.AudioTrack
 import android.os.SystemClock
 import android.view.InputDevice
 import android.view.MotionEvent
 import android.view.View
 import android.view.ViewConfiguration
 import android.view.ViewGroup
+import java.util.concurrent.Executors
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -102,9 +106,115 @@ import kotlinx.coroutines.launch
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.math.cos
+import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sin
+
+private object CursorClickAudioEngine {
+    private const val SAMPLE_RATE = 22050
+    private val executor = Executors.newSingleThreadExecutor()
+
+    private val leftTrack: AudioTrack? by lazy {
+        createStaticTrack(
+            buildClickSamples(
+                durationMs = 22,
+                fStart = 1650.0,
+                fEnd = 820.0,
+                snapWeight = 0.55,
+                amplitude = 0.42
+            )
+        )
+    }
+
+    private val rightTrack: AudioTrack? by lazy {
+        createStaticTrack(
+            buildClickSamples(
+                durationMs = 28,
+                fStart = 1180.0,
+                fEnd = 640.0,
+                snapWeight = 0.42,
+                amplitude = 0.40
+            )
+        )
+    }
+
+    private fun buildClickSamples(
+        durationMs: Int,
+        fStart: Double,
+        fEnd: Double,
+        snapWeight: Double,
+        amplitude: Double
+    ): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val norm = i.toDouble() / count.toDouble()
+            val freq = fStart + (fEnd - fStart) * norm
+            phase += 2.0 * PI * freq / SAMPLE_RATE.toDouble()
+            val bodyEnv = exp(-norm * 6.5)
+            val snapEnv = exp(-norm * 28.0)
+            val wave = sin(phase) * bodyEnv + (sin(phase * 2.35) * snapWeight * snapEnv)
+            val sample = (wave * amplitude * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun createStaticTrack(samples: ShortArray): AudioTrack? {
+        return runCatching {
+            val bytes = samples.size * 2
+            val attrs = AudioAttributes.Builder()
+                .setUsage(AudioAttributes.USAGE_ASSISTANCE_SONIFICATION)
+                .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            val format = AudioFormat.Builder()
+                .setSampleRate(SAMPLE_RATE)
+                .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                .build()
+            AudioTrack.Builder()
+                .setAudioAttributes(attrs)
+                .setAudioFormat(format)
+                .setTransferMode(AudioTrack.MODE_STATIC)
+                .setBufferSizeInBytes(bytes)
+                .build().apply {
+                    write(samples, 0, samples.size)
+                }
+        }.getOrNull()
+    }
+
+    fun playLeftClick() {
+        executor.execute {
+            runCatching {
+                leftTrack?.let { track ->
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        track.stop()
+                    }
+                    track.reloadStaticData()
+                    track.play()
+                }
+            }
+        }
+    }
+
+    fun playRightClick() {
+        executor.execute {
+            runCatching {
+                rightTrack?.let { track ->
+                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        track.stop()
+                    }
+                    track.reloadStaticData()
+                    track.play()
+                }
+            }
+        }
+    }
+}
 
 /**
  * Inspects the Compose semantics tree of [desktopRootView] in reverse draw order
@@ -287,16 +397,19 @@ fun CursorAndTrackpadLayer(
                 onLeftClick = {
                     clickRippleColor = HydroCyan
                     clickRippleToken++
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchClick(desktopRootView, cursorXpx, cursorYpx)
                 },
                 onRightClick = {
                     clickRippleColor = RoyalGold
                     clickRippleToken++
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playRightClick()
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
                 onLeftButtonDown = {
                     clickRippleColor = HydroCyan
                     clickRippleToken++
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
                 },
                 onLeftButtonUp = { downTime ->
