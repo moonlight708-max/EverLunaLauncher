@@ -1,0 +1,30 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Fontaine Hydro Gold Crown Diamond -->
+    <path
+        android:fillColor="#FACC15"
+        android:pathData="M54,21 L60,29 L54,32 L48,29 Z" />
+    <!-- Top-Left Window Pane -->
+    <path
+        android:fillColor="#7DD3FC"
+        android:pathData="M34,35 L52,35 L52,52 L34,52 Z" />
+    <!-- Top-Right Window Pane -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M56,35 L74,35 L74,52 L56,52 Z" />
+    <!-- Bottom-Left Window Pane -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M34,56 L52,56 L52,73 L34,73 Z" />
+    <!-- Bottom-Right Window Pane -->
+    <path
+        android:fillColor="#0EA5E9"
+        android:pathData="M56,56 L74,56 L74,73 L56,73 Z" />
+    <!-- Hydro Droplet Accent -->
+    <path
+        android:fillColor="#E0F2FE"
+        android:pathData="M54,77 L58.5,83.5 L54,87 L49.5,83.5 Z" />
+</vector>

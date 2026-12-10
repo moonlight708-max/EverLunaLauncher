@@ -1,0 +1,126 @@
+package com.example.data
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.core.stringSetPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.model.OrientationMode
+import com.example.model.TaskbarAlignment
+import com.example.model.WallpaperTheme
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
+
+private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(
+    name = "furina_win_prefs"
+)
+
+data class LauncherSettingsState(
+    val virtualScale: Float = 0.68f,
+    val wallpaperTheme: WallpaperTheme = WallpaperTheme.OPERA_EPICLESE,
+    val customWallpaperUri: String? = null,
+    val immersiveFullscreen: Boolean = true,
+    val orientationMode: OrientationMode = OrientationMode.LANDSCAPE_PC,
+    val taskbarAlignment: TaskbarAlignment = TaskbarAlignment.CENTER,
+    val glassOpacity: Float = 0.84f,
+    val userName: String = "Furina de Fontaine",
+    val pinnedAndroidPackages: Set<String> = emptySet(),
+    val desktopAndroidPackages: Set<String> = emptySet()
+)
+
+class LauncherPreferences(private val context: Context) {
+
+    private object Keys {
+        val VIRTUAL_SCALE = floatPreferencesKey("virtual_scale")
+        val WALLPAPER_THEME = stringPreferencesKey("wallpaper_theme")
+        val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
+        val IMMERSIVE_FULLSCREEN = booleanPreferencesKey("immersive_fullscreen")
+        val ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
+        val TASKBAR_ALIGNMENT = stringPreferencesKey("taskbar_alignment")
+        val GLASS_OPACITY = floatPreferencesKey("glass_opacity")
+        val USER_NAME = stringPreferencesKey("user_name")
+        val PINNED_PACKAGES = stringSetPreferencesKey("pinned_packages")
+        val DESKTOP_PACKAGES = stringSetPreferencesKey("desktop_packages")
+    }
+
+    val settingsFlow: Flow<LauncherSettingsState> = context.launcherDataStore.data.map { prefs ->
+        val wallpaper = prefs[Keys.WALLPAPER_THEME]?.let { name ->
+            WallpaperTheme.entries.firstOrNull { it.name == name }
+        } ?: WallpaperTheme.OPERA_EPICLESE
+
+        val orientation = prefs[Keys.ORIENTATION_MODE]?.let { name ->
+            OrientationMode.entries.firstOrNull { it.name == name }
+        } ?: OrientationMode.LANDSCAPE_PC
+
+        val alignment = prefs[Keys.TASKBAR_ALIGNMENT]?.let { name ->
+            TaskbarAlignment.entries.firstOrNull { it.name == name }
+        } ?: TaskbarAlignment.CENTER
+
+        LauncherSettingsState(
+            virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.68f).coerceIn(0.45f, 1.0f),
+            wallpaperTheme = wallpaper,
+            customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
+            immersiveFullscreen = prefs[Keys.IMMERSIVE_FULLSCREEN] ?: true,
+            orientationMode = orientation,
+            taskbarAlignment = alignment,
+            glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: 0.84f).coerceIn(0.55f, 0.96f),
+            userName = prefs[Keys.USER_NAME] ?: "Furina de Fontaine",
+            pinnedAndroidPackages = prefs[Keys.PINNED_PACKAGES] ?: emptySet(),
+            desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet()
+        )
+    }
+
+    suspend fun setVirtualScale(scale: Float) {
+        context.launcherDataStore.edit { it[Keys.VIRTUAL_SCALE] = scale.coerceIn(0.45f, 1.0f) }
+    }
+
+    suspend fun setWallpaperTheme(theme: WallpaperTheme, customUri: String? = null) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.WALLPAPER_THEME] = theme.name
+            if (customUri != null) {
+                prefs[Keys.CUSTOM_WALLPAPER_URI] = customUri
+            }
+        }
+    }
+
+    suspend fun setImmersiveFullscreen(enabled: Boolean) {
+        context.launcherDataStore.edit { it[Keys.IMMERSIVE_FULLSCREEN] = enabled }
+    }
+
+    suspend fun setOrientationMode(mode: OrientationMode) {
+        context.launcherDataStore.edit { it[Keys.ORIENTATION_MODE] = mode.name }
+    }
+
+    suspend fun setTaskbarAlignment(alignment: TaskbarAlignment) {
+        context.launcherDataStore.edit { it[Keys.TASKBAR_ALIGNMENT] = alignment.name }
+    }
+
+    suspend fun setGlassOpacity(opacity: Float) {
+        context.launcherDataStore.edit { it[Keys.GLASS_OPACITY] = opacity.coerceIn(0.55f, 0.96f) }
+    }
+
+    suspend fun setUserName(name: String) {
+        val clean = name.trim().ifEmpty { "Furina de Fontaine" }
+        context.launcherDataStore.edit { it[Keys.USER_NAME] = clean }
+    }
+
+    suspend fun togglePinnedPackage(packageName: String) {
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[Keys.PINNED_PACKAGES]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(packageName)) current.remove(packageName)
+            prefs[Keys.PINNED_PACKAGES] = current
+        }
+    }
+
+    suspend fun toggleDesktopPackage(packageName: String) {
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[Keys.DESKTOP_PACKAGES]?.toMutableSet() ?: mutableSetOf()
+            if (!current.add(packageName)) current.remove(packageName)
+            prefs[Keys.DESKTOP_PACKAGES] = current
+        }
+    }
+}

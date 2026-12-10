@@ -1,0 +1,626 @@
+package com.example.ui
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Refresh
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.model.DesktopShortcut
+import com.example.model.OrientationMode
+import com.example.model.PcAppType
+import com.example.model.SettingsTab
+import com.example.ui.apps.BrowserApp
+import com.example.ui.apps.CalculatorApp
+import com.example.ui.apps.MediaPlayerApp
+import com.example.ui.apps.NotepadApp
+import com.example.ui.apps.PhotosViewerApp
+import com.example.ui.apps.RecycleBinApp
+import com.example.ui.apps.SettingsApp
+import com.example.ui.apps.TaskManagerApp
+import com.example.ui.apps.TerminalApp
+import com.example.ui.apps.ThisPcApp
+import com.example.ui.components.AndroidAppIconImage
+import com.example.ui.components.CalendarFlyout
+import com.example.ui.components.DesktopWindowFrame
+import com.example.ui.components.FurinaWallpaper
+import com.example.ui.components.LockScreenOverlay
+import com.example.ui.components.PcAppIconBadge
+import com.example.ui.components.QuickSettingsFlyout
+import com.example.ui.components.SearchOverlay
+import com.example.ui.components.StartMenuOverlay
+import com.example.ui.components.TaskViewOverlay
+import com.example.ui.components.Windows11Taskbar
+import com.example.ui.theme.AbyssalMidnight
+import com.example.ui.theme.FontaineNavy
+import com.example.ui.theme.HydroCardBorder
+import com.example.ui.theme.HydroCyan
+import com.example.ui.theme.PneumaIce
+import com.example.ui.theme.TextPrimary
+import com.example.viewmodel.DesktopViewModel
+import kotlin.math.min
+import kotlin.math.roundToInt
+
+@Composable
+fun DesktopScreen(
+    viewModel: DesktopViewModel,
+    onRequestStoragePermission: () -> Unit
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+
+    BackHandler(enabled = true) {
+        when {
+            uiState.isLocked -> Unit
+            uiState.isStartMenuOpen || uiState.isQuickSettingsOpen || uiState.isCalendarOpen ||
+                uiState.isSearchOpen || uiState.isTaskViewOpen || uiState.contextMenu.visible -> {
+                viewModel.closeAllOverlays()
+            }
+            else -> {
+                val topWin = uiState.windows
+                    .filter { it.desktopId == uiState.activeDesktop && !it.isMinimized }
+                    .maxByOrNull { it.zIndex }
+                if (topWin != null) {
+                    viewModel.minimizeWindow(topWin.id)
+                }
+            }
+        }
+    }
+
+    val baseDensity = LocalDensity.current
+    val virtualDensity = remember(baseDensity, settings.virtualScale) {
+        Density(
+            density = baseDensity.density * settings.virtualScale,
+            fontScale = baseDensity.fontScale
+        )
+    }
+
+    // Root container handles optional system bar insets only when immersive fullscreen is OFF
+    val rootModifier = if (settings.immersiveFullscreen) {
+        Modifier
+            .fillMaxSize()
+            .background(AbyssalMidnight)
+    } else {
+        Modifier
+            .fillMaxSize()
+            .background(AbyssalMidnight)
+            .windowInsetsPadding(WindowInsets.navigationBars)
+            .windowInsetsPadding(WindowInsets.displayCutout)
+    }
+
+    CompositionLocalProvider(LocalDensity provides virtualDensity) {
+        Box(modifier = rootModifier) {
+            // Animated Furina Hydro Wallpaper (full-bleed edge-to-edge)
+            FurinaWallpaper(
+                theme = settings.wallpaperTheme,
+                customWallpaperUri = settings.customWallpaperUri,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Desktop Workspace Area (above 48dp Taskbar)
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth()
+                ) {
+                    val desktopWidthDp = maxWidth.value
+                    val desktopHeightDp = maxHeight.value
+                    val currentDensity = LocalDensity.current
+
+                    var marqueeStart by remember { mutableStateOf<Offset?>(null) }
+                    var marqueeEnd by remember { mutableStateOf<Offset?>(null) }
+
+                    // Empty Desktop Interaction Layer (Tap to clear, Long-press for Context Menu, Drag for Marquee)
+                    Box(
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .pointerInput(currentDensity.density) {
+                                detectTapGestures(
+                                    onTap = {
+                                        viewModel.closeAllOverlays()
+                                        viewModel.selectShortcut(null)
+                                    },
+                                    onLongPress = { offset ->
+                                        viewModel.closeAllOverlays()
+                                        viewModel.showContextMenu(
+                                            xDp = (offset.x / currentDensity.density).coerceIn(8f, (desktopWidthDp - 200f).coerceAtLeast(8f)),
+                                            yDp = (offset.y / currentDensity.density).coerceIn(8f, (desktopHeightDp - 220f).coerceAtLeast(8f))
+                                        )
+                                    }
+                                )
+                            }
+                            .pointerInput(Unit) {
+                                detectDragGestures(
+                                    onDragStart = { start ->
+                                        viewModel.closeAllOverlays()
+                                        marqueeStart = start
+                                        marqueeEnd = start
+                                    },
+                                    onDrag = { change, _ ->
+                                        change.consume()
+                                        marqueeEnd = change.position
+                                    },
+                                    onDragEnd = {
+                                        marqueeStart = null
+                                        marqueeEnd = null
+                                    },
+                                    onDragCancel = {
+                                        marqueeStart = null
+                                        marqueeEnd = null
+                                    }
+                                )
+                            }
+                    )
+
+                    // Marquee Selection Rectangle
+                    if (marqueeStart != null && marqueeEnd != null) {
+                        val s = marqueeStart!!
+                        val e = marqueeEnd!!
+                        Canvas(modifier = Modifier.fillMaxSize()) {
+                            val left = min(s.x, e.x)
+                            val top = min(s.y, e.y)
+                            val w = kotlin.math.abs(e.x - s.x)
+                            val h = kotlin.math.abs(e.y - s.y)
+                            drawRect(
+                                color = HydroCyan.copy(alpha = 0.16f),
+                                topLeft = Offset(left, top),
+                                size = Size(w, h)
+                            )
+                            drawRect(
+                                color = HydroCyan.copy(alpha = 0.75f),
+                                topLeft = Offset(left, top),
+                                size = Size(w, h),
+                                style = Stroke(width = 1.5.dp.toPx())
+                            )
+                        }
+                    }
+
+                    // Desktop Shortcuts Grid (Built-in + User-Pinned Android Apps)
+                    val pinnedDesktopApps = remember(uiState.installedApps, settings.desktopAndroidPackages) {
+                        uiState.installedApps.filter { it.packageName in settings.desktopAndroidPackages }
+                    }
+                    val allShortcuts = remember(viewModel.builtInShortcuts, pinnedDesktopApps) {
+                        viewModel.builtInShortcuts + pinnedDesktopApps.mapIndexed { index, app ->
+                            DesktopShortcut(
+                                id = "android_${app.packageName}",
+                                label = app.label,
+                                androidPackageName = app.packageName,
+                                col = 2 + (index + 2) / 4,
+                                row = (index + 2) % 4
+                            )
+                        }
+                    }
+
+                    val rowsPerCol = ((desktopHeightDp - 24f) / 92f).toInt().coerceAtLeast(3)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .padding(14.dp)
+                    ) {
+                        val columns = allShortcuts.chunked(rowsPerCol)
+                        columns.forEach { colItems ->
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                colItems.forEach { shortcut ->
+                                    val selected = uiState.selectedShortcutId == shortcut.id
+                                    val androidApp = shortcut.androidPackageName?.let { pkg ->
+                                        uiState.installedApps.firstOrNull { it.packageName == pkg }
+                                    }
+                                    DesktopIconTile(
+                                        shortcut = shortcut,
+                                        androidApp = androidApp,
+                                        selected = selected,
+                                        onClick = {
+                                            viewModel.closeAllOverlays()
+                                            if (shortcut.appType != null) {
+                                                viewModel.openApp(shortcut.appType)
+                                            } else if (shortcut.androidPackageName != null) {
+                                                viewModel.launchAndroidApp(shortcut.androidPackageName)
+                                            }
+                                        },
+                                        onLongClick = {
+                                            viewModel.selectShortcut(shortcut.id)
+                                        }
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    // Active Desktop Floating Windows
+                    val activeWindows = uiState.windows
+                        .filter { it.desktopId == uiState.activeDesktop }
+                        .sortedBy { it.zIndex }
+                    val topZ = activeWindows.filter { !it.isMinimized }.maxOfOrNull { it.zIndex } ?: -1
+
+                    activeWindows.forEach { win ->
+                        DesktopWindowFrame(
+                            window = win,
+                            isFocused = !win.isMinimized && win.zIndex == topZ,
+                            desktopWidthDp = desktopWidthDp,
+                            desktopHeightDp = desktopHeightDp,
+                            glassOpacity = settings.glassOpacity,
+                            onFocus = { viewModel.focusWindow(win.id) },
+                            onMove = { dx, dy -> viewModel.moveWindow(win.id, dx, dy, desktopWidthDp, desktopHeightDp) },
+                            onResize = { dw, dh -> viewModel.resizeWindow(win.id, dw, dh, desktopWidthDp, desktopHeightDp) },
+                            onMinimize = { viewModel.minimizeWindow(win.id) },
+                            onToggleMaximize = { viewModel.toggleMaximizeWindow(win.id) },
+                            onSnapLeft = { viewModel.snapWindow(win.id, true, desktopWidthDp, desktopHeightDp) },
+                            onSnapRight = { viewModel.snapWindow(win.id, false, desktopWidthDp, desktopHeightDp) },
+                            onClose = { viewModel.closeWindow(win.id) }
+                        ) {
+                            when (win.appType) {
+                                PcAppType.THIS_PC -> ThisPcApp(
+                                    repository = viewModel.repository,
+                                    hasStorageAccess = uiState.hasStorageAccess,
+                                    storageVolumes = uiState.storageVolumes,
+                                    clipboard = uiState.fileClipboard,
+                                    onRequestStoragePermission = onRequestStoragePermission,
+                                    onOpenFile = { viewModel.openFileInPcApp(it) },
+                                    onSetClipboard = { paths, cut -> viewModel.setFileClipboard(paths, cut) },
+                                    onClearClipboard = { viewModel.clearFileClipboard() },
+                                    onMoveToRecycleBin = { path, done -> viewModel.moveFileToRecycleBin(path, done) },
+                                    onSetWallpaperFromFile = { viewModel.setWallpaperFromFile(it) },
+                                    onShowToast = { viewModel.showToast(it) }
+                                )
+                                PcAppType.SETTINGS -> SettingsApp(
+                                    initialTab = uiState.settingsInitialTab,
+                                    settings = settings,
+                                    installedApps = uiState.installedApps,
+                                    telemetry = uiState.telemetry,
+                                    storageVolumes = uiState.storageVolumes,
+                                    repository = viewModel.repository,
+                                    onSetVirtualScale = { viewModel.setVirtualScale(it) },
+                                    onSetImmersiveFullscreen = { viewModel.setImmersiveFullscreen(it) },
+                                    onSetOrientationMode = { viewModel.setOrientationMode(it) },
+                                    onSetWallpaperTheme = { theme, uri -> viewModel.setWallpaperTheme(theme, uri) },
+                                    onSetTaskbarAlignment = { viewModel.setTaskbarAlignment(it) },
+                                    onSetGlassOpacity = { viewModel.setGlassOpacity(it) },
+                                    onSetUserName = { viewModel.setUserName(it) },
+                                    onLaunchAndroidApp = { viewModel.launchAndroidApp(it) },
+                                    onTogglePinApp = { viewModel.togglePinnedPackage(it) },
+                                    onToggleDesktopApp = { viewModel.toggleDesktopPackage(it) },
+                                    onOpenAppInfo = { viewModel.repository.openAndroidAppInfo(it) },
+                                    onUninstallApp = { viewModel.repository.uninstallAndroidApp(it) }
+                                )
+                                PcAppType.PHOTOS -> PhotosViewerApp(
+                                    repository = viewModel.repository,
+                                    initialFilePath = win.payloadPath,
+                                    hasStorageAccess = uiState.hasStorageAccess,
+                                    onRequestStoragePermission = onRequestStoragePermission,
+                                    onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
+                                    onSetWallpaper = { viewModel.setWallpaperFromFile(it) },
+                                    onUpdateTitle = { viewModel.updateWindowTitle(win.id, it) }
+                                )
+                                PcAppType.MEDIA_PLAYER -> MediaPlayerApp(
+                                    repository = viewModel.repository,
+                                    initialFilePath = win.payloadPath,
+                                    hasStorageAccess = uiState.hasStorageAccess,
+                                    onRequestStoragePermission = onRequestStoragePermission,
+                                    onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
+                                    onUpdateTitle = { viewModel.updateWindowTitle(win.id, it) }
+                                )
+                                PcAppType.NOTEPAD -> NotepadApp(
+                                    repository = viewModel.repository,
+                                    initialFilePath = win.payloadPath,
+                                    onShowToast = { viewModel.showToast(it) },
+                                    onUpdateTitle = { viewModel.updateWindowTitle(win.id, it) }
+                                )
+                                PcAppType.CALCULATOR -> CalculatorApp()
+                                PcAppType.TERMINAL -> TerminalApp(
+                                    repository = viewModel.repository,
+                                    telemetry = uiState.telemetry
+                                )
+                                PcAppType.TASK_MANAGER -> TaskManagerApp(
+                                    windows = uiState.windows,
+                                    telemetry = uiState.telemetry,
+                                    onFocusWindow = { viewModel.focusWindow(it) },
+                                    onCloseWindow = { viewModel.closeWindow(it) }
+                                )
+                                PcAppType.BROWSER -> BrowserApp()
+                                PcAppType.RECYCLE_BIN -> RecycleBinApp(
+                                    entries = uiState.recycleBin,
+                                    repository = viewModel.repository,
+                                    onRestore = { viewModel.restoreRecycleEntry(it) },
+                                    onDeletePermanently = { viewModel.deleteRecycleEntryPermanently(it) },
+                                    onEmptyAll = { viewModel.emptyRecycleBin() }
+                                )
+                            }
+                        }
+                    }
+
+                    // Desktop Right-Click / Long-Press Context Menu
+                    if (uiState.contextMenu.visible) {
+                        val menuDensity = LocalDensity.current
+                        Column(
+                            modifier = Modifier
+                                .offset {
+                                    with(menuDensity) {
+                                        IntOffset(
+                                            uiState.contextMenu.xDp.dp.toPx().roundToInt(),
+                                            uiState.contextMenu.yDp.dp.toPx().roundToInt()
+                                        )
+                                    }
+                                }
+                                .width(205.dp)
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(FontaineNavy.copy(alpha = 0.96f))
+                                .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .padding(6.dp)
+                        ) {
+                            DesktopContextMenuItem(Icons.Rounded.Refresh, "Refresh Desktop") {
+                                viewModel.refreshPermissionsAndSystem()
+                                viewModel.loadInstalledApps()
+                                viewModel.closeAllOverlays()
+                                viewModel.showToast("Desktop refreshed")
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.DisplaySettings, "Display & Scale Settings") {
+                                viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY)
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.Palette, "Personalize Theme") {
+                                viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.PERSONALIZATION)
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.Terminal, "Open in HydroShell") {
+                                viewModel.openApp(PcAppType.TERMINAL)
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.Settings, "Android System Settings") {
+                                viewModel.closeAllOverlays()
+                                viewModel.repository.openAndroidSystemSettings()
+                            }
+                        }
+                    }
+
+                    // Task View Overlay
+                    TaskViewOverlay(
+                        visible = uiState.isTaskViewOpen,
+                        uiState = uiState,
+                        onSwitchDesktop = { viewModel.switchDesktop(it) },
+                        onSelectWindow = { viewModel.focusWindow(it) },
+                        onCloseWindow = { viewModel.closeWindow(it) },
+                        onDismiss = { viewModel.closeAllOverlays() }
+                    )
+
+                    // Start Menu Flyout
+                    StartMenuOverlay(
+                        visible = uiState.isStartMenuOpen,
+                        uiState = uiState,
+                        settings = settings,
+                        onDismiss = { viewModel.closeAllOverlays() },
+                        onOpenPcApp = { viewModel.openApp(it) },
+                        onOpenFile = {
+                            viewModel.closeAllOverlays()
+                            viewModel.openFileInPcApp(it)
+                        },
+                        onLaunchAndroidApp = { viewModel.launchAndroidApp(it) },
+                        onTogglePinApp = { viewModel.togglePinnedPackage(it) },
+                        onToggleDesktopApp = { viewModel.toggleDesktopPackage(it) },
+                        onOpenAppInfo = { viewModel.repository.openAndroidAppInfo(it) },
+                        onLockScreen = { viewModel.lockScreen() },
+                        onExitToSystemSettings = {
+                            viewModel.closeAllOverlays()
+                            viewModel.repository.openAndroidSystemSettings()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp)
+                    )
+
+                    // Search Flyout
+                    SearchOverlay(
+                        visible = uiState.isSearchOpen,
+                        query = uiState.searchQuery,
+                        installedApps = uiState.installedApps,
+                        onQueryChange = { viewModel.updateSearchQuery(it) },
+                        onOpenPcApp = { app, tab -> viewModel.openApp(app, settingsTab = tab) },
+                        onLaunchAndroidApp = { viewModel.launchAndroidApp(it) },
+                        modifier = Modifier
+                            .align(Alignment.BottomCenter)
+                            .padding(bottom = 10.dp)
+                    )
+
+                    // Quick Settings Flyout
+                    QuickSettingsFlyout(
+                        visible = uiState.isQuickSettingsOpen,
+                        uiState = uiState,
+                        settings = settings,
+                        onToggleImmersive = { viewModel.setImmersiveFullscreen(!settings.immersiveFullscreen) },
+                        onCycleOrientation = {
+                            val next = when (settings.orientationMode) {
+                                OrientationMode.LANDSCAPE_PC -> OrientationMode.AUTO_ROTATE
+                                OrientationMode.AUTO_ROTATE -> OrientationMode.PORTRAIT
+                                OrientationMode.PORTRAIT -> OrientationMode.LANDSCAPE_PC
+                            }
+                            viewModel.setOrientationMode(next)
+                        },
+                        onSelectPresetScale = { viewModel.setVirtualScale(it) },
+                        onVolumeChange = { viewModel.setVolumeLevel(it) },
+                        onOpenDisplaySettings = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY) },
+                        onOpenAndroidSettings = {
+                            viewModel.closeAllOverlays()
+                            viewModel.repository.openAndroidSystemSettings()
+                        },
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 10.dp, bottom = 10.dp)
+                    )
+
+                    // Calendar Flyout
+                    CalendarFlyout(
+                        visible = uiState.isCalendarOpen,
+                        telemetry = uiState.telemetry,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 10.dp, bottom = 10.dp)
+                    )
+
+                    // Subtle Toast Notification Pill
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = uiState.toastMessage != null,
+                        enter = fadeIn(),
+                        exit = fadeOut(),
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = 14.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(FontaineNavy.copy(alpha = 0.92f))
+                                .border(1.dp, HydroCyan.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                        ) {
+                            Text(
+                                text = uiState.toastMessage.orEmpty(),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = PneumaIce
+                            )
+                        }
+                    }
+                }
+
+                // Windows 11 Taskbar
+                Windows11Taskbar(
+                    uiState = uiState,
+                    settings = settings,
+                    onStartClick = { viewModel.toggleStartMenu() },
+                    onSearchClick = { viewModel.toggleSearch() },
+                    onTaskViewClick = { viewModel.toggleTaskView() },
+                    onQuickSettingsClick = { viewModel.toggleQuickSettings() },
+                    onCalendarClick = { viewModel.toggleCalendar() },
+                    onShowDesktopClick = { viewModel.minimizeAllWindows() },
+                    onOpenPcApp = { viewModel.openApp(it) },
+                    onWindowTaskbarClick = { viewModel.focusOrRestoreWindow(it) },
+                    onLaunchAndroidApp = { viewModel.launchAndroidApp(it) }
+                )
+            }
+
+            // Lock Screen
+            LockScreenOverlay(
+                visible = uiState.isLocked,
+                telemetry = uiState.telemetry,
+                userName = settings.userName,
+                onUnlock = { viewModel.unlockScreen() }
+            )
+        }
+    }
+}
+
+@Composable
+private fun DesktopIconTile(
+    shortcut: DesktopShortcut,
+    androidApp: com.example.model.InstalledApp?,
+    selected: Boolean,
+    onClick: () -> Unit,
+    onLongClick: () -> Unit
+) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = Modifier
+            .width(82.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (selected) HydroCyan.copy(alpha = 0.24f) else Color.Transparent)
+            .border(
+                width = 1.dp,
+                color = if (selected) HydroCyan.copy(alpha = 0.7f) else Color.Transparent,
+                shape = RoundedCornerShape(10.dp)
+            )
+            .pointerInput(shortcut.id) {
+                detectTapGestures(
+                    onTap = { onClick() },
+                    onLongPress = { onLongClick() }
+                )
+            }
+            .padding(vertical = 8.dp, horizontal = 4.dp)
+            .testTag("desktop_icon_${shortcut.id}")
+    ) {
+        if (shortcut.appType != null) {
+            PcAppIconBadge(appType = shortcut.appType, size = 40.dp)
+        } else {
+            AndroidAppIconImage(drawable = androidApp?.icon, label = shortcut.label, size = 40.dp)
+        }
+        Spacer(modifier = Modifier.height(5.dp))
+        Text(
+            text = shortcut.label,
+            style = MaterialTheme.typography.labelMedium,
+            color = TextPrimary,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
+    }
+}
+
+@Composable
+private fun DesktopContextMenuItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(6.dp))
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(16.dp))
+        Spacer(modifier = Modifier.width(8.dp))
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+    }
+}

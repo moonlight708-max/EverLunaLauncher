@@ -1,0 +1,632 @@
+package com.example.ui.apps
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Launch
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.PhotoLibrary
+import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.example.data.LauncherSettingsState
+import com.example.data.SystemRepository
+import com.example.model.InstalledApp
+import com.example.model.OrientationMode
+import com.example.model.ResolutionPreset
+import com.example.model.SettingsTab
+import com.example.model.StorageVolumeInfo
+import com.example.model.SystemTelemetry
+import com.example.model.TaskbarAlignment
+import com.example.model.WallpaperTheme
+import com.example.ui.components.AndroidAppIconImage
+import com.example.ui.theme.AbyssalMidnight
+import com.example.ui.theme.FontaineNavy
+import com.example.ui.theme.HydroCardBorder
+import com.example.ui.theme.HydroCyan
+import com.example.ui.theme.HydroGlassDark
+import com.example.ui.theme.HydroSurfaceElevated
+import com.example.ui.theme.PneumaIce
+import com.example.ui.theme.RoyalGold
+import com.example.ui.theme.TextMuted
+import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
+import com.example.ui.theme.WindowCloseRed
+import kotlin.math.abs
+
+@Composable
+fun SettingsApp(
+    initialTab: SettingsTab,
+    settings: LauncherSettingsState,
+    installedApps: List<InstalledApp>,
+    telemetry: SystemTelemetry,
+    storageVolumes: List<StorageVolumeInfo>,
+    repository: SystemRepository,
+    onSetVirtualScale: (Float) -> Unit,
+    onSetImmersiveFullscreen: (Boolean) -> Unit,
+    onSetOrientationMode: (OrientationMode) -> Unit,
+    onSetWallpaperTheme: (WallpaperTheme, String?) -> Unit,
+    onSetTaskbarAlignment: (TaskbarAlignment) -> Unit,
+    onSetGlassOpacity: (Float) -> Unit,
+    onSetUserName: (String) -> Unit,
+    onLaunchAndroidApp: (String) -> Unit,
+    onTogglePinApp: (String) -> Unit,
+    onToggleDesktopApp: (String) -> Unit,
+    onOpenAppInfo: (String) -> Unit,
+    onUninstallApp: (String) -> Unit
+) {
+    var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
+    val photoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri: Uri? ->
+            uri?.let { onSetWallpaperTheme(WallpaperTheme.CUSTOM_IMAGE, it.toString()) }
+        }
+    )
+
+    Row(modifier = Modifier.fillMaxSize().background(AbyssalMidnight.copy(alpha = 0.6f))) {
+        // Left Navigation Rail
+        Column(
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = Modifier
+                .width(185.dp)
+                .fillMaxHeight()
+                .background(FontaineNavy.copy(alpha = 0.72f))
+                .border(1.dp, HydroCardBorder.copy(alpha = 0.3f))
+                .padding(12.dp)
+        ) {
+            Text("Windows Settings", style = MaterialTheme.typography.titleMedium, color = PneumaIce, modifier = Modifier.padding(bottom = 6.dp))
+            SettingsTabItem(Icons.Rounded.DisplaySettings, SettingsTab.DISPLAY, activeTab == SettingsTab.DISPLAY) {
+                activeTab = SettingsTab.DISPLAY
+            }
+            SettingsTabItem(Icons.Rounded.Palette, SettingsTab.PERSONALIZATION, activeTab == SettingsTab.PERSONALIZATION) {
+                activeTab = SettingsTab.PERSONALIZATION
+            }
+            SettingsTabItem(Icons.Rounded.Apps, SettingsTab.APPS, activeTab == SettingsTab.APPS) {
+                activeTab = SettingsTab.APPS
+            }
+            SettingsTabItem(Icons.Rounded.Info, SettingsTab.SYSTEM, activeTab == SettingsTab.SYSTEM) {
+                activeTab = SettingsTab.SYSTEM
+            }
+        }
+
+        // Right Content Pane
+        LazyColumn(
+            contentPadding = PaddingValues(18.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp),
+            modifier = Modifier.weight(1f).fillMaxHeight()
+        ) {
+            when (activeTab) {
+                SettingsTab.DISPLAY -> {
+                    item {
+                        Text("Display & Virtual Monitor", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                    }
+                    item {
+                        PcVirtualResolutionScaleCard(
+                            currentScale = settings.virtualScale,
+                            onScaleChange = onSetVirtualScale
+                        )
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "Immersive Fullscreen Mode",
+                            subtitle = "Hide Android's 3-button navigation bar, gesture pill, and status bar for a pure PC screen."
+                        ) {
+                            Switch(
+                                checked = settings.immersiveFullscreen,
+                                onCheckedChange = onSetImmersiveFullscreen,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
+                                )
+                            )
+                        }
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "Screen Orientation",
+                            subtitle = "Choose PC Landscape monitor lock or allow device rotation."
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                OrientationMode.entries.forEach { mode ->
+                                    val selected = settings.orientationMode == mode
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else HydroSurfaceElevated)
+                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(8.dp))
+                                            .clickable { onSetOrientationMode(mode) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(mode.label, style = MaterialTheme.typography.labelMedium, color = if (selected) HydroCyan else TextPrimary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsTab.PERSONALIZATION -> {
+                    item {
+                        Text("Personalization & Furina Theme", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                    }
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.72f))
+                                .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .padding(14.dp)
+                        ) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Hydro Desktop Wallpaper", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Button(
+                                    onClick = {
+                                        photoPickerLauncher.launch(
+                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                        )
+                                    },
+                                    colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = HydroCyan)
+                                ) {
+                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Pick Custom Photo")
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                WallpaperTheme.entries.filter { it != WallpaperTheme.CUSTOM_IMAGE }.forEach { theme ->
+                                    val selected = settings.wallpaperTheme == theme
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .background(if (selected) HydroCyan.copy(alpha = 0.16f) else HydroSurfaceElevated.copy(alpha = 0.6f))
+                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(10.dp))
+                                            .clickable { onSetWallpaperTheme(theme, null) }
+                                            .padding(12.dp)
+                                    ) {
+                                        Column {
+                                            Text(theme.title, style = MaterialTheme.typography.titleMedium, color = if (selected) HydroCyan else TextPrimary)
+                                            Text(theme.subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                        }
+                                        if (selected) {
+                                            Text("Active", style = MaterialTheme.typography.labelMedium, color = RoyalGold)
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionCard(
+                            title = "Taskbar Alignment",
+                            subtitle = "Align Taskbar apps in the center (Windows 11) or left."
+                        ) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TaskbarAlignment.entries.forEach { align ->
+                                    val selected = settings.taskbarAlignment == align
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else HydroSurfaceElevated)
+                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(8.dp))
+                                            .clickable { onSetTaskbarAlignment(align) }
+                                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                                    ) {
+                                        Text(align.label, style = MaterialTheme.typography.labelMedium, color = if (selected) HydroCyan else TextPrimary)
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.72f))
+                                .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .padding(14.dp)
+                        ) {
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("Window Acrylic Glass Opacity", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text("${(settings.glassOpacity * 100).toInt()}%", style = MaterialTheme.typography.labelMedium, color = HydroCyan)
+                            }
+                            Slider(
+                                value = settings.glassOpacity,
+                                onValueChange = onSetGlassOpacity,
+                                valueRange = 0.65f..0.96f,
+                                colors = SliderDefaults.colors(thumbColor = HydroCyan, activeTrackColor = HydroCyan)
+                            )
+                        }
+                    }
+
+                    item {
+                        var nameDraft by remember(settings.userName) { mutableStateOf(settings.userName) }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.72f))
+                                .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .padding(14.dp)
+                        ) {
+                            Text("PC Account Name", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                                OutlinedTextField(
+                                    value = nameDraft,
+                                    onValueChange = { nameDraft = it },
+                                    singleLine = true,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Button(
+                                    onClick = { onSetUserName(nameDraft) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = HydroCyan, contentColor = AbyssalMidnight)
+                                ) {
+                                    Text("Save")
+                                }
+                            }
+                        }
+                    }
+                }
+
+                SettingsTab.APPS -> {
+                    item {
+                        Text("Installed Android Apps (${installedApps.size})", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                    }
+                    items(installedApps, key = { it.packageName }) { app ->
+                        val pinned = app.packageName in settings.pinnedAndroidPackages
+                        val onDesktop = app.packageName in settings.desktopAndroidPackages
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.7f))
+                                .border(1.dp, HydroCardBorder.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .padding(10.dp)
+                        ) {
+                            AndroidAppIconImage(drawable = app.icon, label = app.label, size = 34.dp)
+                            Spacer(modifier = Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(app.label, style = MaterialTheme.typography.titleMedium, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text(app.packageName, style = MaterialTheme.typography.labelSmall, color = TextMuted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            IconButton(onClick = { onLaunchAndroidApp(app.packageName) }) {
+                                Icon(Icons.Rounded.Launch, contentDescription = "Open", tint = HydroCyan)
+                            }
+                            IconButton(onClick = { onTogglePinApp(app.packageName) }) {
+                                Icon(Icons.Rounded.PushPin, contentDescription = "Pin to Taskbar", tint = if (pinned) HydroCyan else TextMuted)
+                            }
+                            IconButton(onClick = { onToggleDesktopApp(app.packageName) }) {
+                                Icon(Icons.Rounded.DesktopWindows, contentDescription = "Desktop Shortcut", tint = if (onDesktop) RoyalGold else TextMuted)
+                            }
+                            IconButton(onClick = { onOpenAppInfo(app.packageName) }) {
+                                Icon(Icons.Rounded.Info, contentDescription = "Info", tint = TextSecondary)
+                            }
+                            IconButton(onClick = { onUninstallApp(app.packageName) }) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = "Uninstall", tint = WindowCloseRed)
+                            }
+                        }
+                    }
+                }
+
+                SettingsTab.SYSTEM -> {
+                    item {
+                        Text("About FurinaWin PC", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                    }
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.8f))
+                                .border(1.dp, HydroCyan.copy(alpha = 0.4f), RoundedCornerShape(12.dp))
+                                .padding(16.dp)
+                        ) {
+                            Text("Device Specifications", style = MaterialTheme.typography.titleLarge, color = HydroCyan)
+                            SpecRow("Device Name", telemetry.deviceModel)
+                            SpecRow("OS Kernel", telemetry.androidVersion)
+                            SpecRow("Processor Cores", "${telemetry.cpuCores} Logical Cores")
+                            SpecRow("Installed RAM", "${telemetry.totalRamMb} MB (${telemetry.availableRamMb} MB available)")
+                            SpecRow("Battery", "${telemetry.batteryPercent}% (${if (telemetry.isCharging) "Charging" else "Discharging"})")
+                            storageVolumes.forEach { vol ->
+                                SpecRow(
+                                    "${vol.name} (${vol.driveLetter})",
+                                    "${repository.formatBytes(vol.freeBytes)} free / ${repository.formatBytes(vol.totalBytes)}"
+                                )
+                            }
+                            SpecRow("Edition", "FurinaWin 11 Hydro Archon Edition (v1.0)")
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun PcVirtualResolutionScaleCard(
+    currentScale: Float,
+    onScaleChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val minScale = 0.45f
+    val maxScale = 1.00f
+    var trackWidthPx by remember { mutableFloatStateOf(1f) }
+    val pct = (currentScale * 100).toInt()
+    val fraction = ((currentScale - minScale) / (maxScale - minScale)).coerceIn(0f, 1f)
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(14.dp))
+            .background(Color(0xFF0A1424))
+            .border(1.dp, Color(0xFF1E3758), RoundedCornerShape(14.dp))
+            .padding(18.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "PC Virtual Resolution Scale",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = TextPrimary
+                )
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Lower scale expands virtual desktop width and shrinks UI elements to look like a real wide PC monitor.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = TextSecondary
+                )
+            }
+            Spacer(modifier = Modifier.width(12.dp))
+            Text(
+                text = "$pct%",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = HydroCyan,
+                modifier = Modifier.testTag("resolution_scale_percent")
+            )
+        }
+
+        // Custom Cyan Capsule Slider matching the screenshot
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(40.dp)
+                .onSizeChanged { trackWidthPx = it.width.toFloat().coerceAtLeast(1f) }
+                .pointerInput(Unit) {
+                    detectTapGestures { offset ->
+                        val f = (offset.x / trackWidthPx).coerceIn(0f, 1f)
+                        val newScale = minScale + f * (maxScale - minScale)
+                        onScaleChange((newScale * 100).toInt() / 100f)
+                    }
+                }
+                .pointerInput(Unit) {
+                    detectHorizontalDragGestures { change, _ ->
+                        change.consume()
+                        val f = (change.position.x / trackWidthPx).coerceIn(0f, 1f)
+                        val newScale = minScale + f * (maxScale - minScale)
+                        onScaleChange((newScale * 100).toInt() / 100f)
+                    }
+                }
+                .testTag("resolution_scale_slider")
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackH = 18.dp.toPx()
+                val cy = size.height / 2f
+                val top = cy - trackH / 2f
+                val thumbX = (size.width * fraction).coerceIn(8.dp.toPx(), size.width - 8.dp.toPx())
+                val gap = 7.dp.toPx()
+
+                // Right inactive track
+                val rightStart = (thumbX + gap).coerceAtMost(size.width)
+                if (size.width - rightStart > 4f) {
+                    drawRoundRect(
+                        color = Color(0xFF393949),
+                        topLeft = Offset(rightStart, top),
+                        size = Size(size.width - rightStart, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                    )
+                }
+
+                // Small end dot on the right
+                drawCircle(
+                    color = HydroCyan.copy(alpha = 0.85f),
+                    radius = 2.5.dp.toPx(),
+                    center = Offset(size.width - 9.dp.toPx(), cy)
+                )
+
+                // Left active cyan capsule
+                val leftWidth = (thumbX - gap).coerceAtLeast(0f)
+                if (leftWidth > 4f) {
+                    drawRoundRect(
+                        brush = Brush.horizontalGradient(
+                            listOf(Color(0xFF0EA5E9), Color(0xFF18C8FF), Color(0xFF38BDF8))
+                        ),
+                        topLeft = Offset(0f, top),
+                        size = Size(leftWidth, trackH),
+                        cornerRadius = CornerRadius(trackH / 2f, trackH / 2f)
+                    )
+                }
+
+                // Vertical glowing cyan pill thumb
+                val pillW = 4.dp.toPx()
+                val pillH = 34.dp.toPx()
+                drawRoundRect(
+                    color = HydroCyan,
+                    topLeft = Offset(thumbX - pillW / 2f, cy - pillH / 2f),
+                    size = Size(pillW, pillH),
+                    cornerRadius = CornerRadius(pillW / 2f, pillW / 2f)
+                )
+            }
+        }
+
+        // 4 Preset Chips matching the screenshot
+        FlowRow(
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            ResolutionPreset.entries.forEach { preset ->
+                val isSelected = abs(currentScale - preset.scale) < 0.015f
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(if (isSelected) HydroCyan.copy(alpha = 0.14f) else Color(0xFF111A2B))
+                        .border(
+                            width = if (isSelected) 1.4.dp else 1.dp,
+                            color = if (isSelected) HydroCyan else Color(0xFF283548),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .clickable { onScaleChange(preset.scale) }
+                        .padding(horizontal = 14.dp, vertical = 9.dp)
+                        .testTag("resolution_preset_${(preset.scale * 100).toInt()}")
+                ) {
+                    Text(
+                        text = preset.label,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = if (isSelected) HydroCyan else TextPrimary
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsTabItem(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    tab: SettingsTab,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 10.dp, vertical = 9.dp)
+    ) {
+        Icon(icon, contentDescription = null, tint = if (selected) HydroCyan else TextSecondary, modifier = Modifier.size(18.dp))
+        Spacer(modifier = Modifier.width(10.dp))
+        Text(tab.title, style = MaterialTheme.typography.titleMedium, color = if (selected) PneumaIce else TextPrimary)
+    }
+}
+
+@Composable
+private fun SettingsSectionCard(
+    title: String,
+    subtitle: String,
+    trailing: @Composable () -> Unit
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(12.dp))
+            .background(HydroGlassDark.copy(alpha = 0.72f))
+            .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .padding(14.dp)
+    ) {
+        Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        }
+        trailing()
+    }
+}
+
+@Composable
+private fun SpecRow(label: String, value: String) {
+    Row(
+        horizontalArrangement = Arrangement.SpaceBetween,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp)
+    ) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+        Text(value, style = MaterialTheme.typography.bodyMedium, color = TextPrimary, fontWeight = FontWeight.Medium)
+    }
+}

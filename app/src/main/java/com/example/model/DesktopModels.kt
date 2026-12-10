@@ -1,0 +1,155 @@
+package com.example.model
+
+import android.graphics.drawable.Drawable
+
+enum class PcAppType(val defaultTitle: String) {
+    THIS_PC("This PC"),
+    SETTINGS("Settings"),
+    PHOTOS("Hydro Photos"),
+    MEDIA_PLAYER("Media Player"),
+    NOTEPAD("Notepad"),
+    TERMINAL("HydroShell"),
+    CALCULATOR("Calculator"),
+    BROWSER("HydroEdge"),
+    TASK_MANAGER("Task Manager"),
+    RECYCLE_BIN("Recycle Bin")
+}
+
+enum class VirtualDesktopId(val label: String) {
+    DESKTOP_1("Desktop 1"),
+    DESKTOP_2("Desktop 2")
+}
+
+data class PcWindow(
+    val id: String,
+    val appType: PcAppType,
+    val title: String,
+    val desktopId: VirtualDesktopId = VirtualDesktopId.DESKTOP_1,
+    val xDp: Float = 90f,
+    val yDp: Float = 36f,
+    val widthDp: Float = 720f,
+    val heightDp: Float = 430f,
+    val isMinimized: Boolean = false,
+    val isMaximized: Boolean = false,
+    val zIndex: Int = 1,
+    val payloadPath: String? = null,
+    val payloadTitle: String? = null
+)
+
+data class DesktopShortcut(
+    val id: String,
+    val label: String,
+    val appType: PcAppType? = null,
+    val androidPackageName: String? = null,
+    val col: Int = 0,
+    val row: Int = 0
+)
+
+data class InstalledApp(
+    val packageName: String,
+    val label: String,
+    val icon: Drawable?
+)
+
+enum class MimeCategory {
+    FOLDER,
+    IMAGE,
+    VIDEO,
+    AUDIO,
+    TEXT,
+    APK,
+    ARCHIVE,
+    OTHER
+}
+
+data class DeviceFileItem(
+    val name: String,
+    val path: String,
+    val isDirectory: Boolean,
+    val sizeBytes: Long,
+    val lastModified: Long,
+    val mimeCategory: MimeCategory,
+    val childCount: Int = 0
+)
+
+data class StorageVolumeInfo(
+    val name: String,
+    val driveLetter: String,
+    val rootPath: String,
+    val totalBytes: Long,
+    val freeBytes: Long
+) {
+    val usedBytes: Long get() = (totalBytes - freeBytes).coerceAtLeast(0L)
+    val usedFraction: Float
+        get() = if (totalBytes > 0L) (usedBytes.toFloat() / totalBytes.toFloat()).coerceIn(0f, 1f) else 0f
+}
+
+enum class WallpaperTheme(val title: String, val subtitle: String) {
+    OPERA_EPICLESE("Opera Epiclese", "Midnight Hydro Rose & Gold Crest"),
+    PNEUMA_AZURE("Pneuma Azure", "Luminous Fontaine Daylight Waters"),
+    OUSIA_ABYSS("Ousia Abyss", "Deep Violet-Blue Hydro Ripple"),
+    SALON_SOLITAIRE("Salon Solitaire", "Royal Velvet Sapphire & Bubbles"),
+    CUSTOM_IMAGE("Custom Image", "Selected from Phone Gallery")
+}
+
+enum class OrientationMode(val label: String) {
+    LANDSCAPE_PC("PC Landscape"),
+    AUTO_ROTATE("Auto-Rotate"),
+    PORTRAIT("Portrait")
+}
+
+enum class ResolutionPreset(val label: String, val scale: Float) {
+    ULTRA_4K("Ultra 4K PC (55%)", 0.55f),
+    FHD_1080P("1080p PC (68%)", 0.68f),
+    HD_LAPTOP("HD Laptop (85%)", 0.85f),
+    NATIVE("Native (100%)", 1.00f)
+}
+
+enum class TaskbarAlignment(val label: String) {
+    CENTER("Center (Win 11)"),
+    LEFT("Left (Classic)")
+}
+
+enum class SettingsTab(val title: String) {
+    DISPLAY("Display"),
+    PERSONALIZATION("Personalization"),
+    APPS("Apps"),
+    SYSTEM("About PC")
+}
+
+enum class FileSortField(val label: String) {
+    NAME("Name"),
+    DATE("Date modified"),
+    SIZE("Size"),
+    TYPE("Type")
+}
+
+data class RecycleBinEntry(
+    val id: String,
+    val originalPath: String,
+    val stagedPath: String,
+    val name: String,
+    val isDirectory: Boolean,
+    val deletedAt: Long,
+    val sizeBytes: Long
+)
+
+data class SystemTelemetry(
+    val batteryPercent: Int = 100,
+    val isCharging: Boolean = false,
+    val isWifiConnected: Boolean = true,
+    val wifiName: String = "Fontaine-5G",
+    val totalRamMb: Long = 0L,
+    val availableRamMb: Long = 0L,
+    val deviceModel: String = "",
+    val androidVersion: String = "",
+    val cpuCores: Int = 8,
+    val formattedTime: String = "12:00",
+    val formattedDate: String = "12/10/2026",
+    val formattedDayOfWeek: String = "Thursday"
+)
+
+data class ClipboardFileOp(
+    val paths: List<String>,
+    val isCut: Boolean
+)

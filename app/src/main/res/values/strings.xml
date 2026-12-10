@@ -1,0 +1,18 @@
+<resources>
+    <string name="app_name">FurinaWin</string>
+    <string name="desktop_this_pc">This PC</string>
+    <string name="desktop_recycle_bin">Recycle Bin</string>
+    <string name="desktop_settings">Settings</string>
+    <string name="desktop_photos">Hydro Photos</string>
+    <string name="desktop_media_player">Media Player</string>
+    <string name="desktop_notepad">Notepad</string>
+    <string name="desktop_terminal">HydroShell</string>
+    <string name="desktop_calculator">Calculator</string>
+    <string name="desktop_browser">HydroEdge</string>
+    <string name="desktop_task_manager">Task Manager</string>
+    <string name="resolution_card_title">PC Virtual Resolution Scale</string>
+    <string name="resolution_card_desc">Lower scale expands virtual desktop width and shrinks UI elements to look like a real wide PC monitor.</string>
+    <string name="storage_permission_title">Grant All-Files Access for This PC</string>
+    <string name="storage_permission_desc">Allow full storage access to browse every folder, image, video, and document on your phone inside This PC.</string>
+    <string name="storage_permission_button">Grant Storage Permission</string>
+</resources>
