@@ -1,5 +1,11 @@
 package com.example.ui.components
 
+import android.graphics.Matrix
+import android.graphics.SurfaceTexture
+import android.media.MediaPlayer
+import android.net.Uri
+import android.view.Surface
+import android.view.TextureView
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -12,7 +18,12 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -21,6 +32,11 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import coil.compose.rememberAsyncImagePainter
 import com.example.model.WallpaperTheme
 import kotlin.math.PI
@@ -31,8 +47,19 @@ import kotlin.math.sin
 fun FurinaWallpaper(
     theme: WallpaperTheme,
     customWallpaperUri: String?,
+    customVideoWallpaperUri: String? = null,
+    muteVideoWallpaper: Boolean = true,
     modifier: Modifier = Modifier
 ) {
+    if (theme == WallpaperTheme.CUSTOM_VIDEO && !customVideoWallpaperUri.isNullOrBlank()) {
+        VideoLiveWallpaper(
+            videoUri = customVideoWallpaperUri,
+            muted = muteVideoWallpaper,
+            modifier = modifier
+        )
+        return
+    }
+
     if (theme == WallpaperTheme.CUSTOM_IMAGE && !customWallpaperUri.isNullOrBlank()) {
         Box(modifier = modifier.fillMaxSize().background(Color(0xFF040B1A))) {
             Image(
@@ -78,7 +105,7 @@ fun FurinaWallpaper(
     )
 
     val palette = when (theme) {
-        WallpaperTheme.OPERA_EPICLESE -> listOf(
+        WallpaperTheme.OPERA_EPICLESE, WallpaperTheme.CUSTOM_VIDEO -> listOf(
             Color(0xFF030816),
             Color(0xFF091B3D),
             Color(0xFF0E3A6B),
@@ -240,5 +267,148 @@ fun FurinaWallpaper(
                 center = Offset(bx - br * 0.28f, by - br * 0.28f)
             )
         }
+    }
+}
+
+@Composable
+private fun VideoLiveWallpaper(
+    videoUri: String,
+    muted: Boolean,
+    modifier: Modifier = Modifier
+) {
+    val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
+    var mediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
+    var activeSurface by remember { mutableStateOf<Surface?>(null) }
+    var textureViewRef by remember { mutableStateOf<TextureView?>(null) }
+    var videoWidth by remember { mutableStateOf(0) }
+    var videoHeight by remember { mutableStateOf(0) }
+
+    fun applyCenterCrop(view: TextureView?, vw: Int, vh: Int) {
+        if (view == null || vw <= 0 || vh <= 0) return
+        val viewW = view.width.toFloat()
+        val viewH = view.height.toFloat()
+        if (viewW <= 0f || viewH <= 0f) return
+
+        val scaleX: Float
+        val scaleY: Float
+        val videoRatio = vw.toFloat() / vh.toFloat()
+        val viewRatio = viewW / viewH
+        if (videoRatio > viewRatio) {
+            scaleX = videoRatio / viewRatio
+            scaleY = 1f
+        } else {
+            scaleX = 1f
+            scaleY = viewRatio / videoRatio
+        }
+        val matrix = Matrix()
+        matrix.setScale(scaleX, scaleY, viewW / 2f, viewH / 2f)
+        view.setTransform(matrix)
+    }
+
+    LaunchedEffect(muted, mediaPlayer) {
+        val vol = if (muted) 0f else 0.7f
+        runCatching { mediaPlayer?.setVolume(vol, vol) }
+    }
+
+    LaunchedEffect(videoUri, activeSurface) {
+        val surface = activeSurface ?: return@LaunchedEffect
+        runCatching { mediaPlayer?.release() }
+        mediaPlayer = null
+
+        val mp = MediaPlayer()
+        runCatching {
+            mp.setDataSource(context, Uri.parse(videoUri))
+            mp.setSurface(surface)
+            mp.isLooping = true
+            val vol = if (muted) 0f else 0.7f
+            mp.setVolume(vol, vol)
+            mp.setOnVideoSizeChangedListener { _, w, h ->
+                videoWidth = w
+                videoHeight = h
+                applyCenterCrop(textureViewRef, w, h)
+            }
+            mp.setOnPreparedListener { prepared ->
+                videoWidth = prepared.videoWidth
+                videoHeight = prepared.videoHeight
+                applyCenterCrop(textureViewRef, videoWidth, videoHeight)
+                prepared.start()
+            }
+            mp.prepareAsync()
+            mediaPlayer = mp
+        }.onFailure {
+            runCatching { mp.release() }
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> runCatching {
+                    if (mediaPlayer?.isPlaying == true) mediaPlayer?.pause()
+                }
+                Lifecycle.Event.ON_RESUME -> runCatching {
+                    mediaPlayer?.start()
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
+            runCatching { mediaPlayer?.release() }
+            mediaPlayer = null
+            runCatching { activeSurface?.release() }
+            activeSurface = null
+        }
+    }
+
+    Box(modifier = modifier.fillMaxSize().background(Color(0xFF040B1A))) {
+        AndroidView(
+            factory = { ctx ->
+                TextureView(ctx).apply {
+                    surfaceTextureListener = object : TextureView.SurfaceTextureListener {
+                        override fun onSurfaceTextureAvailable(st: SurfaceTexture, width: Int, height: Int) {
+                            activeSurface = Surface(st)
+                            applyCenterCrop(this@apply, videoWidth, videoHeight)
+                        }
+
+                        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, width: Int, height: Int) {
+                            applyCenterCrop(this@apply, videoWidth, videoHeight)
+                        }
+
+                        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                            runCatching { mediaPlayer?.release() }
+                            mediaPlayer = null
+                            runCatching { activeSurface?.release() }
+                            activeSurface = null
+                            return true
+                        }
+
+                        override fun onSurfaceTextureUpdated(st: SurfaceTexture) = Unit
+                    }
+                }
+            },
+            update = { tv ->
+                textureViewRef = tv
+                applyCenterCrop(tv, videoWidth, videoHeight)
+            },
+            modifier = Modifier.fillMaxSize()
+        )
+
+        // Subtle legibility scrim so desktop icons and labels stay sharp over bright videos
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0x28040B1A),
+                            Color(0x18040B1A),
+                            Color(0x44040B1A)
+                        )
+                    )
+                )
+        )
     }
 }

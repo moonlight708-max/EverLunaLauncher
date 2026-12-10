@@ -31,11 +31,13 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.Memory
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Terminal
+import androidx.compose.material.icons.rounded.Widgets
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -91,8 +93,12 @@ import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
 import com.example.ui.theme.HydroCyan
+import com.example.ui.theme.HydroEmerald
+import com.example.ui.theme.HydroGlassDark
 import com.example.ui.theme.PneumaIce
+import com.example.ui.theme.RoyalGold
 import com.example.ui.theme.TextPrimary
+import com.example.ui.theme.TextSecondary
 import com.example.viewmodel.DesktopViewModel
 import kotlin.math.min
 import kotlin.math.roundToInt
@@ -150,6 +156,8 @@ fun DesktopScreen(
             FurinaWallpaper(
                 theme = settings.wallpaperTheme,
                 customWallpaperUri = settings.customWallpaperUri,
+                customVideoWallpaperUri = settings.customVideoWallpaperUri,
+                muteVideoWallpaper = settings.muteVideoWallpaper,
                 modifier = Modifier.fillMaxSize()
             )
 
@@ -284,6 +292,20 @@ fun DesktopScreen(
                         }
                     }
 
+                    // Floating Fontaine Desktop Info Widget (rendered underneath windows)
+                    if (settings.showDesktopWidget) {
+                        FontaineDesktopWidget(
+                            telemetry = uiState.telemetry,
+                            virtualScale = settings.virtualScale,
+                            isLiveVideo = settings.wallpaperTheme == com.example.model.WallpaperTheme.CUSTOM_VIDEO,
+                            onScaleClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY) },
+                            onWallpaperClick = { viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.PERSONALIZATION) },
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 16.dp, end = 16.dp)
+                        )
+                    }
+
                     // Active Desktop Floating Windows
                     val activeWindows = uiState.windows
                         .filter { it.desktopId == uiState.activeDesktop }
@@ -318,6 +340,7 @@ fun DesktopScreen(
                                     onClearClipboard = { viewModel.clearFileClipboard() },
                                     onMoveToRecycleBin = { path, done -> viewModel.moveFileToRecycleBin(path, done) },
                                     onSetWallpaperFromFile = { viewModel.setWallpaperFromFile(it) },
+                                    onSetVideoWallpaper = { viewModel.setVideoWallpaperFromFile(it) },
                                     onShowToast = { viewModel.showToast(it) }
                                 )
                                 PcAppType.SETTINGS -> SettingsApp(
@@ -342,7 +365,11 @@ fun DesktopScreen(
                                     onSetTrackpadEnabled = { viewModel.setTrackpadEnabled(it) },
                                     onSetCursorVisible = { viewModel.setCursorVisible(it) },
                                     onSetTrackpadSize = { w, h -> viewModel.setTrackpadSize(w, h) },
-                                    onSetCursorSensitivity = { viewModel.setCursorSensitivity(it) }
+                                    onSetCursorSensitivity = { viewModel.setCursorSensitivity(it) },
+                                    onPickWallpaperUri = { uri, isVideo -> viewModel.setWallpaperFromPickedUri(uri, isVideo) },
+                                    onSetMuteVideoWallpaper = { viewModel.setMuteVideoWallpaper(it) },
+                                    onSetCursorAnimationEnabled = { viewModel.setCursorAnimationEnabled(it) },
+                                    onSetShowDesktopWidget = { viewModel.setShowDesktopWidget(it) }
                                 )
                                 PcAppType.PHOTOS -> PhotosViewerApp(
                                     repository = viewModel.repository,
@@ -359,6 +386,7 @@ fun DesktopScreen(
                                     hasStorageAccess = uiState.hasStorageAccess,
                                     onRequestStoragePermission = onRequestStoragePermission,
                                     onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
+                                    onSetVideoWallpaper = { viewModel.setVideoWallpaperFromFile(it) },
                                     onUpdateTitle = { viewModel.updateWindowTitle(win.id, it) }
                                 )
                                 PcAppType.NOTEPAD -> NotepadApp(
@@ -423,8 +451,12 @@ fun DesktopScreen(
                             DesktopContextMenuItem(Icons.Rounded.DisplaySettings, "Display & Scale Settings") {
                                 viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY)
                             }
-                            DesktopContextMenuItem(Icons.Rounded.Palette, "Personalize Theme") {
+                            DesktopContextMenuItem(Icons.Rounded.Palette, "Personalize Theme & Video") {
                                 viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.PERSONALIZATION)
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.Widgets, if (settings.showDesktopWidget) "Hide Desktop Widget" else "Show Desktop Widget") {
+                                viewModel.setShowDesktopWidget(!settings.showDesktopWidget)
+                                viewModel.closeAllOverlays()
                             }
                             DesktopContextMenuItem(Icons.Rounded.Terminal, "Open in HydroShell") {
                                 viewModel.openApp(PcAppType.TERMINAL)
@@ -635,5 +667,98 @@ private fun DesktopContextMenuItem(
         Icon(icon, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
+    }
+}
+
+@Composable
+private fun FontaineDesktopWidget(
+    telemetry: com.example.model.SystemTelemetry,
+    virtualScale: Float,
+    isLiveVideo: Boolean,
+    onScaleClick: () -> Unit,
+    onWallpaperClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val usedRamMb = (telemetry.totalRamMb - telemetry.availableRamMb).coerceAtLeast(0L)
+    val ramPercent = if (telemetry.totalRamMb > 0L) ((usedRamMb * 100f) / telemetry.totalRamMb).toInt() else 0
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = modifier
+            .width(235.dp)
+            .clip(RoundedCornerShape(14.dp))
+            .background(HydroGlassDark.copy(alpha = 0.68f))
+            .border(1.dp, HydroCyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .padding(12.dp)
+    ) {
+        Row(
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column {
+                Text(
+                    text = telemetry.formattedTime,
+                    style = MaterialTheme.typography.headlineMedium,
+                    color = PneumaIce
+                )
+                Text(
+                    text = "${telemetry.formattedDayOfWeek.take(3)}, ${telemetry.formattedDate}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = TextSecondary
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(HydroCyan.copy(alpha = 0.16f))
+                    .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .clickable(onClick = onScaleClick)
+                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                    .testTag("desktop_widget_scale_badge")
+            ) {
+                Text(
+                    text = "${(virtualScale * 100).toInt()}% PC",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = HydroCyan
+                )
+            }
+        }
+
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(FontaineNavy.copy(alpha = 0.65f))
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Icon(Icons.Rounded.Memory, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(14.dp))
+                Spacer(modifier = Modifier.width(5.dp))
+                Text("RAM $ramPercent%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .weight(1f)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(FontaineNavy.copy(alpha = 0.65f))
+                    .clickable(onClick = onWallpaperClick)
+                    .padding(horizontal = 8.dp, vertical = 5.dp)
+            ) {
+                Text(
+                    text = if (isLiveVideo) "Live Video" else "Bat ${telemetry.batteryPercent}%",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (isLiveVideo) RoyalGold else HydroEmerald,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
     }
 }

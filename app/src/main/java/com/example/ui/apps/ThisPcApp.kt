@@ -131,6 +131,7 @@ fun ThisPcApp(
     onClearClipboard: () -> Unit,
     onMoveToRecycleBin: (String, () -> Unit) -> Unit,
     onSetWallpaperFromFile: (String) -> Unit,
+    onSetVideoWallpaper: (String) -> Unit,
     onShowToast: (String) -> Unit
 ) {
     val scope = rememberCoroutineScope()
@@ -527,6 +528,7 @@ fun ThisPcApp(
                                 onRename = { renameTarget = item },
                                 onDelete = { onMoveToRecycleBin(item.path) { refreshTrigger++ } },
                                 onSetWallpaper = { onSetWallpaperFromFile(item.path) },
+                                onSetVideoWallpaper = { onSetVideoWallpaper(item.path) },
                                 onProperties = { propertiesTarget = item }
                             )
                         }
@@ -555,6 +557,7 @@ fun ThisPcApp(
                                 onRename = { renameTarget = item },
                                 onDelete = { onMoveToRecycleBin(item.path) { refreshTrigger++ } },
                                 onSetWallpaper = { onSetWallpaperFromFile(item.path) },
+                                onSetVideoWallpaper = { onSetVideoWallpaper(item.path) },
                                 onProperties = { propertiesTarget = item }
                             )
                         }
@@ -820,6 +823,7 @@ private fun FileGridCard(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onSetWallpaper: () -> Unit,
+    onSetVideoWallpaper: () -> Unit,
     onProperties: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -892,6 +896,7 @@ private fun FileGridCard(
                 onRename = onRename,
                 onDelete = onDelete,
                 onSetWallpaper = onSetWallpaper,
+                onSetVideoWallpaper = onSetVideoWallpaper,
                 onProperties = onProperties
             )
         }
@@ -911,6 +916,7 @@ private fun FileDetailRow(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onSetWallpaper: () -> Unit,
+    onSetVideoWallpaper: () -> Unit,
     onProperties: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -954,6 +960,7 @@ private fun FileDetailRow(
                 onRename = onRename,
                 onDelete = onDelete,
                 onSetWallpaper = onSetWallpaper,
+                onSetVideoWallpaper = onSetVideoWallpaper,
                 onProperties = onProperties
             )
         }
@@ -972,6 +979,7 @@ private fun FileItemActionMenu(
     onRename: () -> Unit,
     onDelete: () -> Unit,
     onSetWallpaper: () -> Unit,
+    onSetVideoWallpaper: () -> Unit,
     onProperties: () -> Unit
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
@@ -981,6 +989,9 @@ private fun FileItemActionMenu(
         }
         if (item.mimeCategory == MimeCategory.IMAGE) {
             DropdownMenuItem(text = { Text("Set as Wallpaper") }, onClick = { onDismiss(); onSetWallpaper() })
+        }
+        if (item.mimeCategory == MimeCategory.VIDEO) {
+            DropdownMenuItem(text = { Text("Set as Live Wallpaper") }, onClick = { onDismiss(); onSetVideoWallpaper() })
         }
         DropdownMenuItem(text = { Text("Copy") }, onClick = { onDismiss(); onCopy() })
         DropdownMenuItem(text = { Text("Cut") }, onClick = { onDismiss(); onCut() })

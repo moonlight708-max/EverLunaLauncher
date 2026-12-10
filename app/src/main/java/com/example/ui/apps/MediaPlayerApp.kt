@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.Replay10
 import androidx.compose.material.icons.rounded.SkipNext
 import androidx.compose.material.icons.rounded.SkipPrevious
 import androidx.compose.material.icons.rounded.VideoFile
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -88,6 +89,7 @@ fun MediaPlayerApp(
     hasStorageAccess: Boolean,
     onRequestStoragePermission: () -> Unit,
     onOpenThisPc: () -> Unit,
+    onSetVideoWallpaper: (String) -> Unit,
     onUpdateTitle: (String) -> Unit
 ) {
     var activePath by remember(initialFilePath) { mutableStateOf(initialFilePath) }
@@ -230,7 +232,10 @@ fun MediaPlayerApp(
                 .background(FontaineNavy.copy(alpha = 0.9f))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.weight(1f)
+            ) {
                 IconButton(onClick = { activePath = null }, modifier = Modifier.size(30.dp)) {
                     Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Library", tint = HydroCyan, modifier = Modifier.size(18.dp))
                 }
@@ -243,7 +248,24 @@ fun MediaPlayerApp(
                 )
             }
             val speeds = listOf(0.5f, 1.0f, 1.25f, 1.5f, 2.0f)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(RoyalGold.copy(alpha = 0.2f))
+                        .border(1.dp, RoyalGold.copy(alpha = 0.5f), RoundedCornerShape(6.dp))
+                        .clickable { activePath?.let { onSetVideoWallpaper(it) } }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
+                    Icon(Icons.Rounded.Wallpaper, contentDescription = "Set as Live Wallpaper", tint = RoyalGold, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Live Wallpaper", style = MaterialTheme.typography.labelSmall, color = RoyalGold)
+                }
+                Spacer(modifier = Modifier.width(4.dp))
                 speeds.forEach { s ->
                     Box(
                         modifier = Modifier

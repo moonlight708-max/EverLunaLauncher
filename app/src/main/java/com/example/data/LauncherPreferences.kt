@@ -23,6 +23,8 @@ data class LauncherSettingsState(
     val virtualScale: Float = 0.68f,
     val wallpaperTheme: WallpaperTheme = WallpaperTheme.OPERA_EPICLESE,
     val customWallpaperUri: String? = null,
+    val customVideoWallpaperUri: String? = null,
+    val muteVideoWallpaper: Boolean = true,
     val immersiveFullscreen: Boolean = true,
     val orientationMode: OrientationMode = OrientationMode.LANDSCAPE_PC,
     val taskbarAlignment: TaskbarAlignment = TaskbarAlignment.CENTER,
@@ -32,6 +34,8 @@ data class LauncherSettingsState(
     val desktopAndroidPackages: Set<String> = emptySet(),
     val isTrackpadEnabled: Boolean = true,
     val isCursorVisible: Boolean = true,
+    val cursorAnimationEnabled: Boolean = true,
+    val showDesktopWidget: Boolean = true,
     val trackpadWidthDp: Float = 268f,
     val trackpadHeightDp: Float = 182f,
     val cursorSensitivity: Float = 1.65f
@@ -43,6 +47,8 @@ class LauncherPreferences(private val context: Context) {
         val VIRTUAL_SCALE = floatPreferencesKey("virtual_scale")
         val WALLPAPER_THEME = stringPreferencesKey("wallpaper_theme")
         val CUSTOM_WALLPAPER_URI = stringPreferencesKey("custom_wallpaper_uri")
+        val CUSTOM_VIDEO_URI = stringPreferencesKey("custom_video_wallpaper_uri")
+        val MUTE_VIDEO_WALLPAPER = booleanPreferencesKey("mute_video_wallpaper")
         val IMMERSIVE_FULLSCREEN = booleanPreferencesKey("immersive_fullscreen")
         val ORIENTATION_MODE = stringPreferencesKey("orientation_mode")
         val TASKBAR_ALIGNMENT = stringPreferencesKey("taskbar_alignment")
@@ -52,6 +58,8 @@ class LauncherPreferences(private val context: Context) {
         val DESKTOP_PACKAGES = stringSetPreferencesKey("desktop_packages")
         val TRACKPAD_ENABLED = booleanPreferencesKey("trackpad_enabled")
         val CURSOR_VISIBLE = booleanPreferencesKey("cursor_visible")
+        val CURSOR_ANIMATION = booleanPreferencesKey("cursor_animation_enabled")
+        val SHOW_DESKTOP_WIDGET = booleanPreferencesKey("show_desktop_widget")
         val TRACKPAD_WIDTH_DP = floatPreferencesKey("trackpad_width_dp")
         val TRACKPAD_HEIGHT_DP = floatPreferencesKey("trackpad_height_dp")
         val CURSOR_SENSITIVITY = floatPreferencesKey("cursor_sensitivity")
@@ -74,6 +82,8 @@ class LauncherPreferences(private val context: Context) {
             virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.68f).coerceIn(0.45f, 1.0f),
             wallpaperTheme = wallpaper,
             customWallpaperUri = prefs[Keys.CUSTOM_WALLPAPER_URI],
+            customVideoWallpaperUri = prefs[Keys.CUSTOM_VIDEO_URI],
+            muteVideoWallpaper = prefs[Keys.MUTE_VIDEO_WALLPAPER] ?: true,
             immersiveFullscreen = prefs[Keys.IMMERSIVE_FULLSCREEN] ?: true,
             orientationMode = orientation,
             taskbarAlignment = alignment,
@@ -83,6 +93,8 @@ class LauncherPreferences(private val context: Context) {
             desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet(),
             isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
             isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
+            cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
+            showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
             trackpadWidthDp = (prefs[Keys.TRACKPAD_WIDTH_DP] ?: 268f).coerceIn(180f, 460f),
             trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 182f).coerceIn(135f, 340f),
             cursorSensitivity = (prefs[Keys.CURSOR_SENSITIVITY] ?: 1.65f).coerceIn(0.75f, 3.2f)
@@ -97,9 +109,17 @@ class LauncherPreferences(private val context: Context) {
         context.launcherDataStore.edit { prefs ->
             prefs[Keys.WALLPAPER_THEME] = theme.name
             if (customUri != null) {
-                prefs[Keys.CUSTOM_WALLPAPER_URI] = customUri
+                if (theme == WallpaperTheme.CUSTOM_VIDEO) {
+                    prefs[Keys.CUSTOM_VIDEO_URI] = customUri
+                } else {
+                    prefs[Keys.CUSTOM_WALLPAPER_URI] = customUri
+                }
             }
         }
+    }
+
+    suspend fun setMuteVideoWallpaper(muted: Boolean) {
+        context.launcherDataStore.edit { it[Keys.MUTE_VIDEO_WALLPAPER] = muted }
     }
 
     suspend fun setImmersiveFullscreen(enabled: Boolean) {
@@ -148,6 +168,14 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setCursorVisible(visible: Boolean) {
         context.launcherDataStore.edit { it[Keys.CURSOR_VISIBLE] = visible }
+    }
+
+    suspend fun setCursorAnimationEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { it[Keys.CURSOR_ANIMATION] = enabled }
+    }
+
+    suspend fun setShowDesktopWidget(show: Boolean) {
+        context.launcherDataStore.edit { it[Keys.SHOW_DESKTOP_WIDGET] = show }
     }
 
     suspend fun setTrackpadSize(widthDp: Float, heightDp: Float) {

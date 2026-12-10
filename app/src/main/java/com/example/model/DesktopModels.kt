@@ -89,7 +89,8 @@ enum class WallpaperTheme(val title: String, val subtitle: String) {
     PNEUMA_AZURE("Pneuma Azure", "Luminous Fontaine Daylight Waters"),
     OUSIA_ABYSS("Ousia Abyss", "Deep Violet-Blue Hydro Ripple"),
     SALON_SOLITAIRE("Salon Solitaire", "Royal Velvet Sapphire & Bubbles"),
-    CUSTOM_IMAGE("Custom Image", "Selected from Phone Gallery")
+    CUSTOM_IMAGE("Custom Image", "Selected from Phone Gallery"),
+    CUSTOM_VIDEO("Live Video", "Looping Video Wallpaper")
 }
 
 enum class OrientationMode(val label: String) {

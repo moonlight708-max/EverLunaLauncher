@@ -368,6 +368,18 @@ class SystemRepository(private val context: Context) {
         })
     }
 
+    fun importWallpaperToInternal(sourceUri: Uri, isVideo: Boolean): Result<String> = runCatching {
+        val dir = File(context.filesDir, "wallpapers").apply { mkdirs() }
+        val ext = if (isVideo) "mp4" else "jpg"
+        val target = File(dir, if (isVideo) "live_wallpaper.$ext" else "custom_wallpaper.$ext")
+        context.contentResolver.openInputStream(sourceUri)?.use { input ->
+            target.outputStream().use { output ->
+                input.copyTo(output)
+            }
+        } ?: error("Cannot read selected media")
+        Uri.fromFile(target).toString()
+    }
+
     fun loadInstalledApps(): List<InstalledApp> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN, null).apply {

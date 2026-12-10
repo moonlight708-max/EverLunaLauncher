@@ -490,7 +490,27 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     fun setWallpaperFromFile(filePath: String) {
         val uri = android.net.Uri.fromFile(File(filePath)).toString()
         setWallpaperTheme(WallpaperTheme.CUSTOM_IMAGE, uri)
-        showToast("Wallpaper updated")
+        showToast("Desktop photo wallpaper updated")
+    }
+
+    fun setVideoWallpaperFromFile(filePath: String) {
+        val uri = android.net.Uri.fromFile(File(filePath)).toString()
+        setWallpaperTheme(WallpaperTheme.CUSTOM_VIDEO, uri)
+        showToast("Live video wallpaper applied")
+    }
+
+    fun setWallpaperFromPickedUri(uri: android.net.Uri, isVideo: Boolean) {
+        viewModelScope.launch(Dispatchers.IO) {
+            val savedUri = repository.importWallpaperToInternal(uri, isVideo)
+                .getOrElse { uri.toString() }
+            val theme = if (isVideo) WallpaperTheme.CUSTOM_VIDEO else WallpaperTheme.CUSTOM_IMAGE
+            preferences.setWallpaperTheme(theme, savedUri)
+            showToast(if (isVideo) "Live video wallpaper applied" else "Desktop photo wallpaper updated")
+        }
+    }
+
+    fun setMuteVideoWallpaper(muted: Boolean) {
+        viewModelScope.launch { preferences.setMuteVideoWallpaper(muted) }
     }
 
     fun setImmersiveFullscreen(enabled: Boolean) {
@@ -519,6 +539,14 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
 
     fun setCursorVisible(visible: Boolean) {
         viewModelScope.launch { preferences.setCursorVisible(visible) }
+    }
+
+    fun setCursorAnimationEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setCursorAnimationEnabled(enabled) }
+    }
+
+    fun setShowDesktopWidget(show: Boolean) {
+        viewModelScope.launch { preferences.setShowDesktopWidget(show) }
     }
 
     fun setTrackpadSize(widthDp: Float, heightDp: Float) {

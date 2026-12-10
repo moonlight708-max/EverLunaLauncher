@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PushPin
+import androidx.compose.material.icons.rounded.VideoLibrary
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -118,13 +119,23 @@ fun SettingsApp(
     onSetTrackpadEnabled: (Boolean) -> Unit,
     onSetCursorVisible: (Boolean) -> Unit,
     onSetTrackpadSize: (Float, Float) -> Unit,
-    onSetCursorSensitivity: (Float) -> Unit
+    onSetCursorSensitivity: (Float) -> Unit,
+    onPickWallpaperUri: (Uri, Boolean) -> Unit,
+    onSetMuteVideoWallpaper: (Boolean) -> Unit,
+    onSetCursorAnimationEnabled: (Boolean) -> Unit,
+    onSetShowDesktopWidget: (Boolean) -> Unit
 ) {
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     val photoPickerLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
         onResult = { uri: Uri? ->
-            uri?.let { onSetWallpaperTheme(WallpaperTheme.CUSTOM_IMAGE, it.toString()) }
+            uri?.let { onPickWallpaperUri(it, false) }
+        }
+    )
+    val videoPickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = { uri: Uri? ->
+            uri?.let { onPickWallpaperUri(it, true) }
         }
     )
 
@@ -233,44 +244,95 @@ fun SettingsApp(
                                 modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text("Hydro Desktop Wallpaper", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
-                                Button(
-                                    onClick = {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
-                                        )
-                                    },
-                                    colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = HydroCyan)
-                                ) {
-                                    Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(6.dp))
-                                    Text("Pick Custom Photo")
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Button(
+                                        onClick = {
+                                            photoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+                                            )
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = HydroCyan)
+                                    ) {
+                                        Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Pick Photo")
+                                    }
+                                    Button(
+                                        onClick = {
+                                            videoPickerLauncher.launch(
+                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                            )
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = HydroCyan.copy(alpha = 0.2f), contentColor = HydroCyan)
+                                    ) {
+                                        Icon(Icons.Rounded.VideoLibrary, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text("Pick Video")
+                                    }
                                 }
                             }
 
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                WallpaperTheme.entries.filter { it != WallpaperTheme.CUSTOM_IMAGE }.forEach { theme ->
-                                    val selected = settings.wallpaperTheme == theme
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween,
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .clip(RoundedCornerShape(10.dp))
-                                            .background(if (selected) HydroCyan.copy(alpha = 0.16f) else HydroSurfaceElevated.copy(alpha = 0.6f))
-                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(10.dp))
-                                            .clickable { onSetWallpaperTheme(theme, null) }
-                                            .padding(12.dp)
-                                    ) {
-                                        Column {
-                                            Text(theme.title, style = MaterialTheme.typography.titleMedium, color = if (selected) HydroCyan else TextPrimary)
-                                            Text(theme.subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
-                                        }
-                                        if (selected) {
-                                            Text("Active", style = MaterialTheme.typography.labelMedium, color = RoyalGold)
+                                WallpaperTheme.entries
+                                    .filter { it != WallpaperTheme.CUSTOM_IMAGE && (it != WallpaperTheme.CUSTOM_VIDEO || settings.customVideoWallpaperUri != null) }
+                                    .forEach { theme ->
+                                        val selected = settings.wallpaperTheme == theme
+                                        Row(
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .background(if (selected) HydroCyan.copy(alpha = 0.16f) else HydroSurfaceElevated.copy(alpha = 0.6f))
+                                                .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(10.dp))
+                                                .clickable {
+                                                    val uri = if (theme == WallpaperTheme.CUSTOM_VIDEO) settings.customVideoWallpaperUri else null
+                                                    onSetWallpaperTheme(theme, uri)
+                                                }
+                                                .padding(12.dp)
+                                        ) {
+                                            Column {
+                                                Text(theme.title, style = MaterialTheme.typography.titleMedium, color = if (selected) HydroCyan else TextPrimary)
+                                                Text(theme.subtitle, style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                            }
+                                            if (selected) {
+                                                Text("Active", style = MaterialTheme.typography.labelMedium, color = RoyalGold)
+                                            }
                                         }
                                     }
-                                }
                             }
+                        }
+                    }
+
+                    item {
+                        SettingsSectionCard(
+                            title = "Mute Video Wallpaper",
+                            subtitle = "Silence audio from looping live video wallpapers while keeping the desktop calm."
+                        ) {
+                            Switch(
+                                checked = settings.muteVideoWallpaper,
+                                onCheckedChange = onSetMuteVideoWallpaper,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
+                                )
+                            )
+                        }
+                    }
+
+                    item {
+                        SettingsSectionCard(
+                            title = "Desktop Info Widget",
+                            subtitle = "Show floating Fontaine time, RAM, battery, and scale telemetry card on the desktop."
+                        ) {
+                            Switch(
+                                checked = settings.showDesktopWidget,
+                                onCheckedChange = onSetShowDesktopWidget,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
+                                )
+                            )
                         }
                     }
 
@@ -421,6 +483,21 @@ fun SettingsApp(
                                 colors = SwitchDefaults.colors(
                                     checkedThumbColor = AbyssalMidnight,
                                     checkedTrackColor = HydroCyan
+                                )
+                            )
+                        }
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "Cursor Trail & Hydro Animations",
+                            subtitle = "Render Hydro sparkle trails, hover aura rings, and droplet click bursts on the cursor."
+                        ) {
+                            Switch(
+                                checked = settings.cursorAnimationEnabled,
+                                onCheckedChange = onSetCursorAnimationEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = RoyalGold
                                 )
                             )
                         }
