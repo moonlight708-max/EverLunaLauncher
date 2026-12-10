@@ -22,6 +22,6 @@ dependencyResolutionManagement {
   }
 }
 
-rootProject.name = "FurinaWin"
+rootProject.name = "EverLuna Launcher"
 
 include(":app")

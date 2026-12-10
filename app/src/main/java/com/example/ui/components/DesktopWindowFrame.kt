@@ -42,6 +42,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.example.model.CursorShape
 import com.example.model.PcWindow
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
@@ -100,6 +101,7 @@ fun DesktopWindowFrame(
             .clip(shape)
             .background(FontaineNavy.copy(alpha = glassOpacity.coerceIn(0.65f, 0.96f)))
             .border(width = if (isFocused) 1.25.dp else 1.dp, color = borderColor, shape = shape)
+            .cursorOccluding()
             .pointerInput(window.id) {
                 detectTapGestures(onPress = {
                     onFocus()
@@ -113,6 +115,7 @@ fun DesktopWindowFrame(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(38.dp)
+                    .cursorShape(CursorShape.MOVE)
                     .background(
                         Brush.horizontalGradient(
                             colors = if (isFocused) {
@@ -233,6 +236,7 @@ fun DesktopWindowFrame(
                 modifier = Modifier
                     .align(Alignment.BottomEnd)
                     .size(22.dp)
+                    .cursorShape(CursorShape.RESIZE)
                     .pointerInput(window.id, density.density) {
                         detectDragGestures(
                             onDragStart = { onFocus() },

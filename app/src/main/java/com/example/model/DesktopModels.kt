@@ -113,8 +113,17 @@ enum class TaskbarAlignment(val label: String) {
 enum class SettingsTab(val title: String) {
     DISPLAY("Display"),
     PERSONALIZATION("Personalization"),
+    MOUSE("Mouse & Trackpad"),
     APPS("Apps"),
     SYSTEM("About PC")
+}
+
+enum class CursorShape {
+    ARROW,
+    HAND,
+    TEXT,
+    MOVE,
+    RESIZE
 }
 
 enum class FileSortField(val label: String) {

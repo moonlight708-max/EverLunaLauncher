@@ -35,6 +35,7 @@ import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.DisplaySettings
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Launch
+import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PushPin
@@ -113,7 +114,11 @@ fun SettingsApp(
     onTogglePinApp: (String) -> Unit,
     onToggleDesktopApp: (String) -> Unit,
     onOpenAppInfo: (String) -> Unit,
-    onUninstallApp: (String) -> Unit
+    onUninstallApp: (String) -> Unit,
+    onSetTrackpadEnabled: (Boolean) -> Unit,
+    onSetCursorVisible: (Boolean) -> Unit,
+    onSetTrackpadSize: (Float, Float) -> Unit,
+    onSetCursorSensitivity: (Float) -> Unit
 ) {
     var activeTab by remember(initialTab) { mutableStateOf(initialTab) }
     val photoPickerLauncher = rememberLauncherForActivityResult(
@@ -140,6 +145,9 @@ fun SettingsApp(
             }
             SettingsTabItem(Icons.Rounded.Palette, SettingsTab.PERSONALIZATION, activeTab == SettingsTab.PERSONALIZATION) {
                 activeTab = SettingsTab.PERSONALIZATION
+            }
+            SettingsTabItem(Icons.Rounded.Mouse, SettingsTab.MOUSE, activeTab == SettingsTab.MOUSE) {
+                activeTab = SettingsTab.MOUSE
             }
             SettingsTabItem(Icons.Rounded.Apps, SettingsTab.APPS, activeTab == SettingsTab.APPS) {
                 activeTab = SettingsTab.APPS
@@ -383,9 +391,107 @@ fun SettingsApp(
                     }
                 }
 
+                SettingsTab.MOUSE -> {
+                    item {
+                        Text("PC Mouse Cursor & Virtual Trackpad", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "Virtual Trackpad",
+                            subtitle = "Show floating resizable touchpad with Left/Right click, drag lock, and scroll bar."
+                        ) {
+                            Switch(
+                                checked = settings.isTrackpadEnabled,
+                                onCheckedChange = onSetTrackpadEnabled,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
+                                )
+                            )
+                        }
+                    }
+                    item {
+                        SettingsSectionCard(
+                            title = "PC Mouse Cursor",
+                            subtitle = "Cursor changes shape automatically over buttons, links, text fields, and window edges."
+                        ) {
+                            Switch(
+                                checked = settings.isCursorVisible,
+                                onCheckedChange = onSetCursorVisible,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = AbyssalMidnight,
+                                    checkedTrackColor = HydroCyan
+                                )
+                            )
+                        }
+                    }
+                    item {
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(HydroGlassDark.copy(alpha = 0.72f))
+                                .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+                                .padding(14.dp)
+                        ) {
+                            Text("Trackpad Dimensions", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                listOf(
+                                    "Compact" to (200f to 145f),
+                                    "Standard" to (268f to 182f),
+                                    "Wide" to (350f to 235f)
+                                ).forEach { (label, dims) ->
+                                    val selected = abs(settings.trackpadWidthDp - dims.first) < 16f
+                                    Box(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else HydroSurfaceElevated)
+                                            .border(1.dp, if (selected) HydroCyan else HydroCardBorder, RoundedCornerShape(8.dp))
+                                            .clickable { onSetTrackpadSize(dims.first, dims.second) }
+                                            .padding(horizontal = 12.dp, vertical = 7.dp)
+                                    ) {
+                                        Text("$label (${dims.first.toInt()}×${dims.second.toInt()})", style = MaterialTheme.typography.labelMedium, color = if (selected) HydroCyan else TextPrimary)
+                                    }
+                                }
+                            }
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("Trackpad Width", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                Text("${settings.trackpadWidthDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = HydroCyan)
+                            }
+                            Slider(
+                                value = settings.trackpadWidthDp,
+                                onValueChange = { onSetTrackpadSize(it, settings.trackpadHeightDp) },
+                                valueRange = 180f..460f,
+                                colors = SliderDefaults.colors(thumbColor = HydroCyan, activeTrackColor = HydroCyan)
+                            )
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("Trackpad Height", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                Text("${settings.trackpadHeightDp.toInt()} dp", style = MaterialTheme.typography.labelMedium, color = HydroCyan)
+                            }
+                            Slider(
+                                value = settings.trackpadHeightDp,
+                                onValueChange = { onSetTrackpadSize(settings.trackpadWidthDp, it) },
+                                valueRange = 135f..340f,
+                                colors = SliderDefaults.colors(thumbColor = HydroCyan, activeTrackColor = HydroCyan)
+                            )
+                            Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                                Text("Pointer Speed", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                                Text("${String.format("%.2f", settings.cursorSensitivity)}x", style = MaterialTheme.typography.labelMedium, color = RoyalGold)
+                            }
+                            Slider(
+                                value = settings.cursorSensitivity,
+                                onValueChange = onSetCursorSensitivity,
+                                valueRange = 0.75f..3.2f,
+                                colors = SliderDefaults.colors(thumbColor = RoyalGold, activeTrackColor = RoyalGold)
+                            )
+                        }
+                    }
+                }
+
                 SettingsTab.SYSTEM -> {
                     item {
-                        Text("About FurinaWin PC", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                        Text("About EverLuna Launcher", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
                     }
                     item {
                         Column(
@@ -409,7 +515,7 @@ fun SettingsApp(
                                     "${repository.formatBytes(vol.freeBytes)} free / ${repository.formatBytes(vol.totalBytes)}"
                                 )
                             }
-                            SpecRow("Edition", "FurinaWin 11 Hydro Archon Edition (v1.0)")
+                            SpecRow("Edition", "EverLuna Launcher — Furina Hydro Edition (v1.0)")
                         }
                     }
                 }

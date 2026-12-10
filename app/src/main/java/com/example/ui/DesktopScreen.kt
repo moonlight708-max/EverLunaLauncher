@@ -31,6 +31,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.DisplaySettings
+import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
@@ -85,6 +86,7 @@ import com.example.ui.components.SearchOverlay
 import com.example.ui.components.StartMenuOverlay
 import com.example.ui.components.TaskViewOverlay
 import com.example.ui.components.Windows11Taskbar
+import com.example.ui.components.cursorOccluding
 import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
@@ -336,7 +338,11 @@ fun DesktopScreen(
                                     onTogglePinApp = { viewModel.togglePinnedPackage(it) },
                                     onToggleDesktopApp = { viewModel.toggleDesktopPackage(it) },
                                     onOpenAppInfo = { viewModel.repository.openAndroidAppInfo(it) },
-                                    onUninstallApp = { viewModel.repository.uninstallAndroidApp(it) }
+                                    onUninstallApp = { viewModel.repository.uninstallAndroidApp(it) },
+                                    onSetTrackpadEnabled = { viewModel.setTrackpadEnabled(it) },
+                                    onSetCursorVisible = { viewModel.setCursorVisible(it) },
+                                    onSetTrackpadSize = { w, h -> viewModel.setTrackpadSize(w, h) },
+                                    onSetCursorSensitivity = { viewModel.setCursorSensitivity(it) }
                                 )
                                 PcAppType.PHOTOS -> PhotosViewerApp(
                                     repository = viewModel.repository,
@@ -397,10 +403,11 @@ fun DesktopScreen(
                                         )
                                     }
                                 }
-                                .width(205.dp)
+                                .width(220.dp)
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(FontaineNavy.copy(alpha = 0.96f))
                                 .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .cursorOccluding()
                                 .padding(6.dp)
                         ) {
                             DesktopContextMenuItem(Icons.Rounded.Refresh, "Refresh Desktop") {
@@ -408,6 +415,10 @@ fun DesktopScreen(
                                 viewModel.loadInstalledApps()
                                 viewModel.closeAllOverlays()
                                 viewModel.showToast("Desktop refreshed")
+                            }
+                            DesktopContextMenuItem(Icons.Rounded.Mouse, if (settings.isTrackpadEnabled) "Hide Virtual Trackpad" else "Show Virtual Trackpad") {
+                                viewModel.setTrackpadEnabled(!settings.isTrackpadEnabled)
+                                viewModel.closeAllOverlays()
                             }
                             DesktopContextMenuItem(Icons.Rounded.DisplaySettings, "Display & Scale Settings") {
                                 viewModel.openApp(PcAppType.SETTINGS, settingsTab = SettingsTab.DISPLAY)
@@ -494,6 +505,7 @@ fun DesktopScreen(
                             viewModel.closeAllOverlays()
                             viewModel.repository.openAndroidSystemSettings()
                         },
+                        onToggleTrackpad = { viewModel.setTrackpadEnabled(!settings.isTrackpadEnabled) },
                         modifier = Modifier
                             .align(Alignment.BottomEnd)
                             .padding(end = 10.dp, bottom = 10.dp)
@@ -545,7 +557,8 @@ fun DesktopScreen(
                     onShowDesktopClick = { viewModel.minimizeAllWindows() },
                     onOpenPcApp = { viewModel.openApp(it) },
                     onWindowTaskbarClick = { viewModel.focusOrRestoreWindow(it) },
-                    onLaunchAndroidApp = { viewModel.launchAndroidApp(it) }
+                    onLaunchAndroidApp = { viewModel.launchAndroidApp(it) },
+                    onToggleTrackpad = { viewModel.setTrackpadEnabled(!settings.isTrackpadEnabled) }
                 )
             }
 

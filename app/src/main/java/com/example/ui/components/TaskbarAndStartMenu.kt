@@ -40,6 +40,7 @@ import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Info
 import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.PushPin
 import androidx.compose.material.icons.rounded.ScreenRotation
@@ -112,6 +113,7 @@ fun Windows11Taskbar(
     onOpenPcApp: (PcAppType) -> Unit,
     onWindowTaskbarClick: (String) -> Unit,
     onLaunchAndroidApp: (String) -> Unit,
+    onToggleTrackpad: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val activeDesktopWindows = uiState.windows.filter { it.desktopId == uiState.activeDesktop }
@@ -138,6 +140,7 @@ fun Windows11Taskbar(
                 )
             )
             .border(width = 1.dp, color = HydroCardBorder.copy(alpha = 0.45f))
+            .cursorOccluding()
             .padding(horizontal = 8.dp)
     ) {
         // Left side indicator (Desktop Name or mini weather/status)
@@ -274,6 +277,40 @@ fun Windows11Taskbar(
             horizontalArrangement = Arrangement.spacedBy(6.dp),
             modifier = Modifier.align(Alignment.CenterEnd)
         ) {
+            // Virtual Trackpad & PC Cursor Quick Toggle
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(
+                        if (settings.isTrackpadEnabled) HydroCyan.copy(alpha = 0.22f)
+                        else Color.White.copy(alpha = 0.05f)
+                    )
+                    .border(
+                        width = 1.dp,
+                        color = if (settings.isTrackpadEnabled) HydroCyan else HydroCardBorder.copy(alpha = 0.5f),
+                        shape = RoundedCornerShape(8.dp)
+                    )
+                    .clickable(onClick = onToggleTrackpad)
+                    .padding(horizontal = 8.dp)
+                    .testTag("taskbar_trackpad_toggle")
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Icon(
+                        imageVector = Icons.Rounded.Mouse,
+                        contentDescription = "Toggle Virtual Trackpad",
+                        tint = if (settings.isTrackpadEnabled) HydroCyan else TextSecondary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                    Text(
+                        text = if (settings.isTrackpadEnabled) "Pad ON" else "Pad",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (settings.isTrackpadEnabled) HydroCyan else TextSecondary
+                    )
+                }
+            }
+
             // Quick Settings Pill (Wifi, Volume, Battery)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -426,6 +463,7 @@ fun StartMenuOverlay(
                 .clip(RoundedCornerShape(16.dp))
                 .background(FontaineNavy.copy(alpha = 0.94f))
                 .border(1.2.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .cursorOccluding()
                 .clickable(enabled = false, onClick = {})
         ) {
             // Search Bar inside Start Menu
@@ -740,6 +778,7 @@ fun QuickSettingsFlyout(
     onVolumeChange: (Float) -> Unit,
     onOpenDisplaySettings: () -> Unit,
     onOpenAndroidSettings: () -> Unit,
+    onToggleTrackpad: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     AnimatedVisibility(
@@ -755,6 +794,7 @@ fun QuickSettingsFlyout(
                 .clip(RoundedCornerShape(14.dp))
                 .background(FontaineNavy.copy(alpha = 0.95f))
                 .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .cursorOccluding()
                 .clickable(enabled = false, onClick = {})
                 .padding(14.dp)
         ) {
@@ -767,6 +807,13 @@ fun QuickSettingsFlyout(
                     label = uiState.telemetry.wifiName,
                     active = uiState.telemetry.isWifiConnected,
                     onClick = onOpenAndroidSettings,
+                    modifier = Modifier.weight(1f)
+                )
+                QuickTile(
+                    icon = Icons.Rounded.Mouse,
+                    label = "Trackpad",
+                    active = settings.isTrackpadEnabled,
+                    onClick = onToggleTrackpad,
                     modifier = Modifier.weight(1f)
                 )
                 QuickTile(
@@ -1241,7 +1288,7 @@ fun LockScreenOverlay(
                 Text(userName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
-                    text = "Tap anywhere to Sign In to FurinaWin",
+                    text = "Tap anywhere to Sign In to EverLuna Launcher",
                     style = MaterialTheme.typography.bodyMedium,
                     color = PneumaIce.copy(alpha = 0.8f)
                 )

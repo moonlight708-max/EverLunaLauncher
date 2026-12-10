@@ -363,7 +363,7 @@ fun TerminalApp(
     val scope = rememberCoroutineScope()
     val lines = remember {
         mutableStateListOf(
-            "FurinaWin HydroShell [Version 1.0.2026]",
+            "EverLuna Launcher HydroShell [Version 1.0.2026]",
             "(c) Fontaine Hydro Desktop Environment. Type 'help' for commands.",
             ""
         )
@@ -430,9 +430,9 @@ fun TerminalApp(
             "neofetch" -> {
                 lines.addAll(
                     listOf(
-                        "   /\\     furina@fontaine-pc",
+                        "   /\\     everluna@fontaine-pc",
                         "  /  \\    -------------------",
-                        " / Hydro\\ OS: FurinaWin 11 (${telemetry.androidVersion})",
+                        " / Hydro\\ OS: EverLuna Launcher (${telemetry.androidVersion})",
                         " \\  /\\  / Host: ${telemetry.deviceModel}",
                         "  \\/  \\/  CPU: ${telemetry.cpuCores} Cores | RAM: ${telemetry.availableRamMb}/${telemetry.totalRamMb} MB",
                         "          Shell: HydroShell 1.0"

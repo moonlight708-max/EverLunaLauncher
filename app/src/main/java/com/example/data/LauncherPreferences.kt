@@ -16,7 +16,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 private val Context.launcherDataStore: DataStore<Preferences> by preferencesDataStore(
-    name = "furina_win_prefs"
+    name = "everluna_launcher_prefs"
 )
 
 data class LauncherSettingsState(
@@ -29,7 +29,12 @@ data class LauncherSettingsState(
     val glassOpacity: Float = 0.84f,
     val userName: String = "Furina de Fontaine",
     val pinnedAndroidPackages: Set<String> = emptySet(),
-    val desktopAndroidPackages: Set<String> = emptySet()
+    val desktopAndroidPackages: Set<String> = emptySet(),
+    val isTrackpadEnabled: Boolean = true,
+    val isCursorVisible: Boolean = true,
+    val trackpadWidthDp: Float = 268f,
+    val trackpadHeightDp: Float = 182f,
+    val cursorSensitivity: Float = 1.65f
 )
 
 class LauncherPreferences(private val context: Context) {
@@ -45,6 +50,11 @@ class LauncherPreferences(private val context: Context) {
         val USER_NAME = stringPreferencesKey("user_name")
         val PINNED_PACKAGES = stringSetPreferencesKey("pinned_packages")
         val DESKTOP_PACKAGES = stringSetPreferencesKey("desktop_packages")
+        val TRACKPAD_ENABLED = booleanPreferencesKey("trackpad_enabled")
+        val CURSOR_VISIBLE = booleanPreferencesKey("cursor_visible")
+        val TRACKPAD_WIDTH_DP = floatPreferencesKey("trackpad_width_dp")
+        val TRACKPAD_HEIGHT_DP = floatPreferencesKey("trackpad_height_dp")
+        val CURSOR_SENSITIVITY = floatPreferencesKey("cursor_sensitivity")
     }
 
     val settingsFlow: Flow<LauncherSettingsState> = context.launcherDataStore.data.map { prefs ->
@@ -70,7 +80,12 @@ class LauncherPreferences(private val context: Context) {
             glassOpacity = (prefs[Keys.GLASS_OPACITY] ?: 0.84f).coerceIn(0.55f, 0.96f),
             userName = prefs[Keys.USER_NAME] ?: "Furina de Fontaine",
             pinnedAndroidPackages = prefs[Keys.PINNED_PACKAGES] ?: emptySet(),
-            desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet()
+            desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet(),
+            isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
+            isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
+            trackpadWidthDp = (prefs[Keys.TRACKPAD_WIDTH_DP] ?: 268f).coerceIn(180f, 460f),
+            trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 182f).coerceIn(135f, 340f),
+            cursorSensitivity = (prefs[Keys.CURSOR_SENSITIVITY] ?: 1.65f).coerceIn(0.75f, 3.2f)
         )
     }
 
@@ -122,5 +137,27 @@ class LauncherPreferences(private val context: Context) {
             if (!current.add(packageName)) current.remove(packageName)
             prefs[Keys.DESKTOP_PACKAGES] = current
         }
+    }
+
+    suspend fun setTrackpadEnabled(enabled: Boolean) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.TRACKPAD_ENABLED] = enabled
+            if (enabled) prefs[Keys.CURSOR_VISIBLE] = true
+        }
+    }
+
+    suspend fun setCursorVisible(visible: Boolean) {
+        context.launcherDataStore.edit { it[Keys.CURSOR_VISIBLE] = visible }
+    }
+
+    suspend fun setTrackpadSize(widthDp: Float, heightDp: Float) {
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.TRACKPAD_WIDTH_DP] = widthDp.coerceIn(180f, 460f)
+            prefs[Keys.TRACKPAD_HEIGHT_DP] = heightDp.coerceIn(135f, 340f)
+        }
+    }
+
+    suspend fun setCursorSensitivity(sensitivity: Float) {
+        context.launcherDataStore.edit { it[Keys.CURSOR_SENSITIVITY] = sensitivity.coerceIn(0.75f, 3.2f) }
     }
 }

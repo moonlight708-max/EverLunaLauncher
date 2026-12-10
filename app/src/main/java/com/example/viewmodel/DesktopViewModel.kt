@@ -513,6 +513,22 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         viewModelScope.launch { preferences.setUserName(name) }
     }
 
+    fun setTrackpadEnabled(enabled: Boolean) {
+        viewModelScope.launch { preferences.setTrackpadEnabled(enabled) }
+    }
+
+    fun setCursorVisible(visible: Boolean) {
+        viewModelScope.launch { preferences.setCursorVisible(visible) }
+    }
+
+    fun setTrackpadSize(widthDp: Float, heightDp: Float) {
+        viewModelScope.launch { preferences.setTrackpadSize(widthDp, heightDp) }
+    }
+
+    fun setCursorSensitivity(sensitivity: Float) {
+        viewModelScope.launch { preferences.setCursorSensitivity(sensitivity) }
+    }
+
     fun setVolumeLevel(level: Float) {
         _uiState.update { it.copy(volumeLevel = level.coerceIn(0f, 1f)) }
     }

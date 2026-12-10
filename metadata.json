@@ -1,6 +1,6 @@
 {
-  "name": "FurinaWin",
-  "description": "Windows 11 PC launcher inspired by Furina's Hydro Fontaine aesthetic, featuring virtual resolution scaling, full This PC file explorer with built-in photo and video players, multi-window desktop, and immersive fullscreen mode.",
+  "name": "EverLuna Launcher",
+  "description": "Windows 11 PC launcher inspired by Furina's Hydro Fontaine aesthetic, featuring virtual resolution scaling, PC mouse cursor with smart hover shapes, resizable virtual trackpad, full This PC file explorer with built-in photo and video viewer, and immersive fullscreen mode.",
   "requestFramePermissions": [],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

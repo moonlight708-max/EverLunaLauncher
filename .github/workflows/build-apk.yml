@@ -1,4 +1,4 @@
-name: Build FurinaWin APK
+name: Build EverLuna Launcher APK
 
 on:
   push:
@@ -34,8 +34,8 @@ jobs:
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon
 
-      - name: Upload FurinaWin Debug APK
+      - name: Upload EverLuna Launcher Debug APK
         uses: actions/upload-artifact@v4
         with:
-          name: FurinaWin-debug-apk
+          name: EverLuna-Launcher-debug-apk
           path: app/build/outputs/apk/debug/*.apk
