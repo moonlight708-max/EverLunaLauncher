@@ -442,6 +442,19 @@ class SystemRepository(private val context: Context) {
                 }
             }
 
+            // Also scan user-imported audio folder
+            val importedDir = File(context.filesDir, "music_imports")
+            if (importedDir.exists() && importedDir.isDirectory) {
+                importedDir.listFiles()?.forEach { file ->
+                    if (file.isFile && classifyExtension(file.extension) == MimeCategory.AUDIO) {
+                        val canon = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                        if (!trackMap.containsKey(canon) && !trackMap.containsKey(file.absolutePath)) {
+                            trackMap[file.absolutePath] = buildAudioTrackFromFile(file)
+                        }
+                    }
+                }
+            }
+
             // Fallback folder scan in Music / Download / Recordings / Audio
             val root = Environment.getExternalStorageDirectory()
             val scanDirs = listOf(
@@ -454,7 +467,8 @@ class SystemRepository(private val context: Context) {
                 if (dir.exists() && dir.isDirectory) {
                     dir.walkTopDown().maxDepth(3).forEach { file ->
                         if (file.isFile && !file.name.startsWith(".") && classifyExtension(file.extension) == MimeCategory.AUDIO) {
-                            if (!trackMap.containsKey(file.absolutePath)) {
+                            val canon = runCatching { file.canonicalPath }.getOrDefault(file.absolutePath)
+                            if (!trackMap.containsKey(canon) && !trackMap.containsKey(file.absolutePath)) {
                                 trackMap[file.absolutePath] = buildAudioTrackFromFile(file)
                             }
                         }
@@ -463,7 +477,25 @@ class SystemRepository(private val context: Context) {
             }
         }
 
-        return trackMap.values.sortedBy { it.title.lowercase(Locale.getDefault()) }
+        val seenCanonical = HashSet<String>()
+        val seenExactSignature = HashSet<String>()
+        return trackMap.values
+            .sortedBy { it.title.lowercase(Locale.getDefault()) }
+            .filter { track ->
+                val canon = runCatching { File(track.path).canonicalPath }.getOrDefault(track.path)
+                val sig = "${track.title.lowercase(Locale.getDefault()).trim()}|${track.durationMs / 1000L}|${track.sizeBytes}"
+                seenCanonical.add(canon) && seenExactSignature.add(sig)
+            }
+    }
+
+    fun deleteImportedAudioCopyIfOwned(path: String) {
+        runCatching {
+            val importsRoot = File(context.filesDir, "music_imports").canonicalPath
+            val file = File(path)
+            if (file.exists() && file.canonicalPath.startsWith(importsRoot)) {
+                file.delete()
+            }
+        }
     }
 
     fun buildAudioTrackFromFile(file: File): AudioTrack {

@@ -35,6 +35,8 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.VolumeUp
 import androidx.compose.material.icons.rounded.AudioFile
+import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.FolderOpen
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.LibraryMusic
@@ -43,6 +45,7 @@ import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.RepeatOne
+import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Shuffle
 import androidx.compose.material.icons.rounded.SkipNext
@@ -76,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.platform.testTag
@@ -106,6 +110,7 @@ import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
+import kotlin.random.Random
 
 @Composable
 fun rememberLiveBeatFrame(
@@ -149,11 +154,11 @@ fun rememberLiveBeatFrame(
                     return (c + (t - c) * k).coerceIn(0f, 1f)
                 }
                 frameState.value = AudioBeatFrame(
-                    bass = smooth(prev.bass, target.bass, 0.72f, 0.22f),
-                    mid = smooth(prev.mid, target.mid, 0.65f, 0.24f),
-                    treble = smooth(prev.treble, target.treble, 0.68f, 0.28f),
-                    overall = smooth(prev.overall, target.overall, 0.65f, 0.22f),
-                    beatHit = smooth(prev.beatHit, target.beatHit, 0.85f, 0.16f)
+                    bass = smooth(prev.bass, target.bass, 0.74f, 0.22f),
+                    mid = smooth(prev.mid, target.mid, 0.66f, 0.24f),
+                    treble = smooth(prev.treble, target.treble, 0.70f, 0.28f),
+                    overall = smooth(prev.overall, target.overall, 0.68f, 0.22f),
+                    beatHit = smooth(prev.beatHit, target.beatHit, 0.88f, 0.17f)
                 )
             }
         }
@@ -167,11 +172,15 @@ fun MusicPlayerApp(
     beatTimeline: AudioBeatTimeline = AudioBeatTimeline(),
     readLivePositionMs: () -> Long = { musicState.positionMs },
     hasStorageAccess: Boolean,
+    hiddenTrackCount: Int = 0,
     onRequestStoragePermission: () -> Unit,
     onOpenThisPc: () -> Unit,
     onRefreshLibrary: () -> Unit,
     onPickAudioUri: (Uri) -> Unit,
     onPlayTrack: (AudioTrack) -> Unit,
+    onRemoveTrack: (AudioTrack) -> Unit = {},
+    onRemoveDuplicates: () -> Unit = {},
+    onRestoreRemoved: () -> Unit = {},
     onTogglePlayPause: () -> Unit,
     onNextTrack: () -> Unit,
     onPreviousTrack: () -> Unit,
@@ -215,11 +224,11 @@ fun MusicPlayerApp(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
-                .width(300.dp)
+                .width(292.dp)
                 .fillMaxHeight()
                 .background(FontaineNavy.copy(alpha = 0.78f))
                 .border(1.dp, HydroCardBorder.copy(alpha = 0.35f))
-                .padding(16.dp)
+                .padding(15.dp)
         ) {
             // Top badge
             Row(
@@ -271,7 +280,7 @@ fun MusicPlayerApp(
                 isPlaying = musicState.isPlaying,
                 beatIntensity = liveBeat.beatHit,
                 bassIntensity = liveBeat.bass,
-                modifier = Modifier.size(148.dp)
+                modifier = Modifier.size(146.dp)
             )
 
             // Song Metadata
@@ -392,29 +401,29 @@ fun MusicPlayerApp(
             }
         }
 
-        // Right Pane: Library + Live Beat-Reactive Spectrum Wave Stage
+        // Right Pane: Toolbar + Aurora Beat Visualizer + Playlist with Delete & Deduplicate
         Column(modifier = Modifier.weight(1f).fillMaxHeight()) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(HydroGlassDark.copy(alpha = 0.85f))
-                    .padding(horizontal = 12.dp, vertical = 8.dp)
+                    .padding(horizontal = 10.dp, vertical = 7.dp)
             ) {
                 // Search Box
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .weight(1f)
-                        .height(34.dp)
+                        .height(32.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(AbyssalMidnight.copy(alpha = 0.75f))
                         .border(1.dp, HydroCardBorder.copy(alpha = 0.6f), RoundedCornerShape(8.dp))
-                        .padding(horizontal = 10.dp)
+                        .padding(horizontal = 9.dp)
                 ) {
-                    Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Rounded.Search, contentDescription = null, tint = TextMuted, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(5.dp))
                     BasicTextField(
                         value = searchQuery,
                         onValueChange = { searchQuery = it },
@@ -424,92 +433,135 @@ fun MusicPlayerApp(
                         modifier = Modifier.fillMaxWidth(),
                         decorationBox = { inner ->
                             if (searchQuery.isEmpty()) {
-                                Text("Search music tracks...", style = MaterialTheme.typography.labelMedium, color = TextMuted)
+                                Text("Search songs...", style = MaterialTheme.typography.labelMedium, color = TextMuted)
                             }
                             inner()
                         }
                     )
                 }
 
-                IconButton(onClick = onRefreshLibrary, modifier = Modifier.size(34.dp)) {
-                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Library", tint = HydroCyan, modifier = Modifier.size(18.dp))
+                // Clean Duplicate Songs pill
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                    modifier = Modifier
+                        .height(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(RoyalGold.copy(alpha = 0.16f))
+                        .border(0.9.dp, RoyalGold.copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRemoveDuplicates)
+                        .padding(horizontal = 8.dp)
+                        .testTag("music_dedupe_button")
+                ) {
+                    Icon(Icons.Rounded.AutoFixHigh, contentDescription = "Clean Duplicates", tint = RoyalGold, modifier = Modifier.size(14.dp))
+                    Text("Clean Dupes", fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = RoyalGold)
+                }
+
+                if (hiddenTrackCount > 0) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier
+                            .height(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(HydroSurfaceElevated)
+                            .border(0.8.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                            .clickable(onClick = onRestoreRemoved)
+                            .padding(horizontal = 7.dp)
+                            .testTag("music_restore_button")
+                    ) {
+                        Icon(Icons.Rounded.Restore, contentDescription = "Restore Removed", tint = PneumaIce, modifier = Modifier.size(14.dp))
+                        Text("$hiddenTrackCount", fontSize = 10.sp, color = PneumaIce)
+                    }
+                }
+
+                IconButton(onClick = onRefreshLibrary, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh Library", tint = HydroCyan, modifier = Modifier.size(17.dp))
                 }
 
                 Button(
                     onClick = { audioPickerLauncher.launch(arrayOf("audio/*")) },
-                    colors = ButtonDefaults.buttonColors(containerColor = HydroCyan.copy(alpha = 0.22f), contentColor = HydroCyan)
+                    colors = ButtonDefaults.buttonColors(containerColor = HydroCyan.copy(alpha = 0.22f), contentColor = HydroCyan),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
                 ) {
-                    Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Text("Add Audio")
+                    Icon(Icons.Rounded.LibraryMusic, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Add", fontSize = 11.sp)
                 }
 
                 Button(
                     onClick = onOpenThisPc,
-                    colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = PneumaIce)
+                    colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = PneumaIce),
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 0.dp),
+                    modifier = Modifier.height(32.dp)
                 ) {
-                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(15.dp))
-                    Spacer(modifier = Modifier.width(5.dp))
-                    Text("This PC")
+                    Icon(Icons.Rounded.FolderOpen, contentDescription = null, modifier = Modifier.size(14.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Files", fontSize = 11.sp)
                 }
             }
 
-            // Live Beat-Reactive Audio Spectrum & Waveform Visualizer Stage
+            // Live Beat-Reactive Aurora & Mirrored Reflection Visualizer Stage
             if (currentTrack != null || musicState.isActiveSession) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 8.dp)
-                        .height(108.dp)
-                        .clip(RoundedCornerShape(14.dp))
+                        .padding(horizontal = 10.dp, vertical = 7.dp)
+                        .height(126.dp)
+                        .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFF061126),
-                                    Color(0xFF0D2144).copy(alpha = 0.92f)
+                                    Color(0xFF040A1A),
+                                    Color(0xFF0B1C3D),
+                                    Color(0xFF050D22)
                                 )
                             )
                         )
                         .border(
-                            width = (1.0f + liveBeat.beatHit * 1.1f).dp,
-                            color = if (liveBeat.beatHit > 0.45f) RoyalGold.copy(alpha = 0.85f)
-                            else HydroCyan.copy(alpha = 0.45f),
-                            shape = RoundedCornerShape(14.dp)
+                            width = (1.0f + liveBeat.beatHit * 1.2f).dp,
+                            brush = Brush.horizontalGradient(
+                                if (liveBeat.beatHit > 0.42f) listOf(HydroCyan, RoyalGold, HydroCyan)
+                                else listOf(HydroCyan.copy(alpha = 0.45f), OusiaIndigo.copy(alpha = 0.55f), HydroCyan.copy(alpha = 0.45f))
+                            ),
+                            shape = RoundedCornerShape(16.dp)
                         )
                         .testTag("music_beat_visualizer")
                 ) {
                     HydroBeatWaveVisualizer(
                         beatFrame = liveBeat,
                         isPlaying = musicState.isPlaying,
-                        barCount = 34,
+                        barCount = 44,
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(horizontal = 10.dp, vertical = 8.dp)
                     )
 
-                    // Live Bass / Beat Kick Indicator Pills
+                    // Live Frequency & Beat Power HUD Pills
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         modifier = Modifier
                             .align(Alignment.TopStart)
-                            .padding(horizontal = 10.dp, vertical = 6.dp)
+                            .padding(horizontal = 10.dp, vertical = 7.dp)
                     ) {
                         val bassPct = (liveBeat.bass * 100).toInt()
+                        val midPct = (liveBeat.mid * 100).toInt()
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.45f))
+                                .background(Color.Black.copy(alpha = 0.48f))
                                 .padding(horizontal = 6.dp, vertical = 2.dp)
                         ) {
                             Text(
-                                text = "BASS $bassPct%",
+                                text = "BASS $bassPct% • MID $midPct%",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = if (bassPct >= 60) RoyalGold else HydroCyan
                             )
                         }
-                        if (liveBeat.beatHit > 0.35f) {
+                        if (liveBeat.beatHit > 0.34f) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
@@ -518,7 +570,7 @@ fun MusicPlayerApp(
                                     .padding(horizontal = 6.dp, vertical = 2.dp)
                             ) {
                                 Text(
-                                    text = "BEAT DROP",
+                                    text = "BEAT PULSE",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = RoyalGold
@@ -541,7 +593,7 @@ fun MusicPlayerApp(
                         Icon(Icons.Rounded.AudioFile, contentDescription = null, tint = HydroCyan.copy(alpha = 0.7f), modifier = Modifier.size(44.dp))
                         Text(
                             text = if (!hasStorageAccess) "Pick any audio file or grant storage access to scan all songs"
-                            else "No audio tracks found yet",
+                            else "No audio tracks in playlist",
                             style = MaterialTheme.typography.titleMedium,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -553,7 +605,14 @@ fun MusicPlayerApp(
                             ) {
                                 Text("Pick Audio File")
                             }
-                            if (!hasStorageAccess) {
+                            if (hiddenTrackCount > 0) {
+                                Button(
+                                    onClick = onRestoreRemoved,
+                                    colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = RoyalGold)
+                                ) {
+                                    Text("Restore Hidden ($hiddenTrackCount)")
+                                }
+                            } else if (!hasStorageAccess) {
                                 Button(
                                     onClick = onRequestStoragePermission,
                                     colors = ButtonDefaults.buttonColors(containerColor = HydroSurfaceElevated, contentColor = HydroCyan)
@@ -566,7 +625,7 @@ fun MusicPlayerApp(
                 }
             } else {
                 LazyColumn(
-                    contentPadding = PaddingValues(12.dp),
+                    contentPadding = PaddingValues(10.dp),
                     verticalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f).fillMaxWidth()
                 ) {
@@ -587,7 +646,7 @@ fun MusicPlayerApp(
                                     shape = RoundedCornerShape(10.dp)
                                 )
                                 .clickable { onPlayTrack(track) }
-                                .padding(horizontal = 12.dp, vertical = 9.dp)
+                                .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp)
                         ) {
                             Box(
                                 contentAlignment = Alignment.Center,
@@ -603,7 +662,7 @@ fun MusicPlayerApp(
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
-                            Spacer(modifier = Modifier.width(12.dp))
+                            Spacer(modifier = Modifier.width(10.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
                                     text = track.title,
@@ -624,7 +683,25 @@ fun MusicPlayerApp(
                                 Text(
                                     text = formatAudioTime(track.durationMs),
                                     style = MaterialTheme.typography.labelSmall,
-                                    color = if (isCurrent) RoyalGold else TextMuted
+                                    color = if (isCurrent) RoyalGold else TextMuted,
+                                    modifier = Modifier.padding(end = 6.dp)
+                                )
+                            }
+                            // Delete / Remove Song from Playlist button
+                            Box(
+                                contentAlignment = Alignment.Center,
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .clip(RoundedCornerShape(7.dp))
+                                    .background(WindowCloseRed.copy(alpha = 0.14f))
+                                    .clickable { onRemoveTrack(track) }
+                                    .testTag("music_remove_track_${track.path.hashCode()}")
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.DeleteOutline,
+                                    contentDescription = "Remove from list",
+                                    tint = WindowCloseRed.copy(alpha = 0.9f),
+                                    modifier = Modifier.size(16.dp)
                                 )
                             }
                         }
@@ -635,145 +712,245 @@ fun MusicPlayerApp(
     }
 }
 
+private data class BeatSparkParticle(
+    var xRatio: Float,
+    var yOffset: Float,
+    var vy: Float,
+    var alpha: Float,
+    var sizeDp: Float,
+    var isGold: Boolean
+)
+
 @Composable
 fun HydroBeatWaveVisualizer(
     beatFrame: AudioBeatFrame,
     isPlaying: Boolean,
-    barCount: Int = 34,
+    barCount: Int = 44,
     compact: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     val peakCaps = remember(barCount) { mutableStateListOf<Float>().apply { repeat(barCount) { add(0f) } } }
+    val beatSparks = remember { mutableStateListOf<BeatSparkParticle>() }
     var phaseRad by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(isPlaying, beatFrame) {
         if (isPlaying) {
-            phaseRad = (phaseRad + 0.12f + beatFrame.overall * 0.24f) % (2f * PI.toFloat())
+            phaseRad = (phaseRad + 0.12f + beatFrame.overall * 0.25f) % (2f * PI.toFloat())
+            if (!compact) {
+                if (beatFrame.beatHit > 0.38f && beatSparks.size < 22) {
+                    repeat(2) {
+                        beatSparks.add(
+                            BeatSparkParticle(
+                                xRatio = 0.22f + Random.nextFloat() * 0.56f,
+                                yOffset = 0f,
+                                vy = 1.4f + beatFrame.beatHit * 2.4f + Random.nextFloat(),
+                                alpha = 0.95f,
+                                sizeDp = 1.8f + Random.nextFloat() * 1.6f,
+                                isGold = Random.nextBoolean()
+                            )
+                        )
+                    }
+                }
+                val it = beatSparks.listIterator()
+                while (it.hasNext()) {
+                    val p = it.next()
+                    p.yOffset += p.vy
+                    p.alpha -= 0.036f
+                    if (p.alpha <= 0.02f) it.remove()
+                }
+            }
+        } else if (beatSparks.isNotEmpty()) {
+            beatSparks.clear()
         }
     }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val midY = h * 0.54f
-        val maxBarH = if (compact) h * 0.85f else h * 0.78f
+        val horizonY = if (compact) h else h * 0.63f
+        val maxUpperH = if (compact) h * 0.92f else horizonY * 0.86f
+        val maxReflectH = h - horizonY
 
-        // 1. Sub-bass shockwave glow behind center when heavy beat hits
-        if (!compact && (beatFrame.bass > 0.1f || beatFrame.beatHit > 0.1f)) {
-            val glowR = (w * 0.42f) * (0.55f + beatFrame.bass * 0.45f + beatFrame.beatHit * 0.35f)
+        // 1. Dual Stage Aurora Spotlight Glow
+        if (!compact && (beatFrame.bass > 0.08f || beatFrame.beatHit > 0.08f)) {
+            val centerGlowR = (w * 0.44f) * (0.5f + beatFrame.bass * 0.45f + beatFrame.beatHit * 0.40f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        if (beatFrame.beatHit > 0.42f) RoyalGold.copy(alpha = 0.26f * beatFrame.beatHit)
-                        else HydroCyan.copy(alpha = 0.22f * beatFrame.bass),
+                        (if (beatFrame.beatHit > 0.40f) RoyalGold else HydroCyan).copy(
+                            alpha = (0.14f + beatFrame.bass * 0.18f + beatFrame.beatHit * 0.24f).coerceIn(0f, 0.5f)
+                        ),
                         Color.Transparent
                     ),
-                    center = Offset(w * 0.5f, midY),
-                    radius = glowR
+                    center = Offset(w * 0.5f, horizonY),
+                    radius = centerGlowR
                 ),
-                radius = glowR,
-                center = Offset(w * 0.5f, midY)
+                radius = centerGlowR,
+                center = Offset(w * 0.5f, horizonY)
+            )
+            // Subtle side Ousia Indigo harmonic glow
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(OusiaIndigo.copy(alpha = 0.22f * beatFrame.mid), Color.Transparent),
+                    center = Offset(w * 0.18f, horizonY * 0.6f),
+                    radius = w * 0.26f
+                ),
+                radius = w * 0.26f,
+                center = Offset(w * 0.18f, horizonY * 0.6f)
             )
         }
 
-        // 2. Oscilloscope Dual Hydro Wave Ribbon (scales sharply with beat energy)
+        // 2. Aurora Filled Liquid Waveform Ribbon behind bars
         if (!compact) {
-            val wavePathPrimary = Path()
-            val wavePathSecondary = Path()
-            val samples = 72
-            val waveAmp = (h * 0.06f) + (h * 0.34f) * (beatFrame.overall * 0.65f + beatFrame.beatHit * 0.85f)
+            val samples = 80
+            val upperWavePath = Path()
+            val fillAreaPath = Path()
+            val secondaryWavePath = Path()
+            val waveAmp = (h * 0.04f) + maxUpperH * (0.22f + beatFrame.overall * 0.46f + beatFrame.beatHit * 0.42f)
+
+            fillAreaPath.moveTo(0f, horizonY)
             for (i in 0..samples) {
                 val nx = i.toFloat() / samples.toFloat()
                 val x = nx * w
-                // Taper at edges so waveform stays framed nicely
-                val edgeWindow = sin(nx * PI.toFloat())
-                val carrier = sin(nx * 5f * PI.toFloat() + phaseRad * 1.4f) * 0.65f +
-                    sin(nx * 11f * PI.toFloat() - phaseRad * 2.1f) * 0.35f
-                val y1 = midY + carrier * waveAmp * edgeWindow
-                val y2 = midY - carrier * waveAmp * 0.65f * edgeWindow
+                val envelope = sin(nx * PI.toFloat())
+                val composite = abs(
+                    sin(nx * 4f * PI.toFloat() + phaseRad * 1.35f) * 0.62f +
+                        sin(nx * 9f * PI.toFloat() - phaseRad * 2.2f) * 0.38f
+                )
+                val y = horizonY - (composite * waveAmp * envelope)
+                val yAlt = horizonY - (abs(sin(nx * 6f * PI.toFloat() - phaseRad * 1.6f)) * waveAmp * 0.68f * envelope)
+
                 if (i == 0) {
-                    wavePathPrimary.moveTo(x, y1)
-                    wavePathSecondary.moveTo(x, y2)
+                    upperWavePath.moveTo(x, y)
+                    secondaryWavePath.moveTo(x, yAlt)
                 } else {
-                    wavePathPrimary.lineTo(x, y1)
-                    wavePathSecondary.lineTo(x, y2)
+                    upperWavePath.lineTo(x, y)
+                    secondaryWavePath.lineTo(x, yAlt)
                 }
+                fillAreaPath.lineTo(x, y)
             }
+            fillAreaPath.lineTo(w, horizonY)
+            fillAreaPath.close()
+
             drawPath(
-                path = wavePathPrimary,
-                color = (if (beatFrame.beatHit > 0.45f) RoyalGold else HydroCyan).copy(alpha = 0.52f),
-                style = Stroke(width = (1.6f + beatFrame.beatHit * 1.8f).dp.toPx(), cap = StrokeCap.Round)
+                path = fillAreaPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(
+                        (if (beatFrame.beatHit > 0.45f) RoyalGold else HydroCyan).copy(alpha = 0.28f),
+                        OusiaIndigo.copy(alpha = 0.14f),
+                        Color.Transparent
+                    ),
+                    startY = horizonY - waveAmp,
+                    endY = horizonY
+                )
             )
             drawPath(
-                path = wavePathSecondary,
-                color = PneumaIce.copy(alpha = 0.32f),
-                style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round)
+                path = secondaryWavePath,
+                color = PneumaIce.copy(alpha = 0.30f),
+                style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+            )
+            drawPath(
+                path = upperWavePath,
+                brush = Brush.horizontalGradient(
+                    listOf(HydroCyan.copy(alpha = 0.65f), RoyalGold.copy(alpha = 0.9f), HydroCyan.copy(alpha = 0.65f))
+                ),
+                style = Stroke(width = (1.5f + beatFrame.beatHit * 1.4f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
 
-        // 3. Symmetrical Frequency Spectrum Bars (Center = Bass/Kick, Middle = Vocals/Mids, Outer = Treble)
+        // 3. Symmetrical Frequency Spectrum Bars + Mirrored Water Reflection
         val slotW = w / barCount.toFloat()
-        val barW = (slotW * 0.62f).coerceAtLeast(2.dp.toPx())
+        val barW = (slotW * 0.58f).coerceAtLeast(1.8.dp.toPx())
         val centerIdx = (barCount - 1) / 2f
 
         for (i in 0 until barCount) {
-            val distFromCenter = abs(i - centerIdx) / centerIdx.coerceAtLeast(1f) // 0 at center, 1 at edges
+            val distFromCenter = abs(i - centerIdx) / centerIdx.coerceAtLeast(1f)
             val bandEnergy = when {
-                distFromCenter < 0.34f -> {
-                    // Sub-bass & heavy kick zone
-                    (beatFrame.bass * 0.92f + beatFrame.beatHit * 0.62f)
-                }
-                distFromCenter < 0.68f -> {
-                    // Midrange & vocal punch zone
-                    (beatFrame.mid * 0.85f + beatFrame.bass * 0.25f + beatFrame.beatHit * 0.25f)
-                }
-                else -> {
-                    // Treble & hi-hat shimmer zone
-                    (beatFrame.treble * 0.95f + beatFrame.overall * 0.22f)
-                }
+                distFromCenter < 0.34f -> beatFrame.bass * 0.94f + beatFrame.beatHit * 0.65f
+                distFromCenter < 0.68f -> beatFrame.mid * 0.88f + beatFrame.bass * 0.26f + beatFrame.beatHit * 0.25f
+                else -> beatFrame.treble * 0.96f + beatFrame.overall * 0.22f
             }
-            val rippleMod = 0.78f + 0.22f * abs(sin(phaseRad + i * 0.58f))
+            val rippleMod = 0.76f + 0.24f * abs(sin(phaseRad + i * 0.52f))
             val level = if (isPlaying) {
-                (0.06f + bandEnergy * rippleMod).coerceIn(0.06f, 1.0f)
+                (0.05f + bandEnergy * rippleMod).coerceIn(0.05f, 1.0f)
             } else {
-                0.05f
+                0.04f
             }
 
             if (i < peakCaps.size) {
                 val curCap = peakCaps[i]
-                peakCaps[i] = if (level >= curCap) level else (curCap - 0.018f).coerceAtLeast(level)
+                peakCaps[i] = if (level >= curCap) level else (curCap - 0.016f).coerceAtLeast(level)
             }
 
-            val barH = maxBarH * level
+            val barH = maxUpperH * level
             val xLeft = i * slotW + (slotW - barW) * 0.5f
-            val topY = if (compact) h - barH else midY - barH * 0.58f
-            val drawnH = if (compact) barH else barH
+            val topY = horizonY - barH
 
             val barBrush = Brush.verticalGradient(
-                colors = if (level > 0.72f || (distFromCenter < 0.35f && beatFrame.beatHit > 0.42f)) {
-                    listOf(RoyalGold, HydroCyan, Color(0xFF1D4ED8))
+                colors = if (level > 0.70f || (distFromCenter < 0.35f && beatFrame.beatHit > 0.42f)) {
+                    listOf(Color.White, RoyalGold, HydroCyan)
                 } else {
-                    listOf(PneumaIce, HydroCyan, Color(0xFF0369A1))
+                    listOf(PneumaIce, HydroCyan, Color(0xFF1D4ED8))
                 },
                 startY = topY,
-                endY = topY + drawnH
+                endY = horizonY
             )
 
+            // Main upward bar
             drawRoundRect(
                 brush = barBrush,
                 topLeft = Offset(xLeft, topY),
-                size = Size(barW, drawnH.coerceAtLeast(2.dp.toPx())),
+                size = Size(barW, barH.coerceAtLeast(2.dp.toPx())),
                 cornerRadius = CornerRadius(barW * 0.5f, barW * 0.5f)
             )
 
-            // Peak-hold golden cap
-            if (!compact && i < peakCaps.size && peakCaps[i] > 0.14f) {
-                val capY = midY - (maxBarH * peakCaps[i]) * 0.58f - 3.dp.toPx()
+            if (!compact) {
+                // Mirrored Hydro water reflection below horizon
+                val reflectH = (barH * 0.42f).coerceAtMost(maxReflectH * 0.92f)
                 drawRoundRect(
-                    color = RoyalGold.copy(alpha = 0.9f),
-                    topLeft = Offset(xLeft, capY),
-                    size = Size(barW, 2.dp.toPx()),
-                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            (if (beatFrame.beatHit > 0.45f) RoyalGold else HydroCyan).copy(alpha = 0.34f),
+                            Color.Transparent
+                        ),
+                        startY = horizonY,
+                        endY = horizonY + reflectH
+                    ),
+                    topLeft = Offset(xLeft, horizonY + 1.dp.toPx()),
+                    size = Size(barW, reflectH.coerceAtLeast(1.5.dp.toPx())),
+                    cornerRadius = CornerRadius(barW * 0.4f, barW * 0.4f)
+                )
+
+                // Floating Royal Gold peak-hold diamond cap
+                if (i < peakCaps.size && peakCaps[i] > 0.12f) {
+                    val capY = horizonY - (maxUpperH * peakCaps[i]) - 3.5.dp.toPx()
+                    drawRoundRect(
+                        color = RoyalGold.copy(alpha = 0.95f),
+                        topLeft = Offset(xLeft, capY),
+                        size = Size(barW, 2.2.dp.toPx()),
+                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                    )
+                }
+            }
+        }
+
+        // 4. Horizon Waterline + Beat Droplet Sparks
+        if (!compact) {
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(Color.Transparent, HydroCyan.copy(alpha = 0.65f), RoyalGold.copy(alpha = 0.7f), HydroCyan.copy(alpha = 0.65f), Color.Transparent)
+                ),
+                start = Offset(0f, horizonY),
+                end = Offset(w, horizonY),
+                strokeWidth = 1.dp.toPx()
+            )
+            beatSparks.forEach { p ->
+                val sx = p.xRatio * w
+                val sy = (horizonY - p.yOffset * density).coerceIn(2f, horizonY)
+                drawCircle(
+                    color = (if (p.isGold) RoyalGold else PneumaIce).copy(alpha = p.alpha.coerceIn(0f, 1f)),
+                    radius = p.sizeDp.dp.toPx(),
+                    center = Offset(sx, sy)
                 )
             }
         }
@@ -804,7 +981,6 @@ fun HydroVinylDisc(
         val center = Offset(size.width / 2f, size.height / 2f)
         val beatPulseScale = if (isPlaying) 1f + (beatIntensity * 0.085f + bassIntensity * 0.035f) else 1f
 
-        // Outer glowing Hydro halo expanding dynamically with bass & beat kicks
         val haloAlpha = if (isPlaying) (0.20f + bassIntensity * 0.28f + beatIntensity * 0.35f).coerceIn(0.15f, 0.72f) else 0.12f
         drawCircle(
             brush = Brush.radialGradient(
@@ -819,7 +995,6 @@ fun HydroVinylDisc(
             center = center
         )
 
-        // Shockwave ring on heavy beat kicks
         if (isPlaying && beatIntensity > 0.25f) {
             drawCircle(
                 color = RoyalGold.copy(alpha = beatIntensity * 0.7f),
@@ -845,7 +1020,6 @@ fun HydroVinylDisc(
                 radius = discR,
                 center = center
             )
-            // Concentric Hydro grooves
             for (i in 1..4) {
                 drawCircle(
                     color = HydroCyan.copy(alpha = 0.14f + bassIntensity * 0.14f),
@@ -854,7 +1028,6 @@ fun HydroVinylDisc(
                     style = Stroke(width = 1.dp.toPx())
                 )
             }
-            // Gold rotating accent notch so spin is clearly visible
             drawArc(
                 color = RoyalGold.copy(alpha = 0.85f),
                 startAngle = 25f,
@@ -864,7 +1037,6 @@ fun HydroVinylDisc(
                 size = Size(discR * 1.56f, discR * 1.56f),
                 style = Stroke(width = 2.dp.toPx())
             )
-            // Center Fontaine sapphire gem label
             drawCircle(
                 brush = Brush.radialGradient(listOf(HydroCyan, Color(0xFF1D4ED8))),
                 radius = discR * 0.34f,

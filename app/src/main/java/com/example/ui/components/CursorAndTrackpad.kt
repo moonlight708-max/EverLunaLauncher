@@ -44,9 +44,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mouse
 import androidx.compose.material.icons.rounded.OpenWith
+import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -353,13 +355,13 @@ fun CursorAndTrackpadLayer(
         var clickRippleColor by remember { mutableStateOf(HydroCyan) }
 
         // Trackpad floating position in dp
-        var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 24f).coerceAtLeast(12f)) }
-        var padYDp by remember { mutableFloatStateOf((screenHeightDp - settings.trackpadHeightDp - 64f).coerceAtLeast(12f)) }
+        var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
+        var padYDp by remember { mutableFloatStateOf((screenHeightDp - settings.trackpadHeightDp - 56f).coerceAtLeast(0f)) }
 
-        // Keep pad inside bounds when screen size or trackpad size changes
+        // Keep pad inside screen bounds (all 4 edges 0..max, allowing placement right down to the taskbar/Wi-Fi/Battery edge)
         LaunchedEffect(screenWidthDp, screenHeightDp, settings.trackpadWidthDp, settings.trackpadHeightDp) {
-            padXDp = padXDp.coerceIn(8f, (screenWidthDp - settings.trackpadWidthDp - 8f).coerceAtLeast(8f))
-            padYDp = padYDp.coerceIn(8f, (screenHeightDp - settings.trackpadHeightDp - 54f).coerceAtLeast(8f))
+            padXDp = padXDp.coerceIn(0f, (screenWidthDp - settings.trackpadWidthDp).coerceAtLeast(0f))
+            padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
         }
 
         // Continuously sample hover target shape while cursor is visible
@@ -379,16 +381,16 @@ fun CursorAndTrackpadLayer(
                 heightDp = settings.trackpadHeightDp,
                 cursorShape = cursorShape,
                 sensitivity = settings.cursorSensitivity,
-                onMovePad = { dxDp, dyDp ->
-                    padXDp = (padXDp + dxDp).coerceIn(6f, (screenWidthDp - settings.trackpadWidthDp - 6f).coerceAtLeast(6f))
-                    padYDp = (padYDp + dyDp).coerceIn(6f, (screenHeightDp - settings.trackpadHeightDp - 52f).coerceAtLeast(6f))
+                onMovePad = { dxDp, dyDp, currentW, currentH ->
+                    padXDp = (padXDp + dxDp).coerceIn(0f, (screenWidthDp - currentW).coerceAtLeast(0f))
+                    padYDp = (padYDp + dyDp).coerceIn(0f, (screenHeightDp - currentH).coerceAtLeast(0f))
                 },
                 onResizePad = { newW, newH ->
                     onResizeTrackpad(newW, newH)
                 },
                 onMoveCursor = { dxPx, dyPx, activeDownTime ->
-                    cursorXpx = (cursorXpx + dxPx).coerceIn(2f, screenWidthPx - 4f)
-                    cursorYpx = (cursorYpx + dyPx).coerceIn(2f, screenHeightPx - 4f)
+                    cursorXpx = (cursorXpx + dxPx).coerceIn(0f, (screenWidthPx - 1f).coerceAtLeast(0f))
+                    cursorYpx = (cursorYpx + dyPx).coerceIn(0f, (screenHeightPx - 1f).coerceAtLeast(0f))
                     cursorVelX = dxPx
                     cursorVelY = dyPx
                     cursorShape = detectCursorShapeAt(desktopRootView, cursorXpx, cursorYpx)
@@ -460,7 +462,7 @@ private fun VirtualTrackpadOverlay(
     heightDp: Float,
     cursorShape: CursorShape,
     sensitivity: Float,
-    onMovePad: (Float, Float) -> Unit,
+    onMovePad: (Float, Float, Float, Float) -> Unit,
     onResizePad: (Float, Float) -> Unit,
     onMoveCursor: (dxPx: Float, dyPx: Float, activeDragDownTime: Long) -> Unit,
     onLeftClick: () -> Unit,
@@ -525,7 +527,7 @@ private fun VirtualTrackpadOverlay(
             .border(1.2.dp, HydroCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
             .testTag("virtual_trackpad")
     ) {
-        // Draggable Header Bar with Size Presets + Close
+        // Draggable Header Bar with - / + Size Controls + Close
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
@@ -536,7 +538,12 @@ private fun VirtualTrackpadOverlay(
                 .pointerInput(density.density) {
                     detectDragGestures { change, dragAmount ->
                         change.consume()
-                        onMovePad(dragAmount.x / density.density, dragAmount.y / density.density)
+                        onMovePad(
+                            dragAmount.x / density.density,
+                            dragAmount.y / density.density,
+                            liveWidthDp,
+                            liveHeightDp
+                        )
                     }
                 }
                 .padding(horizontal = 8.dp)
@@ -552,30 +559,55 @@ private fun VirtualTrackpadOverlay(
                 )
             }
 
-            // Quick S / M / L Trackpad Size Presets
-            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-                listOf(
-                    "S" to (200f to 145f),
-                    "M" to (268f to 182f),
-                    "L" to (350f to 235f)
-                ).forEach { (label, dims) ->
-                    val isCurrent = kotlin.math.abs(liveWidthDp - dims.first) < 16f
-                    Box(
-                        contentAlignment = Alignment.Center,
-                        modifier = Modifier
-                            .size(width = 20.dp, height = 18.dp)
-                            .clip(RoundedCornerShape(4.dp))
-                            .background(if (isCurrent) HydroCyan.copy(alpha = 0.25f) else HydroSurfaceElevated)
-                            .clickable {
-                                liveWidthDp = dims.first
-                                liveHeightDp = dims.second
-                                onResizePad(dims.first, dims.second)
-                            }
-                    ) {
-                        Text(label, fontSize = 9.sp, color = if (isCurrent) HydroCyan else TextSecondary)
-                    }
+            // Minus (-) / Plus (+) Trackpad Size Controls
+            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 22.dp, height = 20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(HydroSurfaceElevated)
+                        .border(0.8.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                        .clickable {
+                            val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
+                            val newH = (liveHeightDp - 20f).coerceIn(120f, 350f)
+                            liveWidthDp = newW
+                            liveHeightDp = newH
+                            onResizePad(newW, newH)
+                        }
+                        .testTag("trackpad_size_minus")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Remove,
+                        contentDescription = "Shrink Trackpad",
+                        tint = PneumaIce,
+                        modifier = Modifier.size(13.dp)
+                    )
                 }
-                Spacer(modifier = Modifier.width(3.dp))
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .size(width = 22.dp, height = 20.dp)
+                        .clip(RoundedCornerShape(5.dp))
+                        .background(HydroSurfaceElevated)
+                        .border(0.8.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
+                        .clickable {
+                            val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
+                            val newH = (liveHeightDp + 20f).coerceIn(120f, 350f)
+                            liveWidthDp = newW
+                            liveHeightDp = newH
+                            onResizePad(newW, newH)
+                        }
+                        .testTag("trackpad_size_plus")
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Add,
+                        contentDescription = "Enlarge Trackpad",
+                        tint = HydroCyan,
+                        modifier = Modifier.size(13.dp)
+                    )
+                }
+                Spacer(modifier = Modifier.width(2.dp))
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -854,8 +886,8 @@ private fun VirtualTrackpadOverlay(
                         detectDragGestures(
                             onDrag = { change, dragAmount ->
                                 change.consume()
-                                liveWidthDp = (liveWidthDp + dragAmount.x / density.density).coerceIn(180f, 460f)
-                                liveHeightDp = (liveHeightDp + dragAmount.y / density.density).coerceIn(135f, 340f)
+                                liveWidthDp = (liveWidthDp + dragAmount.x / density.density).coerceIn(160f, 480f)
+                                liveHeightDp = (liveHeightDp + dragAmount.y / density.density).coerceIn(120f, 350f)
                             },
                             onDragEnd = {
                                 onResizePad(liveWidthDp, liveHeightDp)

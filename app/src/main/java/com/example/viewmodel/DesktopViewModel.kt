@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -140,7 +141,8 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             val granted = repository.hasAllFilesAccess()
             val volumes = repository.getStorageVolumes()
             val recent = if (granted) repository.getRecentMediaFiles(8) else emptyList()
-            val audioTracks = repository.loadDeviceAudioTracks()
+            val hidden = preferences.settingsFlow.first().removedAudioPaths
+            val audioTracks = repository.loadDeviceAudioTracks().filterNot { it.path in hidden }
             val telemetry = repository.readTelemetry()
             _uiState.update {
                 it.copy(
@@ -151,7 +153,8 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 )
             }
             _musicState.update { state ->
-                val activeQueue = if (state.queue.isEmpty()) audioTracks else state.queue
+                val filteredQueue = state.queue.filterNot { it.path in hidden }
+                val activeQueue = if (filteredQueue.isEmpty()) audioTracks else filteredQueue
                 state.copy(libraryTracks = audioTracks, queue = activeQueue)
             }
         }
@@ -221,7 +224,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             PcAppType.PHOTOS, PcAppType.MEDIA_PLAYER -> 760f to 460f
             PcAppType.MUSIC_PLAYER -> 740f to 460f
             PcAppType.BROWSER -> 840f to 480f
-            PcAppType.PAINT -> 830f to 485f
+            PcAppType.PAINT -> 960f to 610f
             PcAppType.TERMINAL -> 680f to 400f
             PcAppType.NOTEPAD -> 640f to 420f
             PcAppType.TASK_MANAGER -> 700f to 440f
@@ -233,8 +236,8 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             appType = appType,
             title = payloadTitle ?: appType.defaultTitle,
             desktopId = currentDesktop,
-            xDp = 70f + cascadeOffset,
-            yDp = 24f + cascadeOffset,
+            xDp = if (appType == PcAppType.PAINT) 50f + cascadeOffset else 70f + cascadeOffset,
+            yDp = if (appType == PcAppType.PAINT) 12f + cascadeOffset else 24f + cascadeOffset,
             widthDp = defaultW,
             heightDp = defaultH,
             isMinimized = false,
@@ -661,10 +664,127 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
 
     fun loadAudioLibrary() {
         viewModelScope.launch(Dispatchers.IO) {
-            val tracks = repository.loadDeviceAudioTracks()
+            val hidden = preferences.settingsFlow.first().removedAudioPaths
+            val tracks = repository.loadDeviceAudioTracks().filterNot { it.path in hidden }
             _musicState.update { state ->
-                val queue = if (state.queue.isEmpty()) tracks else state.queue
+                val filteredQueue = state.queue.filterNot { it.path in hidden }
+                val queue = if (filteredQueue.isEmpty()) tracks else filteredQueue
                 state.copy(libraryTracks = tracks, queue = queue)
+            }
+        }
+    }
+
+    fun removeMusicTrack(track: AudioTrack) {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.addRemovedAudioPath(track.path)
+            repository.deleteImportedAudioCopyIfOwned(track.path)
+            withContext(Dispatchers.Main) {
+                val curState = _musicState.value
+                val wasCurrent = curState.currentTrack?.path == track.path
+                val wasPlaying = curState.isPlaying
+                val oldIdx = curState.currentIndex
+
+                val newLib = curState.libraryTracks.filterNot { it.path == track.path }
+                val newQueue = curState.queue.filterNot { it.path == track.path }
+
+                if (wasCurrent) {
+                    if (newQueue.isEmpty()) {
+                        stopAndDismissMusic()
+                        _musicState.update { it.copy(libraryTracks = newLib, queue = emptyList()) }
+                    } else {
+                        val nextIdx = oldIdx.coerceIn(0, newQueue.lastIndex)
+                        _musicState.update { it.copy(libraryTracks = newLib, queue = newQueue) }
+                        if (wasPlaying) {
+                            playAudioTrack(newQueue[nextIdx], newQueue)
+                        } else {
+                            releaseMusicPlayerOnly()
+                            _musicState.update {
+                                it.copy(
+                                    libraryTracks = newLib,
+                                    queue = newQueue,
+                                    currentIndex = nextIdx,
+                                    isPlaying = false,
+                                    positionMs = 0L,
+                                    durationMs = newQueue[nextIdx].durationMs
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    val activePath = curState.currentTrack?.path
+                    val updatedIdx = if (activePath != null) newQueue.indexOfFirst { it.path == activePath } else -1
+                    _musicState.update {
+                        it.copy(
+                            libraryTracks = newLib,
+                            queue = newQueue,
+                            currentIndex = updatedIdx
+                        )
+                    }
+                }
+                showToast("Removed \"${track.title}\" from playlist")
+            }
+        }
+    }
+
+    fun removeDuplicateMusicTracks() {
+        val currentLib = _musicState.value.libraryTracks
+        val seenKeys = HashSet<String>()
+        val dupes = mutableListOf<AudioTrack>()
+        currentLib.forEach { t ->
+            val normTitle = t.title.lowercase(java.util.Locale.getDefault())
+                .replace(Regex("\\s*\\(\\d+\\)\\s*$"), "")
+                .replace(Regex("\\s+"), " ")
+                .trim()
+            val key = "$normTitle|${t.durationMs / 2000L}"
+            if (!seenKeys.add(key)) {
+                dupes.add(t)
+            }
+        }
+        if (dupes.isEmpty()) {
+            showToast("No duplicate tracks found")
+            return
+        }
+        val dupePaths = dupes.map { it.path }.toSet()
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.addRemovedAudioPaths(dupePaths)
+            dupePaths.forEach { repository.deleteImportedAudioCopyIfOwned(it) }
+            withContext(Dispatchers.Main) {
+                val cur = _musicState.value
+                val newLib = cur.libraryTracks.filterNot { it.path in dupePaths }
+                val newQueue = cur.queue.filterNot { it.path in dupePaths }
+                val activePath = cur.currentTrack?.path
+                val newIdx = if (activePath != null && activePath !in dupePaths) {
+                    newQueue.indexOfFirst { it.path == activePath }
+                } else if (newQueue.isNotEmpty()) 0 else -1
+
+                if (activePath != null && activePath in dupePaths) {
+                    if (newQueue.isNotEmpty() && cur.isPlaying) {
+                        _musicState.update { it.copy(libraryTracks = newLib, queue = newQueue) }
+                        playAudioTrack(newQueue[0], newQueue)
+                    } else {
+                        stopAndDismissMusic()
+                        _musicState.update { it.copy(libraryTracks = newLib, queue = newQueue) }
+                    }
+                } else {
+                    _musicState.update {
+                        it.copy(libraryTracks = newLib, queue = newQueue, currentIndex = newIdx)
+                    }
+                }
+                showToast("Removed ${dupes.size} duplicate track(s)")
+            }
+        }
+    }
+
+    fun restoreRemovedMusicTracks() {
+        viewModelScope.launch(Dispatchers.IO) {
+            preferences.clearRemovedAudioPaths()
+            val tracks = repository.loadDeviceAudioTracks()
+            withContext(Dispatchers.Main) {
+                _musicState.update { st ->
+                    val mergedQueue = if (st.queue.isEmpty()) tracks else st.queue
+                    st.copy(libraryTracks = tracks, queue = mergedQueue)
+                }
+                showToast("Restored hidden music tracks")
             }
         }
     }

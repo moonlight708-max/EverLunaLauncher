@@ -39,7 +39,8 @@ data class LauncherSettingsState(
     val showDesktopWidget: Boolean = true,
     val trackpadWidthDp: Float = 268f,
     val trackpadHeightDp: Float = 182f,
-    val cursorSensitivity: Float = 1.65f
+    val cursorSensitivity: Float = 1.65f,
+    val removedAudioPaths: Set<String> = emptySet()
 )
 
 class LauncherPreferences(private val context: Context) {
@@ -65,6 +66,7 @@ class LauncherPreferences(private val context: Context) {
         val TRACKPAD_WIDTH_DP = floatPreferencesKey("trackpad_width_dp")
         val TRACKPAD_HEIGHT_DP = floatPreferencesKey("trackpad_height_dp")
         val CURSOR_SENSITIVITY = floatPreferencesKey("cursor_sensitivity")
+        val REMOVED_AUDIO_PATHS = stringSetPreferencesKey("removed_audio_paths")
     }
 
     val settingsFlow: Flow<LauncherSettingsState> = context.launcherDataStore.data.map { prefs ->
@@ -98,9 +100,10 @@ class LauncherPreferences(private val context: Context) {
             cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
             cursorSoundEnabled = prefs[Keys.CURSOR_SOUND_ENABLED] ?: true,
             showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
-            trackpadWidthDp = (prefs[Keys.TRACKPAD_WIDTH_DP] ?: 268f).coerceIn(180f, 460f),
-            trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 182f).coerceIn(135f, 340f),
-            cursorSensitivity = (prefs[Keys.CURSOR_SENSITIVITY] ?: 1.65f).coerceIn(0.75f, 3.2f)
+            trackpadWidthDp = (prefs[Keys.TRACKPAD_WIDTH_DP] ?: 268f).coerceIn(160f, 480f),
+            trackpadHeightDp = (prefs[Keys.TRACKPAD_HEIGHT_DP] ?: 182f).coerceIn(120f, 350f),
+            cursorSensitivity = (prefs[Keys.CURSOR_SENSITIVITY] ?: 1.65f).coerceIn(0.75f, 3.2f),
+            removedAudioPaths = prefs[Keys.REMOVED_AUDIO_PATHS] ?: emptySet()
         )
     }
 
@@ -187,12 +190,33 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setTrackpadSize(widthDp: Float, heightDp: Float) {
         context.launcherDataStore.edit { prefs ->
-            prefs[Keys.TRACKPAD_WIDTH_DP] = widthDp.coerceIn(180f, 460f)
-            prefs[Keys.TRACKPAD_HEIGHT_DP] = heightDp.coerceIn(135f, 340f)
+            prefs[Keys.TRACKPAD_WIDTH_DP] = widthDp.coerceIn(160f, 480f)
+            prefs[Keys.TRACKPAD_HEIGHT_DP] = heightDp.coerceIn(120f, 350f)
         }
     }
 
     suspend fun setCursorSensitivity(sensitivity: Float) {
         context.launcherDataStore.edit { it[Keys.CURSOR_SENSITIVITY] = sensitivity.coerceIn(0.75f, 3.2f) }
+    }
+
+    suspend fun addRemovedAudioPath(path: String) {
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[Keys.REMOVED_AUDIO_PATHS]?.toMutableSet() ?: mutableSetOf()
+            current.add(path)
+            prefs[Keys.REMOVED_AUDIO_PATHS] = current
+        }
+    }
+
+    suspend fun addRemovedAudioPaths(paths: Collection<String>) {
+        if (paths.isEmpty()) return
+        context.launcherDataStore.edit { prefs ->
+            val current = prefs[Keys.REMOVED_AUDIO_PATHS]?.toMutableSet() ?: mutableSetOf()
+            current.addAll(paths)
+            prefs[Keys.REMOVED_AUDIO_PATHS] = current
+        }
+    }
+
+    suspend fun clearRemovedAudioPaths() {
+        context.launcherDataStore.edit { it[Keys.REMOVED_AUDIO_PATHS] = emptySet() }
     }
 }
