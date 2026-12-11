@@ -1,8 +1,10 @@
 package com.example.data
 
+import android.media.AudioFormat
 import android.media.MediaCodec
 import android.media.MediaExtractor
 import android.media.MediaFormat
+import android.os.Build
 import com.example.model.AudioBeatFrame
 import com.example.model.AudioBeatTimeline
 import kotlinx.coroutines.currentCoroutineContext
@@ -11,16 +13,17 @@ import java.io.File
 import java.nio.ByteOrder
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sqrt
 
 /**
- * Extracts real-time frequency-band energy (Bass, Mid, Treble) and transient beat kicks
- * directly from the audio track via MediaExtractor + MediaCodec without requiring
- * microphone permissions. Streams incremental timeline snapshots as decoding progresses.
+ * Extracts high-precision 25ms frequency-band energy (Bass, Mid, Treble) and dynamic
+ * kick/snare beat transients directly from audio files via MediaExtractor + MediaCodec.
+ * Preserves quiet-vs-loud dynamic contrast so soft parts glide gently while heavy drops hit hard.
  */
 object AudioBeatAnalyzer {
 
-    private const val FRAME_INTERVAL_MS = 40
+    private const val FRAME_INTERVAL_MS = 25
 
     suspend fun analyzeTrackProgressive(
         filePath: String,
@@ -28,7 +31,7 @@ object AudioBeatAnalyzer {
     ) {
         val file = File(filePath)
         if (!file.exists() || !file.canRead()) {
-            onTimelineUpdate(AudioBeatTimeline(trackPath = filePath))
+            onTimelineUpdate(AudioBeatTimeline(trackPath = filePath, frameIntervalMs = FRAME_INTERVAL_MS))
             return
         }
 
@@ -50,7 +53,7 @@ object AudioBeatAnalyzer {
             }
 
             if (audioTrackIndex < 0 || audioFormat == null) {
-                onTimelineUpdate(AudioBeatTimeline(trackPath = filePath))
+                onTimelineUpdate(AudioBeatTimeline(trackPath = filePath, frameIntervalMs = FRAME_INTERVAL_MS))
                 return
             }
 
@@ -63,6 +66,11 @@ object AudioBeatAnalyzer {
             var channelCount = if (audioFormat.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                 audioFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 8)
             } else 2
+            var pcmEncoding = AudioFormat.ENCODING_PCM_16BIT
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                audioFormat.setInteger(MediaFormat.KEY_PCM_ENCODING, AudioFormat.ENCODING_PCM_16BIT)
+            }
 
             codec = MediaCodec.createDecoderByType(mime).apply {
                 configure(audioFormat, null, null, 0)
@@ -73,7 +81,7 @@ object AudioBeatAnalyzer {
             var sawInputEOS = false
             var sawOutputEOS = false
 
-            // Bucket accumulators for 40ms frames
+            // 25ms frame accumulators
             var currentBucketIdx = -1
             var bucketSampleCount = 0
             var sumBassSq = 0.0
@@ -82,40 +90,69 @@ object AudioBeatAnalyzer {
             var sumOverallSq = 0.0
             var peakSample = 0f
 
-            // Simple 1st-order IIR crossover filters
+            // Crossover filters tuned for kick sub-bass (145Hz) + vocals/snare (1800Hz) + treble
             var lpBass = 0f
             var lpMid = 0f
-            var alphaBass = computeAlpha(175f, sampleRate)
-            var alphaMid = computeAlpha(2200f, sampleRate)
+            var alphaBass = computeAlpha(145f, sampleRate)
+            var alphaMid = computeAlpha(1800f, sampleRate)
 
-            // Adaptive beat & loudness trackers
-            val rawFrames = ArrayList<AudioBeatFrame>(4096)
-            var rollingBassAvg = 0.05f
-            var rollingOverallPeak = 0.18f
+            // Dual-speed dynamic loudness + spectral flux transient trackers
+            val rawFrames = ArrayList<AudioBeatFrame>(6144)
+            var slowTrackPeak = 0.22f
+            var rollingBassFluxAvg = 0.04f
+            var rollingMidFluxAvg = 0.04f
+            var prevRawBass = 0f
+            var prevRawMid = 0f
+            var prevRawOverall = 0f
             var lastPublishCount = 0
 
             fun flushBucket(targetIdx: Int) {
-                if (currentBucketIdx < 0 || bucketSampleCount <= 0) return
+                if (currentBucketIdx < 0 || bucketSampleCount <= 0) {
+                    currentBucketIdx = targetIdx
+                    return
+                }
                 val n = bucketSampleCount.toDouble()
                 val rawBass = sqrt(sumBassSq / n).toFloat()
                 val rawMid = sqrt(sumMidSq / n).toFloat()
                 val rawTreble = sqrt(sumTrebleSq / n).toFloat()
-                val rawOverall = (sqrt(sumOverallSq / n).toFloat() * 0.65f) + (peakSample * 0.35f)
+                val rawOverall = (sqrt(sumOverallSq / n).toFloat() * 0.62f) + (peakSample * 0.38f)
 
-                // Adaptive auto-gain so both soft songs and loud EDM tracks animate crisply
-                rollingOverallPeak = (rollingOverallPeak * 0.992f).coerceAtLeast(rawOverall).coerceIn(0.10f, 1.0f)
-                val gain = (0.78f / rollingOverallPeak).coerceIn(0.85f, 3.2f)
+                // Slow ceiling preserves quiet-verse vs heavy-chorus contrast instead of compressing everything flat
+                slowTrackPeak = (slowTrackPeak * 0.9993f).coerceAtLeast(rawOverall).coerceIn(0.16f, 1.0f)
+                val gain = (0.90f / slowTrackPeak).coerceIn(0.85f, 2.05f)
 
-                val bassNorm = (rawBass * gain * 1.45f).coerceIn(0f, 1f)
-                val midNorm = (rawMid * gain * 1.35f).coerceIn(0f, 1f)
-                val trebleNorm = (rawTreble * gain * 1.85f).coerceIn(0f, 1f)
-                val overallNorm = (rawOverall * gain).coerceIn(0f, 1f)
+                // Dynamic contrast shaping (exponent > 1 keeps soft sections gentle & makes loud drops punch higher)
+                val bassLinear = (rawBass * gain * 1.48f).coerceIn(0f, 1.25f)
+                val midLinear = (rawMid * gain * 1.38f).coerceIn(0f, 1.2f)
+                val trebleLinear = (rawTreble * gain * 1.80f).coerceIn(0f, 1.25f)
+                val overallLinear = (rawOverall * gain).coerceIn(0f, 1.2f)
 
-                // Onset kick detector: spikes sharply when bass beats hit above local energy average
-                val bassDelta = (bassNorm - rollingBassAvg * 1.18f).coerceAtLeast(0f)
-                val beatHit = ((bassDelta * 2.8f) + (if (bassNorm > 0.72f) (bassNorm - 0.72f) * 1.6f else 0f))
-                    .coerceIn(0f, 1f)
-                rollingBassAvg = rollingBassAvg * 0.88f + bassNorm * 0.12f
+                val bassNorm = bassLinear.coerceAtMost(1f).pow(1.38f).coerceIn(0f, 1f)
+                val midNorm = midLinear.coerceAtMost(1f).pow(1.22f).coerceIn(0f, 1f)
+                val trebleNorm = trebleLinear.coerceAtMost(1f).pow(1.18f).coerceIn(0f, 1f)
+                val overallNorm = overallLinear.coerceAtMost(1f).pow(1.32f).coerceIn(0f, 1f)
+
+                // Spectral flux transient onset detection on BOTH sub-bass kick and snare/clap punch
+                val bassJump = (rawBass - prevRawBass * 0.90f).coerceAtLeast(0f)
+                val midJump = (rawMid - prevRawMid * 0.92f).coerceAtLeast(0f)
+                val overallJump = (rawOverall - prevRawOverall * 0.90f).coerceAtLeast(0f)
+
+                rollingBassFluxAvg = rollingBassFluxAvg * 0.86f + rawBass * 0.14f
+                rollingMidFluxAvg = rollingMidFluxAvg * 0.86f + rawMid * 0.14f
+
+                val kickImpulse = ((rawBass - rollingBassFluxAvg * 1.06f).coerceAtLeast(0f) * gain * 2.8f) +
+                    (bassJump * gain * 3.6f)
+                val snareImpulse = ((rawMid - rollingMidFluxAvg * 1.12f).coerceAtLeast(0f) * gain * 2.1f) +
+                    (midJump * gain * 2.4f)
+                val loudnessGate = (overallNorm * 1.15f).coerceIn(0.12f, 1.0f)
+
+                val rawBeatHit = ((kickImpulse * 0.72f + snareImpulse * 0.34f + overallJump * gain * 1.6f) * loudnessGate) +
+                    (if (bassNorm > 0.72f) (bassNorm - 0.72f) * 1.1f else 0f)
+                val beatHit = rawBeatHit.coerceIn(0f, 1f)
+
+                prevRawBass = rawBass
+                prevRawMid = rawMid
+                prevRawOverall = rawOverall
 
                 while (rawFrames.size < currentBucketIdx) {
                     rawFrames.add(AudioBeatFrame())
@@ -175,51 +212,86 @@ object AudioBeatAnalyzer {
                         if (outBuf != null && bufferInfo.size > 0) {
                             outBuf.position(bufferInfo.offset)
                             outBuf.limit(bufferInfo.offset + bufferInfo.size)
-                            val shortBuf = outBuf.order(ByteOrder.LITTLE_ENDIAN).asShortBuffer()
-                            val totalShorts = shortBuf.remaining()
-                            val totalFramesInBuf = totalShorts / channelCount
-
+                            val ordered = outBuf.order(ByteOrder.LITTLE_ENDIAN)
                             val baseTimeUs = bufferInfo.presentationTimeUs.coerceAtLeast(0L)
                             val bucketUs = FRAME_INTERVAL_MS * 1000L
-
-                            // Step by 2 frames when dense to keep CPU super light while preserving low/mid/high energy
                             val frameStride = if (sampleRate >= 44100) 2 else 1
-                            var frameIdx = 0
-                            while (frameIdx < totalFramesInBuf) {
-                                val samplePos = frameIdx * channelCount
-                                var mono = 0f
-                                for (c in 0 until channelCount) {
-                                    mono += shortBuf.get(samplePos + c).toFloat() / 32768f
+
+                            if (pcmEncoding == AudioFormat.ENCODING_PCM_FLOAT) {
+                                val floatBuf = ordered.asFloatBuffer()
+                                val totalFramesInBuf = floatBuf.remaining() / channelCount
+                                var frameIdx = 0
+                                while (frameIdx < totalFramesInBuf) {
+                                    val samplePos = frameIdx * channelCount
+                                    var mono = 0f
+                                    for (c in 0 until channelCount) {
+                                        mono += floatBuf.get(samplePos + c).coerceIn(-1f, 1f)
+                                    }
+                                    mono /= channelCount.toFloat()
+
+                                    val ptsUs = baseTimeUs + (frameIdx.toLong() * 1_000_000L) / sampleRate.toLong()
+                                    val bucketIdx = (ptsUs / bucketUs).toInt().coerceAtLeast(0)
+                                    if (currentBucketIdx < 0) currentBucketIdx = bucketIdx
+                                    if (bucketIdx > currentBucketIdx) {
+                                        flushBucket(bucketIdx)
+                                    }
+
+                                    lpBass += alphaBass * (mono - lpBass)
+                                    lpMid += alphaMid * (mono - lpMid)
+                                    val bass = lpBass
+                                    val mid = lpMid - lpBass
+                                    val treble = mono - lpMid
+
+                                    val absMono = abs(mono)
+                                    if (absMono > peakSample) peakSample = absMono
+                                    sumBassSq += (bass * bass).toDouble()
+                                    sumMidSq += (mid * mid).toDouble()
+                                    sumTrebleSq += (treble * treble).toDouble()
+                                    sumOverallSq += (mono * mono).toDouble()
+                                    bucketSampleCount++
+
+                                    frameIdx += frameStride
                                 }
-                                mono /= channelCount.toFloat()
+                            } else {
+                                val shortBuf = ordered.asShortBuffer()
+                                val totalFramesInBuf = shortBuf.remaining() / channelCount
+                                var frameIdx = 0
+                                while (frameIdx < totalFramesInBuf) {
+                                    val samplePos = frameIdx * channelCount
+                                    var mono = 0f
+                                    for (c in 0 until channelCount) {
+                                        mono += shortBuf.get(samplePos + c).toFloat() / 32768f
+                                    }
+                                    mono /= channelCount.toFloat()
 
-                                val ptsUs = baseTimeUs + (frameIdx.toLong() * 1_000_000L) / sampleRate.toLong()
-                                val bucketIdx = (ptsUs / bucketUs).toInt().coerceAtLeast(0)
-                                if (currentBucketIdx < 0) currentBucketIdx = bucketIdx
-                                if (bucketIdx > currentBucketIdx) {
-                                    flushBucket(bucketIdx)
+                                    val ptsUs = baseTimeUs + (frameIdx.toLong() * 1_000_000L) / sampleRate.toLong()
+                                    val bucketIdx = (ptsUs / bucketUs).toInt().coerceAtLeast(0)
+                                    if (currentBucketIdx < 0) currentBucketIdx = bucketIdx
+                                    if (bucketIdx > currentBucketIdx) {
+                                        flushBucket(bucketIdx)
+                                    }
+
+                                    lpBass += alphaBass * (mono - lpBass)
+                                    lpMid += alphaMid * (mono - lpMid)
+                                    val bass = lpBass
+                                    val mid = lpMid - lpBass
+                                    val treble = mono - lpMid
+
+                                    val absMono = abs(mono)
+                                    if (absMono > peakSample) peakSample = absMono
+                                    sumBassSq += (bass * bass).toDouble()
+                                    sumMidSq += (mid * mid).toDouble()
+                                    sumTrebleSq += (treble * treble).toDouble()
+                                    sumOverallSq += (mono * mono).toDouble()
+                                    bucketSampleCount++
+
+                                    frameIdx += frameStride
                                 }
-
-                                lpBass += alphaBass * (mono - lpBass)
-                                lpMid += alphaMid * (mono - lpMid)
-                                val bass = lpBass
-                                val mid = lpMid - lpBass
-                                val treble = mono - lpMid
-
-                                val absMono = abs(mono)
-                                if (absMono > peakSample) peakSample = absMono
-                                sumBassSq += (bass * bass).toDouble()
-                                sumMidSq += (mid * mid).toDouble()
-                                sumTrebleSq += (treble * treble).toDouble()
-                                sumOverallSq += (mono * mono).toDouble()
-                                bucketSampleCount++
-
-                                frameIdx += frameStride
                             }
                         }
                         codec.releaseOutputBuffer(outIdx, false)
 
-                        if (rawFrames.size - lastPublishCount >= 18) {
+                        if (rawFrames.size - lastPublishCount >= 14) {
                             lastPublishCount = rawFrames.size
                             onTimelineUpdate(
                                 AudioBeatTimeline(
@@ -239,11 +311,16 @@ object AudioBeatAnalyzer {
                         val outFmt = codec.outputFormat
                         if (outFmt.containsKey(MediaFormat.KEY_SAMPLE_RATE)) {
                             sampleRate = outFmt.getInteger(MediaFormat.KEY_SAMPLE_RATE).coerceIn(8000, 192000)
-                            alphaBass = computeAlpha(175f, sampleRate)
-                            alphaMid = computeAlpha(2200f, sampleRate)
+                            alphaBass = computeAlpha(145f, sampleRate)
+                            alphaMid = computeAlpha(1800f, sampleRate)
                         }
                         if (outFmt.containsKey(MediaFormat.KEY_CHANNEL_COUNT)) {
                             channelCount = outFmt.getInteger(MediaFormat.KEY_CHANNEL_COUNT).coerceIn(1, 8)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N &&
+                            outFmt.containsKey(MediaFormat.KEY_PCM_ENCODING)
+                        ) {
+                            pcmEncoding = outFmt.getInteger(MediaFormat.KEY_PCM_ENCODING)
                         }
                     }
                 }

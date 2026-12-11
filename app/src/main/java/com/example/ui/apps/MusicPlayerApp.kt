@@ -109,6 +109,7 @@ import com.example.ui.theme.WindowCloseRed
 import java.util.Locale
 import kotlin.math.PI
 import kotlin.math.abs
+import kotlin.math.pow
 import kotlin.math.sin
 import kotlin.random.Random
 
@@ -122,15 +123,19 @@ fun rememberLiveBeatFrame(
 
     LaunchedEffect(isPlaying, beatTimeline) {
         if (!isPlaying) {
-            while (frameState.value.overall > 0.01f || frameState.value.beatHit > 0.01f) {
-                withFrameNanos {
+            var lastNs = 0L
+            while (frameState.value.overall > 0.008f || frameState.value.beatHit > 0.008f) {
+                withFrameNanos { nowNs ->
+                    val dt = if (lastNs == 0L) 0.016f else ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                    lastNs = nowNs
+                    val decay = kotlin.math.exp(-dt * 12f)
                     val cur = frameState.value
                     frameState.value = AudioBeatFrame(
-                        bass = cur.bass * 0.80f,
-                        mid = cur.mid * 0.80f,
-                        treble = cur.treble * 0.80f,
-                        overall = cur.overall * 0.80f,
-                        beatHit = cur.beatHit * 0.76f
+                        bass = cur.bass * decay,
+                        mid = cur.mid * decay,
+                        treble = cur.treble * decay,
+                        overall = cur.overall * decay,
+                        beatHit = cur.beatHit * decay
                     )
                 }
             }
@@ -138,27 +143,31 @@ fun rememberLiveBeatFrame(
             return@LaunchedEffect
         }
 
+        var lastNs = 0L
         while (true) {
-            withFrameNanos {
+            withFrameNanos { nowNs ->
+                val dt = if (lastNs == 0L) 0.016f else ((nowNs - lastNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
+                lastNs = nowNs
                 val posMs = readLivePositionMs()
                 val target = if (beatTimeline.frames.isNotEmpty()) {
                     beatTimeline.sampleAt(posMs)
                 } else {
                     val t = SystemClock.uptimeMillis() / 1000f
-                    val gentle = (0.14f + 0.08f * sin(t * 5.2f)).coerceIn(0.05f, 0.25f)
+                    val gentle = (0.10f + 0.06f * sin(t * 4.5f)).coerceIn(0.04f, 0.20f)
                     AudioBeatFrame(bass = gentle, mid = gentle, treble = gentle, overall = gentle, beatHit = 0f)
                 }
                 val prev = frameState.value
-                fun smooth(c: Float, t: Float, up: Float, down: Float): Float {
-                    val k = if (t > c) up else down
-                    return (c + (t - c) * k).coerceIn(0f, 1f)
+                fun smoothRate(c: Float, targetVal: Float, attackHz: Float, releaseHz: Float): Float {
+                    val rate = if (targetVal > c) attackHz else releaseHz
+                    val alpha = (1f - kotlin.math.exp(-dt * rate)).coerceIn(0f, 1f)
+                    return (c + (targetVal - c) * alpha).coerceIn(0f, 1f)
                 }
                 frameState.value = AudioBeatFrame(
-                    bass = smooth(prev.bass, target.bass, 0.74f, 0.22f),
-                    mid = smooth(prev.mid, target.mid, 0.66f, 0.24f),
-                    treble = smooth(prev.treble, target.treble, 0.70f, 0.28f),
-                    overall = smooth(prev.overall, target.overall, 0.68f, 0.22f),
-                    beatHit = smooth(prev.beatHit, target.beatHit, 0.88f, 0.17f)
+                    bass = smoothRate(prev.bass, target.bass, attackHz = 44f, releaseHz = 11.5f),
+                    mid = smoothRate(prev.mid, target.mid, attackHz = 38f, releaseHz = 12.5f),
+                    treble = smoothRate(prev.treble, target.treble, attackHz = 46f, releaseHz = 15.0f),
+                    overall = smoothRate(prev.overall, target.overall, attackHz = 40f, releaseHz = 11.0f),
+                    beatHit = smoothRate(prev.beatHit, target.beatHit, attackHz = 68f, releaseHz = 9.5f)
                 )
             }
         }
@@ -502,28 +511,28 @@ fun MusicPlayerApp(
                 }
             }
 
-            // Live Beat-Reactive Aurora & Mirrored Reflection Visualizer Stage
+            // Live Beat-Reactive Aurora, Shockwave & Mirrored Reflection Visualizer Stage
             if (currentTrack != null || musicState.isActiveSession) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 10.dp, vertical = 7.dp)
-                        .height(126.dp)
+                        .height(158.dp)
                         .clip(RoundedCornerShape(16.dp))
                         .background(
                             Brush.verticalGradient(
                                 listOf(
-                                    Color(0xFF040A1A),
+                                    Color(0xFF040917),
                                     Color(0xFF0B1C3D),
-                                    Color(0xFF050D22)
+                                    Color(0xFF040B1E)
                                 )
                             )
                         )
                         .border(
-                            width = (1.0f + liveBeat.beatHit * 1.2f).dp,
+                            width = (1.0f + liveBeat.beatHit * 1.4f).dp,
                             brush = Brush.horizontalGradient(
-                                if (liveBeat.beatHit > 0.42f) listOf(HydroCyan, RoyalGold, HydroCyan)
-                                else listOf(HydroCyan.copy(alpha = 0.45f), OusiaIndigo.copy(alpha = 0.55f), HydroCyan.copy(alpha = 0.45f))
+                                if (liveBeat.beatHit > 0.36f) listOf(HydroCyan, RoyalGold, HydroCyan)
+                                else listOf(HydroCyan.copy(alpha = 0.42f), OusiaIndigo.copy(alpha = 0.55f), HydroCyan.copy(alpha = 0.42f))
                             ),
                             shape = RoundedCornerShape(16.dp)
                         )
@@ -548,29 +557,30 @@ fun MusicPlayerApp(
                     ) {
                         val bassPct = (liveBeat.bass * 100).toInt()
                         val midPct = (liveBeat.mid * 100).toInt()
+                        val highPct = (liveBeat.treble * 100).toInt()
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(6.dp))
-                                .background(Color.Black.copy(alpha = 0.48f))
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .background(Color.Black.copy(alpha = 0.52f))
+                                .padding(horizontal = 7.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "BASS $bassPct% • MID $midPct%",
+                                text = "BASS $bassPct% • MID $midPct% • HIGH $highPct%",
                                 fontSize = 9.sp,
                                 fontWeight = FontWeight.Bold,
-                                color = if (bassPct >= 60) RoyalGold else HydroCyan
+                                color = if (bassPct >= 62) RoyalGold else HydroCyan
                             )
                         }
-                        if (liveBeat.beatHit > 0.34f) {
+                        if (liveBeat.beatHit > 0.30f) {
                             Box(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(6.dp))
-                                    .background(RoyalGold.copy(alpha = 0.25f))
-                                    .border(0.8.dp, RoyalGold, RoundedCornerShape(6.dp))
-                                    .padding(horizontal = 6.dp, vertical = 2.dp)
+                                    .background(RoyalGold.copy(alpha = (0.18f + liveBeat.beatHit * 0.22f).coerceIn(0f, 0.42f)))
+                                    .border(0.9.dp, RoyalGold.copy(alpha = 0.9f), RoundedCornerShape(6.dp))
+                                    .padding(horizontal = 7.dp, vertical = 3.dp)
                             ) {
                                 Text(
-                                    text = "BEAT PULSE",
+                                    text = if (liveBeat.beatHit > 0.68f) "HEAVY DROP" else "BEAT PULSE",
                                     fontSize = 9.sp,
                                     fontWeight = FontWeight.Bold,
                                     color = RoyalGold
@@ -715,9 +725,16 @@ fun MusicPlayerApp(
 private data class BeatSparkParticle(
     var xRatio: Float,
     var yOffset: Float,
+    var vx: Float,
     var vy: Float,
     var alpha: Float,
     var sizeDp: Float,
+    var isGold: Boolean
+)
+
+private data class BeatShockwave(
+    var progress: Float,
+    var strength: Float,
     var isGold: Boolean
 )
 
@@ -731,54 +748,88 @@ fun HydroBeatWaveVisualizer(
 ) {
     val peakCaps = remember(barCount) { mutableStateListOf<Float>().apply { repeat(barCount) { add(0f) } } }
     val beatSparks = remember { mutableStateListOf<BeatSparkParticle>() }
+    val shockwaves = remember { mutableStateListOf<BeatShockwave>() }
     var phaseRad by remember { mutableFloatStateOf(0f) }
+    var lastShockwaveMs by remember { mutableStateOf(0L) }
+    var prevBeatHit by remember { mutableFloatStateOf(0f) }
 
     LaunchedEffect(isPlaying, beatFrame) {
         if (isPlaying) {
-            phaseRad = (phaseRad + 0.12f + beatFrame.overall * 0.25f) % (2f * PI.toFloat())
+            val energyDrive = (beatFrame.overall * 0.16f + beatFrame.beatHit * 0.24f)
+            phaseRad = (phaseRad + 0.08f + energyDrive) % (2f * PI.toFloat())
             if (!compact) {
-                if (beatFrame.beatHit > 0.38f && beatSparks.size < 22) {
-                    repeat(2) {
-                        beatSparks.add(
-                            BeatSparkParticle(
-                                xRatio = 0.22f + Random.nextFloat() * 0.56f,
-                                yOffset = 0f,
-                                vy = 1.4f + beatFrame.beatHit * 2.4f + Random.nextFloat(),
-                                alpha = 0.95f,
-                                sizeDp = 1.8f + Random.nextFloat() * 1.6f,
-                                isGold = Random.nextBoolean()
+                val nowMs = SystemClock.uptimeMillis()
+                val risingBeat = beatFrame.beatHit > 0.33f && beatFrame.beatHit >= prevBeatHit * 0.92f
+                if (risingBeat && (nowMs - lastShockwaveMs) > 135L) {
+                    lastShockwaveMs = nowMs
+                    if (shockwaves.size < 6) {
+                        shockwaves.add(
+                            BeatShockwave(
+                                progress = 0f,
+                                strength = beatFrame.beatHit.coerceIn(0.3f, 1f),
+                                isGold = beatFrame.beatHit > 0.56f
                             )
                         )
                     }
+                    val sparkBurst = if (beatFrame.beatHit > 0.65f) 4 else 2
+                    if (beatSparks.size < 28) {
+                        repeat(sparkBurst) {
+                            beatSparks.add(
+                                BeatSparkParticle(
+                                    xRatio = 0.20f + Random.nextFloat() * 0.60f,
+                                    yOffset = 0f,
+                                    vx = (Random.nextFloat() - 0.5f) * 0.0022f,
+                                    vy = 1.6f + beatFrame.beatHit * 3.4f + Random.nextFloat() * 1.2f,
+                                    alpha = 0.96f,
+                                    sizeDp = 1.6f + beatFrame.beatHit * 2.0f,
+                                    isGold = beatFrame.beatHit > 0.52f || Random.nextBoolean()
+                                )
+                            )
+                        }
+                    }
                 }
+                prevBeatHit = beatFrame.beatHit
+
+                val waveIt = shockwaves.listIterator()
+                while (waveIt.hasNext()) {
+                    val sw = waveIt.next()
+                    sw.progress += 0.036f + sw.strength * 0.022f
+                    if (sw.progress >= 1f) waveIt.remove()
+                }
+
                 val it = beatSparks.listIterator()
                 while (it.hasNext()) {
                     val p = it.next()
+                    p.xRatio = (p.xRatio + p.vx).coerceIn(0.05f, 0.95f)
                     p.yOffset += p.vy
-                    p.alpha -= 0.036f
+                    p.vy *= 0.97f
+                    p.alpha -= 0.030f
                     if (p.alpha <= 0.02f) it.remove()
                 }
             }
-        } else if (beatSparks.isNotEmpty()) {
-            beatSparks.clear()
+        } else {
+            if (beatSparks.isNotEmpty()) beatSparks.clear()
+            if (shockwaves.isNotEmpty()) shockwaves.clear()
+            prevBeatHit = 0f
         }
     }
 
     Canvas(modifier = modifier) {
         val w = size.width
         val h = size.height
-        val horizonY = if (compact) h else h * 0.63f
-        val maxUpperH = if (compact) h * 0.92f else horizonY * 0.86f
+        val horizonY = if (compact) h * 0.88f else h * 0.64f
+        val maxUpperH = if (compact) h * 0.84f else horizonY * 0.90f
         val maxReflectH = h - horizonY
+        val beatPunch = (beatFrame.beatHit * 0.72f + beatFrame.bass * 0.36f).coerceIn(0f, 1.2f)
 
-        // 1. Dual Stage Aurora Spotlight Glow
-        if (!compact && (beatFrame.bass > 0.08f || beatFrame.beatHit > 0.08f)) {
-            val centerGlowR = (w * 0.44f) * (0.5f + beatFrame.bass * 0.45f + beatFrame.beatHit * 0.40f)
+        // 1. Dual Stage Aurora Spotlight Glow (swells dramatically on heavy drops)
+        if (!compact && (beatFrame.bass > 0.06f || beatFrame.beatHit > 0.06f)) {
+            val centerGlowR = (w * 0.42f) * (0.36f + beatPunch * 0.68f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        (if (beatFrame.beatHit > 0.40f) RoyalGold else HydroCyan).copy(
-                            alpha = (0.14f + beatFrame.bass * 0.18f + beatFrame.beatHit * 0.24f).coerceIn(0f, 0.5f)
+                        (if (beatFrame.beatHit > 0.44f) RoyalGold else HydroCyan).copy(
+                            alpha = (0.10f + beatFrame.bass * 0.16f + beatFrame.beatHit * 0.32f).coerceIn(0f, 0.62f)
                         ),
                         Color.Transparent
                     ),
@@ -788,37 +839,68 @@ fun HydroBeatWaveVisualizer(
                 radius = centerGlowR,
                 center = Offset(w * 0.5f, horizonY)
             )
-            // Subtle side Ousia Indigo harmonic glow
             drawCircle(
                 brush = Brush.radialGradient(
-                    colors = listOf(OusiaIndigo.copy(alpha = 0.22f * beatFrame.mid), Color.Transparent),
-                    center = Offset(w * 0.18f, horizonY * 0.6f),
+                    colors = listOf(OusiaIndigo.copy(alpha = (0.24f * beatFrame.mid).coerceIn(0f, 0.32f)), Color.Transparent),
+                    center = Offset(w * 0.18f, horizonY * 0.58f),
                     radius = w * 0.26f
                 ),
                 radius = w * 0.26f,
-                center = Offset(w * 0.18f, horizonY * 0.6f)
+                center = Offset(w * 0.18f, horizonY * 0.58f)
+            )
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(HydroCyan.copy(alpha = (0.20f * beatFrame.treble).coerceIn(0f, 0.28f)), Color.Transparent),
+                    center = Offset(w * 0.82f, horizonY * 0.58f),
+                    radius = w * 0.24f
+                ),
+                radius = w * 0.24f,
+                center = Offset(w * 0.82f, horizonY * 0.58f)
             )
         }
 
-        // 2. Aurora Filled Liquid Waveform Ribbon behind bars
+        // 1b. Expanding Hydro-Gold Shockwave Rings triggered on every beat hit
         if (!compact) {
-            val samples = 80
+            shockwaves.forEach { sw ->
+                val ringRadius = (w * 0.08f) + (w * 0.46f * sw.progress * (0.75f + sw.strength * 0.35f))
+                val ringAlpha = ((1f - sw.progress) * (0.35f + sw.strength * 0.45f)).coerceIn(0f, 0.85f)
+                val ringColor = if (sw.isGold) RoyalGold else HydroCyan
+                drawArc(
+                    color = ringColor.copy(alpha = ringAlpha),
+                    startAngle = 180f,
+                    sweepAngle = 180f,
+                    useCenter = false,
+                    topLeft = Offset(w * 0.5f - ringRadius, horizonY - ringRadius * 0.42f),
+                    size = Size(ringRadius * 2f, ringRadius * 0.84f),
+                    style = Stroke(width = (1.2f + (1f - sw.progress) * 2.2f * sw.strength).dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
+        }
+
+        // 2. Beat-Locked Dual Harmonic Liquid Waveform Ribbons
+        if (!compact) {
+            val samples = 88
             val upperWavePath = Path()
             val fillAreaPath = Path()
             val secondaryWavePath = Path()
-            val waveAmp = (h * 0.04f) + maxUpperH * (0.22f + beatFrame.overall * 0.46f + beatFrame.beatHit * 0.42f)
+            // Quiet passages glide gently (~10% height); strong beats launch up to 92%!
+            val waveAmp = (h * 0.03f) + maxUpperH * (0.08f + beatFrame.overall * 0.34f + beatFrame.beatHit * 0.58f)
 
             fillAreaPath.moveTo(0f, horizonY)
             for (i in 0..samples) {
                 val nx = i.toFloat() / samples.toFloat()
                 val x = nx * w
-                val envelope = sin(nx * PI.toFloat())
-                val composite = abs(
-                    sin(nx * 4f * PI.toFloat() + phaseRad * 1.35f) * 0.62f +
-                        sin(nx * 9f * PI.toFloat() - phaseRad * 2.2f) * 0.38f
+                val bellEnvelope = sin(nx * PI.toFloat()).coerceAtLeast(0f).pow(1.22f)
+                val primaryHarmonic = abs(
+                    sin(nx * 3.5f * PI.toFloat() + phaseRad * 1.2f) * 0.65f +
+                        sin(nx * 8.0f * PI.toFloat() - phaseRad * 2.1f) * 0.35f
                 )
-                val y = horizonY - (composite * waveAmp * envelope)
-                val yAlt = horizonY - (abs(sin(nx * 6f * PI.toFloat() - phaseRad * 1.6f)) * waveAmp * 0.68f * envelope)
+                val secondaryHarmonic = abs(
+                    sin(nx * 5.5f * PI.toFloat() - phaseRad * 1.5f) * 0.7f +
+                        sin(nx * 11.0f * PI.toFloat() + phaseRad * 1.9f) * 0.3f
+                )
+                val y = horizonY - (primaryHarmonic * waveAmp * bellEnvelope)
+                val yAlt = horizonY - (secondaryHarmonic * waveAmp * 0.64f * bellEnvelope)
 
                 if (i == 0) {
                     upperWavePath.moveTo(x, y)
@@ -836,7 +918,9 @@ fun HydroBeatWaveVisualizer(
                 path = fillAreaPath,
                 brush = Brush.verticalGradient(
                     colors = listOf(
-                        (if (beatFrame.beatHit > 0.45f) RoyalGold else HydroCyan).copy(alpha = 0.28f),
+                        (if (beatFrame.beatHit > 0.42f) RoyalGold else HydroCyan).copy(
+                            alpha = (0.16f + beatFrame.beatHit * 0.24f).coerceIn(0f, 0.42f)
+                        ),
                         OusiaIndigo.copy(alpha = 0.14f),
                         Color.Transparent
                     ),
@@ -846,40 +930,45 @@ fun HydroBeatWaveVisualizer(
             )
             drawPath(
                 path = secondaryWavePath,
-                color = PneumaIce.copy(alpha = 0.30f),
+                color = PneumaIce.copy(alpha = (0.24f + beatFrame.mid * 0.24f).coerceIn(0.2f, 0.5f)),
                 style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
             drawPath(
                 path = upperWavePath,
                 brush = Brush.horizontalGradient(
-                    listOf(HydroCyan.copy(alpha = 0.65f), RoyalGold.copy(alpha = 0.9f), HydroCyan.copy(alpha = 0.65f))
+                    if (beatFrame.beatHit > 0.40f) {
+                        listOf(HydroCyan.copy(alpha = 0.72f), RoyalGold, Color.White, RoyalGold, HydroCyan.copy(alpha = 0.72f))
+                    } else {
+                        listOf(HydroCyan.copy(alpha = 0.55f), PneumaIce.copy(alpha = 0.85f), HydroCyan.copy(alpha = 0.55f))
+                    }
                 ),
-                style = Stroke(width = (1.5f + beatFrame.beatHit * 1.4f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                style = Stroke(width = (1.3f + beatFrame.beatHit * 2.1f).dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
             )
         }
 
-        // 3. Symmetrical Frequency Spectrum Bars + Mirrored Water Reflection
+        // 3. Symmetrical Beat-Synced Spectrum Bars + Mirrored Water Reflection
         val slotW = w / barCount.toFloat()
         val barW = (slotW * 0.58f).coerceAtLeast(1.8.dp.toPx())
         val centerIdx = (barCount - 1) / 2f
 
         for (i in 0 until barCount) {
             val distFromCenter = abs(i - centerIdx) / centerIdx.coerceAtLeast(1f)
+            // Center locks directly to sub-bass + kick hit; middle responds to vocal/snare; edges sparkle to hi-hats
             val bandEnergy = when {
-                distFromCenter < 0.34f -> beatFrame.bass * 0.94f + beatFrame.beatHit * 0.65f
-                distFromCenter < 0.68f -> beatFrame.mid * 0.88f + beatFrame.bass * 0.26f + beatFrame.beatHit * 0.25f
-                else -> beatFrame.treble * 0.96f + beatFrame.overall * 0.22f
+                distFromCenter < 0.38f -> (beatFrame.bass * 0.62f) + (beatFrame.beatHit * 0.68f)
+                distFromCenter < 0.72f -> (beatFrame.mid * 0.66f) + (beatFrame.bass * 0.20f) + (beatFrame.beatHit * 0.34f)
+                else -> (beatFrame.treble * 0.84f) + (beatFrame.overall * 0.18f) + (beatFrame.beatHit * 0.16f)
             }
-            val rippleMod = 0.76f + 0.24f * abs(sin(phaseRad + i * 0.52f))
+            val harmonicRipple = 0.80f + 0.20f * abs(sin(phaseRad * 1.1f + i * 0.58f))
             val level = if (isPlaying) {
-                (0.05f + bandEnergy * rippleMod).coerceIn(0.05f, 1.0f)
+                (0.04f + bandEnergy * harmonicRipple).coerceIn(0.04f, 1.0f)
             } else {
                 0.04f
             }
 
             if (i < peakCaps.size) {
                 val curCap = peakCaps[i]
-                peakCaps[i] = if (level >= curCap) level else (curCap - 0.016f).coerceAtLeast(level)
+                peakCaps[i] = if (level >= curCap) level else (curCap - 0.015f).coerceAtLeast(level)
             }
 
             val barH = maxUpperH * level
@@ -887,7 +976,7 @@ fun HydroBeatWaveVisualizer(
             val topY = horizonY - barH
 
             val barBrush = Brush.verticalGradient(
-                colors = if (level > 0.70f || (distFromCenter < 0.35f && beatFrame.beatHit > 0.42f)) {
+                colors = if (level > 0.68f || (distFromCenter < 0.40f && beatFrame.beatHit > 0.38f)) {
                     listOf(Color.White, RoyalGold, HydroCyan)
                 } else {
                     listOf(PneumaIce, HydroCyan, Color(0xFF1D4ED8))
@@ -896,7 +985,6 @@ fun HydroBeatWaveVisualizer(
                 endY = horizonY
             )
 
-            // Main upward bar
             drawRoundRect(
                 brush = barBrush,
                 topLeft = Offset(xLeft, topY),
@@ -905,12 +993,11 @@ fun HydroBeatWaveVisualizer(
             )
 
             if (!compact) {
-                // Mirrored Hydro water reflection below horizon
-                val reflectH = (barH * 0.42f).coerceAtMost(maxReflectH * 0.92f)
+                val reflectH = (barH * 0.44f).coerceAtMost(maxReflectH * 0.92f)
                 drawRoundRect(
                     brush = Brush.verticalGradient(
                         colors = listOf(
-                            (if (beatFrame.beatHit > 0.45f) RoyalGold else HydroCyan).copy(alpha = 0.34f),
+                            (if (beatFrame.beatHit > 0.40f) RoyalGold else HydroCyan).copy(alpha = 0.34f),
                             Color.Transparent
                         ),
                         startY = horizonY,
@@ -921,11 +1008,10 @@ fun HydroBeatWaveVisualizer(
                     cornerRadius = CornerRadius(barW * 0.4f, barW * 0.4f)
                 )
 
-                // Floating Royal Gold peak-hold diamond cap
-                if (i < peakCaps.size && peakCaps[i] > 0.12f) {
+                if (i < peakCaps.size && peakCaps[i] > 0.10f) {
                     val capY = horizonY - (maxUpperH * peakCaps[i]) - 3.5.dp.toPx()
                     drawRoundRect(
-                        color = RoyalGold.copy(alpha = 0.95f),
+                        color = RoyalGold.copy(alpha = 0.96f),
                         topLeft = Offset(xLeft, capY),
                         size = Size(barW, 2.2.dp.toPx()),
                         cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
@@ -934,15 +1020,21 @@ fun HydroBeatWaveVisualizer(
             }
         }
 
-        // 4. Horizon Waterline + Beat Droplet Sparks
+        // 4. Luminous Waterline + Beat Droplet Sparks
         if (!compact) {
             drawLine(
                 brush = Brush.horizontalGradient(
-                    listOf(Color.Transparent, HydroCyan.copy(alpha = 0.65f), RoyalGold.copy(alpha = 0.7f), HydroCyan.copy(alpha = 0.65f), Color.Transparent)
+                    listOf(
+                        Color.Transparent,
+                        HydroCyan.copy(alpha = (0.55f + beatFrame.beatHit * 0.35f).coerceIn(0f, 1f)),
+                        RoyalGold.copy(alpha = (0.45f + beatFrame.beatHit * 0.55f).coerceIn(0f, 1f)),
+                        HydroCyan.copy(alpha = (0.55f + beatFrame.beatHit * 0.35f).coerceIn(0f, 1f)),
+                        Color.Transparent
+                    )
                 ),
                 start = Offset(0f, horizonY),
                 end = Offset(w, horizonY),
-                strokeWidth = 1.dp.toPx()
+                strokeWidth = (1.0f + beatFrame.beatHit * 1.1f).dp.toPx()
             )
             beatSparks.forEach { p ->
                 val sx = p.xRatio * w
