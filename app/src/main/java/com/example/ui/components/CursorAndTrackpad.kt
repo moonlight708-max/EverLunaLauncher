@@ -244,12 +244,20 @@ private object CursorClickAudioEngine {
         )
     }
 
+    private val formTransformTo3Track: AudioTrack? by lazy {
+        createStaticTrack(buildFormTransformSamples(targetForm = 3, seedOffset = 5233))
+    }
+
     private val formTransformTo2Track: AudioTrack? by lazy {
-        createStaticTrack(buildFormTransformSamples(toFormTwo = true, seedOffset = 4111))
+        createStaticTrack(buildFormTransformSamples(targetForm = 2, seedOffset = 4111))
     }
 
     private val formTransformTo1Track: AudioTrack? by lazy {
-        createStaticTrack(buildFormTransformSamples(toFormTwo = false, seedOffset = 4777))
+        createStaticTrack(buildFormTransformSamples(targetForm = 1, seedOffset = 4777))
+    }
+
+    private val goddessBeamShockwaveTrack: AudioTrack? by lazy {
+        createStaticTrack(buildGoddessBeamShockwaveSamples(seedOffset = 6199))
     }
 
     private val tier1ReadyTrack: AudioTrack? by lazy {
@@ -265,39 +273,67 @@ private object CursorClickAudioEngine {
     }
 
     private fun buildFormTransformSamples(
-        toFormTwo: Boolean,
+        targetForm: Int,
         seedOffset: Int
     ): ShortArray {
         val baseThunder = buildRealisticThunderSamples(
-            durationMs = 1180,
+            durationMs = if (targetForm == 3) 1420 else 1180,
             hasPreLeader = true,
             doubleStrike = true,
-            echoTapsMs = listOf(120.0, 285.0, 520.0, 780.0),
-            decayRate = 2.15,
-            crackIntensity = 1.15,
-            rumbleIntensity = 1.48,
-            amplitude = 0.78,
+            echoTapsMs = if (targetForm == 3) listOf(110.0, 260.0, 480.0, 740.0, 1020.0) else listOf(120.0, 285.0, 520.0, 780.0),
+            decayRate = if (targetForm == 3) 1.85 else 2.15,
+            crackIntensity = if (targetForm == 3) 1.28 else 1.15,
+            rumbleIntensity = if (targetForm == 3) 1.62 else 1.48,
+            amplitude = 0.80,
             seedOffset = seedOffset
         )
         val count = baseThunder.size
         val out = ShortArray(count)
-        // Layer a crystalline celestial bell chord over the thunderclap awakening
-        val freqs = if (toFormTwo) {
-            listOf(329.63, 493.88, 659.25, 987.77) // Sovereign E5-B5-E6-B6 power shimmer
-        } else {
-            listOf(392.00, 587.33, 783.99, 1174.66) // Storm G5-D6-G6 bright chime
+        // Layer a crystalline celestial bell / goddess harp chord over the thunderclap awakening
+        val freqs = when (targetForm) {
+            3 -> listOf(440.0, 554.37, 659.25, 880.0, 1318.51) // Divine A-major celestial triad shimmer
+            2 -> listOf(329.63, 493.88, 659.25, 987.77) // Sovereign E5-B5-E6-B6 power shimmer
+            else -> listOf(392.00, 587.33, 783.99, 1174.66) // Storm G5-D6-G6 bright chime
         }
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE.toDouble()
             val norm = i.toDouble() / count.toDouble()
-            val bellEnv = ((norm - 0.05).coerceAtLeast(0.0) / 0.08).coerceIn(0.0, 1.0) * exp(-norm * 3.4)
+            val bellEnv = ((norm - 0.04).coerceAtLeast(0.0) / 0.08).coerceIn(0.0, 1.0) * exp(-norm * (if (targetForm == 3) 2.8 else 3.4))
             var chord = 0.0
             freqs.forEachIndexed { idx, f ->
-                val weight = 1.0 / (1.0 + idx * 0.45)
-                chord += sin(2.0 * PI * f * t) * weight * 0.14
+                val weight = 1.0 / (1.0 + idx * 0.42)
+                chord += sin(2.0 * PI * f * t) * weight * (if (targetForm == 3) 0.16 else 0.14)
             }
-            val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.86 + chord * bellEnv
+            val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.84 + chord * bellEnv
             out[i] = (tanh(mixed * 1.12) * 0.90 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+        return out
+    }
+
+    private fun buildGoddessBeamShockwaveSamples(seedOffset: Int): ShortArray {
+        val baseThunder = buildRealisticThunderSamples(
+            durationMs = 1950,
+            hasPreLeader = true,
+            doubleStrike = true,
+            echoTapsMs = listOf(115.0, 270.0, 480.0, 760.0, 1100.0),
+            decayRate = 1.45,
+            crackIntensity = 1.55,
+            rumbleIntensity = 1.88,
+            amplitude = 0.94,
+            seedOffset = seedOffset
+        )
+        val count = baseThunder.size
+        val out = ShortArray(count)
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val norm = i.toDouble() / count.toDouble()
+            val beamEnv = ((norm - 0.02).coerceAtLeast(0.0) / 0.06).coerceIn(0.0, 1.0) * exp(-norm * 3.6)
+            val sweepHz = 1120.0 * exp(-norm * 1.8) + 280.0
+            val beamResonance = (sin(2.0 * PI * sweepHz * t) * 0.18 + sin(2.0 * PI * (sweepHz * 1.5) * t) * 0.10) * beamEnv
+            val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.88 + beamResonance
+            out[i] = (tanh(mixed * 1.15) * 0.94 * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 .toShort()
         }
@@ -496,7 +532,13 @@ private object CursorClickAudioEngine {
 
     fun playTrackpadDismiss() = triggerTrack(dismissTrack)
 
-    fun playFormTransform(toFormTwo: Boolean) = triggerTrack(if (toFormTwo) formTransformTo2Track else formTransformTo1Track)
+    fun playFormTransform(targetForm: Int) {
+        when (targetForm) {
+            3 -> triggerTrack(formTransformTo3Track)
+            2 -> triggerTrack(formTransformTo2Track)
+            else -> triggerTrack(formTransformTo1Track)
+        }
+    }
 
     fun playChargeTierUp(tier: Int) {
         when (tier) {
@@ -506,13 +548,49 @@ private object CursorClickAudioEngine {
         }
     }
 
-    fun playThunderShockwave(powerLevel: Float) {
+    fun playThunderShockwave(powerLevel: Float, cursorForm: Int = 1) {
+        if (cursorForm == 3) {
+            triggerTrack(goddessBeamShockwaveTrack)
+            return
+        }
         when {
             powerLevel >= 2.35f -> triggerTrack(shockwaveTier3Track)
             powerLevel >= 1.55f -> triggerTrack(shockwaveTier2Track)
             else -> triggerTrack(shockwaveTier1Track)
         }
     }
+}
+
+private data class FormVisualPalette(
+    val primary: Color,
+    val gold: Color,
+    val accent: Color,
+    val paleCore: Color,
+    val primaryCore: Color
+)
+
+private fun paletteForCursorForm(cursorForm: Int): FormVisualPalette = when (cursorForm) {
+    3 -> FormVisualPalette(
+        primary = Color(0xFF38F3FF),
+        gold = Color(0xFFFFDF73),
+        accent = Color(0xFFFF6EC7),
+        paleCore = Color(0xFFFFFBFF),
+        primaryCore = Color(0xFFE0FCFF)
+    )
+    2 -> FormVisualPalette(
+        primary = Color(0xFFD500F9),
+        gold = Color(0xFFFFD740),
+        accent = Color(0xFFFF1744),
+        paleCore = Color(0xFFFFF5E1),
+        primaryCore = Color(0xFFF3E5F5)
+    )
+    else -> FormVisualPalette(
+        primary = Color(0xFF00E5FF),
+        gold = Color(0xFFFFD54F),
+        accent = HydroCyan,
+        paleCore = Color(0xFFFFF8D6),
+        primaryCore = PneumaIce
+    )
 }
 
 /**
@@ -632,10 +710,12 @@ fun CursorAndTrackpadLayer(
     onToggleTrackpad: (Boolean) -> Unit,
     onResizeTrackpad: (Float, Float) -> Unit,
     onToggleFormTwo: (Boolean) -> Unit = {},
+    onSelectCursorForm: (Int) -> Unit = { form -> onToggleFormTwo(form == 2) },
     onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
+    val currentCursorForm = settings.cursorForm.coerceIn(1, 3)
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val screenWidthPx = with(density) { maxWidth.toPx() }.coerceAtLeast(100f)
@@ -655,7 +735,7 @@ fun CursorAndTrackpadLayer(
         val shockwaveFxProgress = remember { Animatable(1f) }
         var shockwaveFxToken by remember { mutableIntStateOf(0) }
         var shockwavePowerLevel by remember { mutableFloatStateOf(1f) }
-        var shockwaveIsFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
+        var shockwaveCursorForm by remember { mutableIntStateOf(currentCursorForm) }
         var shockwaveAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
 
         // Trackpad floating position in dp
@@ -679,12 +759,14 @@ fun CursorAndTrackpadLayer(
         var cursorFxToken by remember { mutableIntStateOf(0) }
         var cursorFxAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
 
-        // Thunder Eyes Form I <-> Form II Awakening Transformation state
+        // Form I -> Form II (Thunder Eyes) -> Form III (Divine Goddess of Lightning) Awakening states
         var hasInitializedFormToggle by remember { mutableStateOf(false) }
-        var lastKnownFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
+        var lastKnownForm by remember { mutableIntStateOf(currentCursorForm) }
         val eyesTransformProgress = remember { Animatable(1f) }
         var eyesFxToken by remember { mutableIntStateOf(0) }
-        var eyesToFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
+        var eyesToFormTwo by remember { mutableStateOf(currentCursorForm == 2) }
+        val goddessTransformProgress = remember { Animatable(1f) }
+        var goddessFxToken by remember { mutableIntStateOf(0) }
 
         // Keep pad inside screen bounds
         LaunchedEffect(screenWidthDp, screenHeightDp, settings.trackpadWidthDp, settings.trackpadHeightDp) {
@@ -692,28 +774,41 @@ fun CursorAndTrackpadLayer(
             padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
         }
 
-        // Orchestrate VIP Form Awakening with Thunder Eyes FX
-        LaunchedEffect(settings.isCursorFormTwo) {
+        // Orchestrate VIP Form Awakening: Form II (Thunder Eyes) & Final Form III (Lightning Goddess)
+        LaunchedEffect(currentCursorForm) {
             if (!hasInitializedFormToggle) {
                 hasInitializedFormToggle = true
-                lastKnownFormTwo = settings.isCursorFormTwo
+                lastKnownForm = currentCursorForm
                 return@LaunchedEffect
             }
-            if (lastKnownFormTwo == settings.isCursorFormTwo) return@LaunchedEffect
-            lastKnownFormTwo = settings.isCursorFormTwo
+            if (lastKnownForm == currentCursorForm) return@LaunchedEffect
+            lastKnownForm = currentCursorForm
 
-            eyesToFormTwo = settings.isCursorFormTwo
-            eyesFxToken++
             if (settings.cursorSoundEnabled) {
-                CursorClickAudioEngine.playFormTransform(settings.isCursorFormTwo)
+                CursorClickAudioEngine.playFormTransform(currentCursorForm)
             }
             if (settings.cursorAnimationEnabled) {
-                launch {
-                    eyesTransformProgress.snapTo(0f)
-                    eyesTransformProgress.animateTo(
-                        targetValue = 1f,
-                        animationSpec = tween(durationMillis = 1380, easing = LinearEasing)
-                    )
+                if (currentCursorForm == 3) {
+                    eyesTransformProgress.snapTo(1f)
+                    goddessFxToken++
+                    launch {
+                        goddessTransformProgress.snapTo(0f)
+                        goddessTransformProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 1920, easing = LinearEasing)
+                        )
+                    }
+                } else {
+                    goddessTransformProgress.snapTo(1f)
+                    eyesToFormTwo = (currentCursorForm == 2)
+                    eyesFxToken++
+                    launch {
+                        eyesTransformProgress.snapTo(0f)
+                        eyesTransformProgress.animateTo(
+                            targetValue = 1f,
+                            animationSpec = tween(durationMillis = 1380, easing = LinearEasing)
+                        )
+                    }
                 }
                 if (settings.isTrackpadEnabled) {
                     launch {
@@ -735,6 +830,7 @@ fun CursorAndTrackpadLayer(
                 }
             } else {
                 eyesTransformProgress.snapTo(1f)
+                goddessTransformProgress.snapTo(1f)
             }
         }
 
@@ -865,7 +961,7 @@ fun CursorAndTrackpadLayer(
                 animationsEnabled = settings.cursorAnimationEnabled,
                 cursorShape = cursorShape,
                 sensitivity = settings.cursorSensitivity,
-                isFormTwo = settings.isCursorFormTwo,
+                cursorForm = currentCursorForm,
                 onMovePad = { dxDp, dyDp, currentW, currentH ->
                     padXDp = (padXDp + dxDp).coerceIn(0f, (screenWidthDp - currentW).coerceAtLeast(0f))
                     padYDp = (padYDp + dyDp).coerceIn(0f, (screenHeightDp - currentH).coerceAtLeast(0f))
@@ -884,19 +980,31 @@ fun CursorAndTrackpadLayer(
                     }
                 },
                 onLeftClick = {
-                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFD500F9) else HydroCyan
+                    clickRippleColor = when (currentCursorForm) {
+                        3 -> Color(0xFF38F3FF)
+                        2 -> Color(0xFFD500F9)
+                        else -> HydroCyan
+                    }
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchClick(desktopRootView, cursorXpx, cursorYpx)
                 },
                 onRightClick = {
-                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFFFD740) else RoyalGold
+                    clickRippleColor = when (currentCursorForm) {
+                        3 -> Color(0xFFFF6EC7)
+                        2 -> Color(0xFFFFD740)
+                        else -> RoyalGold
+                    }
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playRightClick()
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
                 onLeftButtonDown = {
-                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFFFD740) else RoyalGold
+                    clickRippleColor = when (currentCursorForm) {
+                        3 -> Color(0xFFFFDF73)
+                        2 -> Color(0xFFFFD740)
+                        else -> RoyalGold
+                    }
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
@@ -918,7 +1026,7 @@ fun CursorAndTrackpadLayer(
                 },
                 onHoldingChanged = { isCursorHolding = it },
                 onHideTrackpad = { onToggleTrackpad(false) },
-                onToggleFormTwo = { onToggleFormTwo(!settings.isCursorFormTwo) },
+                onCycleCursorForm = { onSelectCursorForm((currentCursorForm % 3) + 1) },
                 onSkillChargeChanged = { skillChargeProgress = it },
                 onSkillTierReached = { tier ->
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeTierUp(tier)
@@ -928,16 +1036,16 @@ fun CursorAndTrackpadLayer(
                     val clampedPower = powerLevel.coerceIn(1f, 3f)
                     shockwaveAnchorPx = Offset(cursorXpx, cursorYpx)
                     shockwavePowerLevel = clampedPower
-                    shockwaveIsFormTwo = settings.isCursorFormTwo
+                    shockwaveCursorForm = currentCursorForm
                     shockwaveFxToken++
-                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playThunderShockwave(clampedPower)
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playThunderShockwave(clampedPower, currentCursorForm)
                     onTriggerShockwave(cursorXpx, cursorYpx, clampedPower)
                     scope.launch {
                         shockwaveFxProgress.snapTo(0f)
                         shockwaveFxProgress.animateTo(
                             targetValue = 1f,
                             animationSpec = tween(
-                                durationMillis = (1180 + ((clampedPower - 1f) * 240)).toInt(),
+                                durationMillis = ((if (currentCursorForm == 3) 1420 else 1180) + ((clampedPower - 1f) * 240)).toInt(),
                                 easing = LinearEasing
                             )
                         )
@@ -958,7 +1066,7 @@ fun CursorAndTrackpadLayer(
                 isAppear = trackpadIsAppearing,
                 fxToken = trackpadFxToken,
                 padCenterPx = padCenterPxNow,
-                isFormTwo = settings.isCursorFormTwo
+                cursorForm = currentCursorForm
             )
         }
 
@@ -969,11 +1077,11 @@ fun CursorAndTrackpadLayer(
                 isAppear = cursorIsAppearing,
                 fxToken = cursorFxToken,
                 cursorPosPx = cursorFxAnchorPx,
-                isFormTwo = settings.isCursorFormTwo
+                cursorForm = currentCursorForm
             )
         }
 
-        // Epic Thunder Eyes Awakening Transformation Animation when switching between Form I and Form II
+        // Epic Thunder Eyes Awakening Transformation Animation (Form I <-> Form II)
         if (settings.cursorAnimationEnabled && eyesTransformProgress.value < 1f) {
             ThunderEyesTransformOverlay(
                 progress = eyesTransformProgress.value,
@@ -984,14 +1092,24 @@ fun CursorAndTrackpadLayer(
             )
         }
 
-        // Full-Screen Pure Lightning Shockwave Burst released at 100%..300% Skill Charge
+        // Divine Final Form III Transformation Animation: Pure-Code Goddess of Lightning Ascension
+        if (settings.cursorAnimationEnabled && goddessTransformProgress.value < 1f) {
+            GoddessLightningTransformOverlay(
+                progress = goddessTransformProgress.value,
+                fxToken = goddessFxToken,
+                padCenterPx = padCenterPxNow,
+                cursorPosPx = Offset(cursorXpx, cursorYpx)
+            )
+        }
+
+        // Full-Screen Lightning Shockwave / Form III Divine Energy Beam Barrage at 100%..300% Skill Charge
         if (shockwaveFxProgress.value < 1f) {
             CursorShockwaveOverlay(
                 progress = shockwaveFxProgress.value,
                 fxToken = shockwaveFxToken,
                 originPx = shockwaveAnchorPx,
                 powerLevel = shockwavePowerLevel,
-                isFormTwo = shockwaveIsFormTwo
+                cursorForm = shockwaveCursorForm
             )
         }
 
@@ -1009,7 +1127,7 @@ fun CursorAndTrackpadLayer(
                 presence = cursorPresence.value,
                 isAppearing = cursorIsAppearing,
                 skillCharge = skillChargeProgress,
-                isFormTwo = settings.isCursorFormTwo
+                cursorForm = currentCursorForm
             )
         }
     }
@@ -1145,18 +1263,199 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointStar(
     }
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGoddessLotusCrest(
+    center: Offset,
+    radius: Float,
+    rotationDeg: Float,
+    primaryColor: Color,
+    secondaryColor: Color,
+    goldColor: Color,
+    alpha: Float,
+    strokePx: Float
+) {
+    if (alpha <= 0.02f || radius <= 5f) return
+    drawRuneCircle(
+        center = center,
+        radius = radius,
+        rotationDeg = rotationDeg,
+        primaryColor = primaryColor,
+        secondaryColor = goldColor,
+        alpha = alpha * 0.84f,
+        strokePx = strokePx
+    )
+    // 8-petal celestial lightning lotus inside the crest
+    val petalCount = 8
+    for (pIdx in 0 until petalCount) {
+        val ang = (rotationDeg * 1.15f + pIdx * (360f / petalCount)) * PI / 180.0
+        val perp = ang + PI * 0.5
+        val rTip = radius * 0.72f
+        val rBase = radius * 0.22f
+        val rMid = radius * 0.48f
+        val width = radius * 0.14f
+        val base = Offset(center.x + cos(ang).toFloat() * rBase, center.y + sin(ang).toFloat() * rBase)
+        val tip = Offset(center.x + cos(ang).toFloat() * rTip, center.y + sin(ang).toFloat() * rTip)
+        val c1 = Offset(
+            center.x + cos(ang).toFloat() * rMid + cos(perp).toFloat() * width,
+            center.y + sin(ang).toFloat() * rMid + sin(perp).toFloat() * width
+        )
+        val c2 = Offset(
+            center.x + cos(ang).toFloat() * rMid - cos(perp).toFloat() * width,
+            center.y + sin(ang).toFloat() * rMid - sin(perp).toFloat() * width
+        )
+        val petal = Path().apply {
+            moveTo(base.x, base.y)
+            quadraticTo(c1.x, c1.y, tip.x, tip.y)
+            quadraticTo(c2.x, c2.y, base.x, base.y)
+            close()
+        }
+        val petalColor = if (pIdx % 2 == 0) primaryColor else secondaryColor
+        drawPath(petal, color = petalColor.copy(alpha = alpha * 0.26f))
+        drawPath(petal, color = goldColor.copy(alpha = alpha * 0.78f), style = Stroke(width = strokePx * 0.72f, join = StrokeJoin.Round))
+    }
+    drawFourPointStar(
+        center = center,
+        radius = radius * 0.26f,
+        rotationDeg = -rotationDeg * 1.4f,
+        color = goldColor,
+        alpha = alpha * 0.94f
+    )
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLightningEnergyBeam(
+    start: Offset,
+    end: Offset,
+    beamColor: Color,
+    secondaryColor: Color,
+    beamWidthPx: Float,
+    phase: Float,
+    alpha: Float,
+    seed: Int,
+    drawMachRings: Boolean = true
+) {
+    if (alpha <= 0.02f) return
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(8f)
+    val dirX = dx / dist
+    val dirY = dy / dist
+    val perpX = -dirY
+    val perpY = dirX
+    val angleDeg = (atan2(dy.toDouble(), dx.toDouble()) * 180.0 / PI).toFloat()
+
+    // 1. Wide atmospheric plasma bloom
+    drawLine(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = alpha * 0.44f),
+                beamColor.copy(alpha = alpha * 0.30f),
+                secondaryColor.copy(alpha = alpha * 0.16f)
+            ),
+            start = start,
+            end = end
+        ),
+        start = start,
+        end = end,
+        strokeWidth = beamWidthPx * 4.2f,
+        cap = StrokeCap.Round
+    )
+
+    // 2. Saturated focused energy sheath
+    drawLine(
+        brush = Brush.linearGradient(
+            colors = listOf(
+                Color.White.copy(alpha = alpha * 0.96f),
+                beamColor.copy(alpha = alpha * 0.94f),
+                secondaryColor.copy(alpha = alpha * 0.85f)
+            ),
+            start = start,
+            end = end
+        ),
+        start = start,
+        end = end,
+        strokeWidth = beamWidthPx * 1.85f,
+        cap = StrokeCap.Round
+    )
+
+    // 3. Razor-sharp white-hot laser core
+    drawLine(
+        color = Color.White.copy(alpha = alpha * 0.98f),
+        start = start,
+        end = end,
+        strokeWidth = beamWidthPx * 0.72f,
+        cap = StrokeCap.Round
+    )
+
+    // 4. Counter-twisting helical lightning coils around the energy ray
+    val steps = 14
+    val coilA = Path()
+    val coilB = Path()
+    for (s in 0..steps) {
+        val f = s.toFloat() / steps.toFloat()
+        val env = sin(f * PI).toFloat()
+        val wave = sin(f * PI * 5.5 + phase * 16.0).toFloat()
+        val jitter = lightningJitter(seed + s * 37) * beamWidthPx * 0.65f
+        val offA = (wave * beamWidthPx * 1.45f + jitter) * env
+        val offB = (-wave * beamWidthPx * 1.35f - jitter * 0.8f) * env
+        val bx = start.x + dx * f
+        val by = start.y + dy * f
+        val ax = bx + perpX * offA
+        val ay = by + perpY * offA
+        val cx = bx + perpX * offB
+        val cy = by + perpY * offB
+        if (s == 0) {
+            coilA.moveTo(ax, ay)
+            coilB.moveTo(cx, cy)
+        } else {
+            coilA.lineTo(ax, ay)
+            coilB.lineTo(cx, cy)
+        }
+    }
+    drawPath(coilA, color = beamColor.copy(alpha = alpha * 0.94f), style = Stroke(width = (beamWidthPx * 0.42f).coerceAtLeast(1.2.dp.toPx()), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(coilA, color = Color.White.copy(alpha = alpha * 0.90f), style = Stroke(width = (beamWidthPx * 0.16f).coerceAtLeast(0.7.dp.toPx()), cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(coilB, color = secondaryColor.copy(alpha = alpha * 0.90f), style = Stroke(width = (beamWidthPx * 0.36f).coerceAtLeast(1.0.dp.toPx()), cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+    // 5. Travelling Mach acceleration shock-rings along the beam
+    if (drawMachRings && dist > 30.dp.toPx()) {
+        for (rIdx in 0 until 3) {
+            val ringFrac = ((phase * 1.6f + rIdx * 0.32f) % 0.92f).coerceIn(0.08f, 0.95f)
+            val rc = Offset(start.x + dx * ringFrac, start.y + dy * ringFrac)
+            val ringH = beamWidthPx * (1.8f + rIdx * 0.45f)
+            val ringW = ringH * 0.42f
+            rotate(degrees = angleDeg, pivot = rc) {
+                drawOval(
+                    color = (if (rIdx % 2 == 0) Color.White else secondaryColor).copy(alpha = alpha * 0.86f * (1f - ringFrac * 0.35f)),
+                    topLeft = Offset(rc.x - ringW, rc.y - ringH),
+                    size = Size(ringW * 2f, ringH * 2f),
+                    style = Stroke(width = (beamWidthPx * 0.25f).coerceAtLeast(1.1.dp.toPx()))
+                )
+            }
+        }
+    }
+
+    // 6. Tip plasma impact flare
+    val tipPos = Offset(end.x - dirX * 2f, end.y - dirY * 2f)
+    drawFourPointStar(
+        center = tipPos,
+        radius = beamWidthPx * 1.65f,
+        rotationDeg = angleDeg + phase * 180f,
+        color = secondaryColor,
+        alpha = alpha * 0.92f
+    )
+}
+
 @Composable
 private fun TrackpadScreenLightningOverlay(
     progress: Float,
     isAppear: Boolean,
     fxToken: Int,
     padCenterPx: Offset,
-    isFormTwo: Boolean = false
+    cursorForm: Int = 1
 ) {
-    val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
-    val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
-    val accentFlare = if (isFormTwo) Color(0xFFFF1744) else HydroCyan
-    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
+    val formPal = paletteForCursorForm(cursorForm)
+    val electricPrimary = formPal.primary
+    val electricGold = formPal.gold
+    val accentFlare = formPal.accent
+    val paleCore = formPal.paleCore
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
@@ -1266,7 +1565,7 @@ private fun TrackpadScreenLightningOverlay(
                     sweepAngleDeg = 68f,
                     segments = 7,
                     jitterAmpPx = 6.2.dp.toPx() * fadeOut,
-                    boltColor = if (isPrimary) electricPrimary else if (isFormTwo && k == 5) accentFlare else electricGold,
+                    boltColor = if (isPrimary) electricPrimary else if (cursorForm >= 2 && k == 5) accentFlare else electricGold,
                     coreColor = if (isPrimary) Color.White else paleCore,
                     strokePx = 1.75.dp.toPx(),
                     alpha = portalAlpha,
@@ -1381,12 +1680,13 @@ private fun CursorScreenLightningOverlay(
     isAppear: Boolean,
     fxToken: Int,
     cursorPosPx: Offset,
-    isFormTwo: Boolean = false
+    cursorForm: Int = 1
 ) {
-    val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
-    val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
-    val accentSpark = if (isFormTwo) Color(0xFFFF1744) else PneumaIce
-    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
+    val formPal = paletteForCursorForm(cursorForm)
+    val electricPrimary = formPal.primary
+    val electricGold = formPal.gold
+    val accentSpark = formPal.accent
+    val paleCore = formPal.paleCore
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
@@ -2031,20 +2331,519 @@ private fun ThunderEyesTransformOverlay(
     }
 }
 
+/**
+ * Pure-code (zero AI images) Celestial Goddess of Lightning transformation animation for Final Form III.
+ * Renders a towering Goddess of Thunder silhouette in the storm sky with:
+ * - Rotating Raijin Mandala Halo & 8 Lightning Tomoe Orbs
+ * - Flowing animated thunder-silk hair, billowing Hagoromo ribbon, winged shoulder mantle, & Lightning Diadem
+ * - Awakened celestial starlight eyes + twin summoned energy orbs
+ * - Focused Divine Lightning Energy Beams blasting down into both Cursor and Trackpad!
+ */
+@Composable
+private fun GoddessLightningTransformOverlay(
+    progress: Float,
+    fxToken: Int,
+    padCenterPx: Offset,
+    cursorPosPx: Offset
+) {
+    val cyan = Color(0xFF38F3FF)
+    val rose = Color(0xFFFF6EC7)
+    val gold = Color(0xFFFFDF73)
+    val indigoVeil = Color(0xFF09021C)
+    val hairLight = Color(0xFFF6ECFF)
+    val hairMid = Color(0xFFC9A6FF)
+    val hairDeep = Color(0xFF4C248E)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = progress.coerceIn(0f, 1f)
+        val tick = (p * 42f).toInt() + fxToken * 97
+
+        val masterAlpha = when {
+            p < 0.12f -> (p / 0.12f).coerceIn(0f, 1f)
+            p > 0.84f -> (1f - (p - 0.84f) / 0.16f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+        val appearScale = 0.86f + 0.14f * (p / 0.25f).coerceIn(0f, 1f)
+
+        val goddessCenter = Offset(size.width * 0.5f, size.height * 0.30f)
+        val figUnit = (minOf(size.width, size.height) * 0.0030f).coerceIn(0.85f.dp.toPx(), 1.65f.dp.toPx())
+
+        // 1. Imperial Astral Storm Veil & Aurora Curtains
+        drawRect(color = indigoVeil.copy(alpha = masterAlpha * 0.68f))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    cyan.copy(alpha = masterAlpha * 0.32f),
+                    rose.copy(alpha = masterAlpha * 0.22f),
+                    gold.copy(alpha = masterAlpha * 0.12f),
+                    Color.Transparent
+                ),
+                center = goddessCenter,
+                radius = maxOf(size.width, size.height) * 0.68f
+            ),
+            radius = maxOf(size.width, size.height) * 0.68f,
+            center = goddessCenter
+        )
+
+        // Sweeping Aurora Ribbons behind Goddess
+        for (aIdx in 0..1) {
+            val auroraPath = Path().apply {
+                val yBase = goddessCenter.y + (aIdx - 0.5f) * 34f * figUnit
+                moveTo(-20f, yBase + 40f * figUnit)
+                cubicTo(
+                    size.width * 0.28f,
+                    yBase - 65f * figUnit + sin(p * 8f + aIdx) * 18f * figUnit,
+                    size.width * 0.72f,
+                    yBase + 65f * figUnit - cos(p * 8f + aIdx) * 18f * figUnit,
+                    size.width + 20f,
+                    yBase - 30f * figUnit
+                )
+            }
+            drawPath(
+                path = auroraPath,
+                brush = Brush.horizontalGradient(
+                    colors = if (aIdx == 0) listOf(Color.Transparent, cyan.copy(alpha = masterAlpha * 0.28f), rose.copy(alpha = masterAlpha * 0.26f), Color.Transparent)
+                    else listOf(Color.Transparent, gold.copy(alpha = masterAlpha * 0.24f), cyan.copy(alpha = masterAlpha * 0.22f), Color.Transparent)
+                ),
+                style = Stroke(width = 24f * figUnit, cap = StrokeCap.Round)
+            )
+        }
+
+        // 2. Sacred Raijin Goddess Halo & 8 Orbiting Lightning Tomoe Orbs
+        val haloCenter = Offset(goddessCenter.x, goddessCenter.y - 6f * figUnit)
+        val haloRadius = 96f * figUnit * appearScale
+        drawGoddessLotusCrest(
+            center = haloCenter,
+            radius = haloRadius,
+            rotationDeg = p * 75f,
+            primaryColor = cyan,
+            secondaryColor = rose,
+            goldColor = gold,
+            alpha = masterAlpha * 0.72f,
+            strokePx = 1.6.dp.toPx()
+        )
+        drawCircle(
+            color = gold.copy(alpha = masterAlpha * 0.52f),
+            radius = haloRadius * 1.18f,
+            center = haloCenter,
+            style = Stroke(width = 1.4.dp.toPx())
+        )
+        for (orbIdx in 0 until 8) {
+            val orbAng = (orbIdx * 45.0 + p * 68.0) * PI / 180.0
+            val orbPos = Offset(
+                haloCenter.x + cos(orbAng).toFloat() * (haloRadius * 1.18f),
+                haloCenter.y + sin(orbAng).toFloat() * (haloRadius * 1.18f)
+            )
+            val orbCol = when (orbIdx % 3) {
+                0 -> cyan
+                1 -> rose
+                else -> gold
+            }
+            drawCircle(color = orbCol.copy(alpha = masterAlpha * 0.34f), radius = 11f * figUnit, center = orbPos)
+            drawCircle(color = orbCol.copy(alpha = masterAlpha * 0.90f), radius = 5.4f * figUnit, center = orbPos, style = Stroke(width = 1.5.dp.toPx()))
+            drawFourPointStar(
+                center = orbPos,
+                radius = 4.6f * figUnit,
+                rotationDeg = p * 180f + orbIdx * 30f,
+                color = orbCol,
+                alpha = masterAlpha * 0.95f
+            )
+        }
+
+        // 3. Pure-Code Celestial Goddess of Lightning Silhouette & Portrait
+        scale(scale = appearScale, pivot = goddessCenter) {
+            val hairSway = sin(p * 11f) * 6.5f * figUnit
+            val hairSwayB = cos(p * 9f) * 5.0f * figUnit
+
+            // 3a. Flowing Celestial Hagoromo Silk Scarf arching behind shoulders
+            val hagoromo = Path().apply {
+                moveTo(goddessCenter.x - 108f * figUnit, goddessCenter.y + 82f * figUnit + hairSwayB)
+                cubicTo(
+                    goddessCenter.x - 76f * figUnit, goddessCenter.y - 26f * figUnit,
+                    goddessCenter.x + 76f * figUnit, goddessCenter.y - 26f * figUnit,
+                    goddessCenter.x + 108f * figUnit, goddessCenter.y + 82f * figUnit - hairSwayB
+                )
+            }
+            drawPath(
+                path = hagoromo,
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, cyan.copy(alpha = masterAlpha * 0.42f), rose.copy(alpha = masterAlpha * 0.50f), gold.copy(alpha = masterAlpha * 0.42f), Color.Transparent)),
+                style = Stroke(width = 13f * figUnit, cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = hagoromo,
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = masterAlpha * 0.72f), gold.copy(alpha = masterAlpha * 0.65f), Color.Transparent)),
+                style = Stroke(width = 2.4f * figUnit, cap = StrokeCap.Round)
+            )
+
+            // 3b. Symmetrical Flowing Thunder-Silk Back Hair
+            listOf(-1f, 1f).forEach { side ->
+                val backHair = Path().apply {
+                    moveTo(goddessCenter.x + side * 6f * figUnit, goddessCenter.y - 54f * figUnit)
+                    cubicTo(
+                        goddessCenter.x + side * 52f * figUnit, goddessCenter.y - 52f * figUnit,
+                        goddessCenter.x + side * (78f * figUnit + hairSway * side), goddessCenter.y + 8f * figUnit,
+                        goddessCenter.x + side * (94f * figUnit + hairSway * side), goddessCenter.y + 78f * figUnit
+                    )
+                    cubicTo(
+                        goddessCenter.x + side * (62f * figUnit), goddessCenter.y + 68f * figUnit,
+                        goddessCenter.x + side * 44f * figUnit, goddessCenter.y + 94f * figUnit + hairSwayB,
+                        goddessCenter.x + side * 24f * figUnit, goddessCenter.y + 86f * figUnit
+                    )
+                    close()
+                }
+                drawPath(
+                    path = backHair,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(hairLight.copy(alpha = masterAlpha * 0.95f), hairMid.copy(alpha = masterAlpha * 0.90f), hairDeep.copy(alpha = masterAlpha * 0.85f)),
+                        startY = goddessCenter.y - 55f * figUnit,
+                        endY = goddessCenter.y + 92f * figUnit
+                    )
+                )
+                drawPath(
+                    path = backHair,
+                    color = (if (side < 0) cyan else rose).copy(alpha = masterAlpha * 0.58f),
+                    style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round)
+                )
+
+                // Crackling hair-lightning ribbon streaming off tips
+                drawBranchedSkyBolt(
+                    start = Offset(goddessCenter.x + side * 52f * figUnit, goddessCenter.y + 20f * figUnit),
+                    end = Offset(goddessCenter.x + side * (112f * figUnit + hairSway * side), goddessCenter.y + 62f * figUnit),
+                    boltColor = if (side < 0) cyan else rose,
+                    coreColor = Color.White,
+                    strokePx = 1.7.dp.toPx(),
+                    jitterAmpPx = 8.dp.toPx(),
+                    alpha = masterAlpha * 0.82f,
+                    seed = tick * 17 + (if (side < 0) 11 else 73),
+                    spawnForks = true
+                )
+            }
+
+            // 3c. Winged Celestial Shoulder Mantle & Neck Silhouette
+            val bodyMantle = Path().apply {
+                moveTo(goddessCenter.x - 10f * figUnit, goddessCenter.y + 18f * figUnit)
+                lineTo(goddessCenter.x - 14f * figUnit, goddessCenter.y + 34f * figUnit)
+                cubicTo(
+                    goddessCenter.x - 36f * figUnit, goddessCenter.y + 38f * figUnit,
+                    goddessCenter.x - 58f * figUnit, goddessCenter.y + 52f * figUnit,
+                    goddessCenter.x - 68f * figUnit, goddessCenter.y + 92f * figUnit
+                )
+                lineTo(goddessCenter.x + 68f * figUnit, goddessCenter.y + 92f * figUnit)
+                cubicTo(
+                    goddessCenter.x + 58f * figUnit, goddessCenter.y + 52f * figUnit,
+                    goddessCenter.x + 36f * figUnit, goddessCenter.y + 38f * figUnit,
+                    goddessCenter.x + 14f * figUnit, goddessCenter.y + 34f * figUnit
+                )
+                lineTo(goddessCenter.x + 10f * figUnit, goddessCenter.y + 18f * figUnit)
+                close()
+            }
+            drawPath(
+                path = bodyMantle,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFF2D1258).copy(alpha = masterAlpha * 0.96f), Color(0xFF150830).copy(alpha = masterAlpha * 0.98f), Color.Transparent),
+                    startY = goddessCenter.y + 20f * figUnit,
+                    endY = goddessCenter.y + 95f * figUnit
+                )
+            )
+            // Champagne-gold collar V-trim & winged shoulder crests
+            val collarV = Path().apply {
+                moveTo(goddessCenter.x - 32f * figUnit, goddessCenter.y + 42f * figUnit)
+                lineTo(goddessCenter.x, goddessCenter.y + 68f * figUnit)
+                lineTo(goddessCenter.x + 32f * figUnit, goddessCenter.y + 42f * figUnit)
+            }
+            drawPath(collarV, color = gold.copy(alpha = masterAlpha * 0.92f), style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            drawFourPointStar(
+                center = Offset(goddessCenter.x, goddessCenter.y + 68f * figUnit),
+                radius = 7.5f * figUnit,
+                rotationDeg = p * 90f,
+                color = cyan,
+                alpha = masterAlpha * 0.96f
+            )
+
+            // Symmetrical Seraph-Lightning Shoulder Wings
+            listOf(-1f, 1f).forEach { side ->
+                for (wLayer in 0..1) {
+                    val wing = Path().apply {
+                        val base = Offset(goddessCenter.x + side * 34f * figUnit, goddessCenter.y + (46f + wLayer * 12f) * figUnit)
+                        moveTo(base.x, base.y)
+                        lineTo(goddessCenter.x + side * (78f - wLayer * 12f) * figUnit, goddessCenter.y + (24f + wLayer * 16f) * figUnit)
+                        lineTo(goddessCenter.x + side * (66f - wLayer * 10f) * figUnit, goddessCenter.y + (50f + wLayer * 14f) * figUnit)
+                        close()
+                    }
+                    drawPath(
+                        path = wing,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.White.copy(alpha = masterAlpha * 0.85f), (if (wLayer == 0) cyan else rose).copy(alpha = masterAlpha * 0.72f))
+                        )
+                    )
+                    drawPath(wing, color = gold.copy(alpha = masterAlpha * 0.86f), style = Stroke(width = 1.3.dp.toPx(), join = StrokeJoin.Round))
+                }
+            }
+
+            // 3d. Neck & Graceful Goddess Face Silhouette
+            val neckPath = Path().apply {
+                moveTo(goddessCenter.x - 8.5f * figUnit, goddessCenter.y + 12f * figUnit)
+                lineTo(goddessCenter.x - 10.5f * figUnit, goddessCenter.y + 40f * figUnit)
+                quadraticTo(goddessCenter.x, goddessCenter.y + 49f * figUnit, goddessCenter.x + 10.5f * figUnit, goddessCenter.y + 40f * figUnit)
+                lineTo(goddessCenter.x + 8.5f * figUnit, goddessCenter.y + 12f * figUnit)
+                close()
+            }
+            drawPath(
+                path = neckPath,
+                brush = Brush.verticalGradient(
+                    colors = listOf(Color(0xFFCBB6F0).copy(alpha = masterAlpha), Color(0xFFFFF5FF).copy(alpha = masterAlpha)),
+                    startY = goddessCenter.y + 12f * figUnit,
+                    endY = goddessCenter.y + 46f * figUnit
+                )
+            )
+
+            val facePath = Path().apply {
+                moveTo(goddessCenter.x, goddessCenter.y - 38f * figUnit)
+                cubicTo(
+                    goddessCenter.x + 25f * figUnit, goddessCenter.y - 38f * figUnit,
+                    goddessCenter.x + 26f * figUnit, goddessCenter.y - 6f * figUnit,
+                    goddessCenter.x + 19f * figUnit, goddessCenter.y + 12f * figUnit
+                )
+                cubicTo(
+                    goddessCenter.x + 12f * figUnit, goddessCenter.y + 24f * figUnit,
+                    goddessCenter.x + 4f * figUnit, goddessCenter.y + 29f * figUnit,
+                    goddessCenter.x, goddessCenter.y + 29f * figUnit
+                )
+                cubicTo(
+                    goddessCenter.x - 4f * figUnit, goddessCenter.y + 29f * figUnit,
+                    goddessCenter.x - 12f * figUnit, goddessCenter.y + 24f * figUnit,
+                    goddessCenter.x - 19f * figUnit, goddessCenter.y + 12f * figUnit
+                )
+                cubicTo(
+                    goddessCenter.x - 26f * figUnit, goddessCenter.y - 6f * figUnit,
+                    goddessCenter.x - 25f * figUnit, goddessCenter.y - 38f * figUnit,
+                    goddessCenter.x, goddessCenter.y - 38f * figUnit
+                )
+                close()
+            }
+            drawPath(
+                path = facePath,
+                brush = Brush.radialGradient(
+                    colors = listOf(Color(0xFFFFF9FF).copy(alpha = masterAlpha), Color(0xFFF3E7FF).copy(alpha = masterAlpha), Color(0xFFD5BEFA).copy(alpha = masterAlpha)),
+                    center = Offset(goddessCenter.x, goddessCenter.y - 4f * figUnit),
+                    radius = 38f * figUnit
+                )
+            )
+            drawPath(facePath, color = cyan.copy(alpha = masterAlpha * 0.45f), style = Stroke(width = 1.4.dp.toPx()))
+
+            // Subtle delicate nose & serene goddess lip curve
+            drawLine(
+                color = Color(0xFF9C7EC8).copy(alpha = masterAlpha * 0.48f),
+                start = Offset(goddessCenter.x, goddessCenter.y + 2f * figUnit),
+                end = Offset(goddessCenter.x - 0.8f * figUnit, goddessCenter.y + 10f * figUnit),
+                strokeWidth = 1.1.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            val lipPath = Path().apply {
+                moveTo(goddessCenter.x - 4.8f * figUnit, goddessCenter.y + 17.5f * figUnit)
+                quadraticTo(goddessCenter.x, goddessCenter.y + 19.6f * figUnit, goddessCenter.x + 4.8f * figUnit, goddessCenter.y + 17.5f * figUnit)
+            }
+            drawPath(lipPath, color = rose.copy(alpha = masterAlpha * 0.68f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+
+            // 3e. Awakened Goddess Lightning Eyes (Opening sharply at p = 0.06..0.28)
+            val eyeOpen = when {
+                p < 0.06f -> 0.08f
+                p < 0.28f -> 0.08f + 0.92f * ((p - 0.06f) / 0.22f).let { 1f - (1f - it) * (1f - it) }
+                p > 0.86f -> (1f - (p - 0.86f) / 0.14f).coerceAtLeast(0.08f)
+                else -> 1f
+            }
+            val snapGlint = if (p in 0.22f..0.44f) sin(((p - 0.22f) / 0.22f) * PI).toFloat() else 0f
+
+            listOf(-1f, 1f).forEach { dir ->
+                val eCenter = Offset(goddessCenter.x + dir * 10.6f * figUnit, goddessCenter.y - 2.5f * figUnit)
+                val eW = 7.4f * figUnit
+                val eH = 4.2f * figUnit * eyeOpen
+                val eyeShape = Path().apply {
+                    moveTo(eCenter.x - dir * eW * 0.9f, eCenter.y + 1.0f * figUnit)
+                    quadraticTo(eCenter.x, eCenter.y - eH * 1.4f, eCenter.x + dir * eW * 1.05f, eCenter.y - 0.8f * figUnit)
+                    quadraticTo(eCenter.x, eCenter.y + eH * 1.25f, eCenter.x - dir * eW * 0.9f, eCenter.y + 1.0f * figUnit)
+                    close()
+                }
+                drawPath(eyeShape, color = Color(0xFF14072B).copy(alpha = masterAlpha * 0.95f))
+                clipPath(eyeShape) {
+                    val irR = eW * 0.56f
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(Color.White.copy(alpha = masterAlpha), cyan.copy(alpha = masterAlpha), rose.copy(alpha = masterAlpha * 0.90f), gold.copy(alpha = masterAlpha * 0.75f)),
+                            center = eCenter,
+                            radius = irR * 1.25f
+                        ),
+                        radius = irR * 1.25f,
+                        center = eCenter
+                    )
+                    drawFourPointStar(
+                        center = eCenter,
+                        radius = irR * 0.52f,
+                        rotationDeg = p * 220f * dir,
+                        color = gold,
+                        alpha = masterAlpha * 0.96f
+                    )
+                }
+                // Winged goddess upper lash stroke
+                val upperLash = Path().apply {
+                    moveTo(eCenter.x - dir * eW * 0.95f, eCenter.y + 0.8f * figUnit)
+                    quadraticTo(eCenter.x, eCenter.y - eH * 1.48f, eCenter.x + dir * eW * 1.18f, eCenter.y - 1.4f * figUnit)
+                }
+                drawPath(upperLash, color = Color(0xFF190A38).copy(alpha = masterAlpha), style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round))
+                drawPath(upperLash, color = cyan.copy(alpha = masterAlpha * 0.72f), style = Stroke(width = 0.8.dp.toPx(), cap = StrokeCap.Round))
+
+                if (snapGlint > 0.02f) {
+                    drawFourPointStar(
+                        center = eCenter,
+                        radius = eW * (0.95f + snapGlint * 1.55f),
+                        rotationDeg = p * 90f * dir,
+                        color = cyan,
+                        alpha = snapGlint * 0.90f
+                    )
+                }
+            }
+
+            // 3f. Front Framing Hair Locks & Winged Lightning Diadem Crown
+            listOf(-1f, 1f).forEach { side ->
+                val sideBang = Path().apply {
+                    moveTo(goddessCenter.x, goddessCenter.y - 42f * figUnit)
+                    cubicTo(
+                        goddessCenter.x + side * 22f * figUnit, goddessCenter.y - 40f * figUnit,
+                        goddessCenter.x + side * 29f * figUnit, goddessCenter.y - 12f * figUnit,
+                        goddessCenter.x + side * (26f * figUnit + hairSway * 0.35f), goddessCenter.y + 32f * figUnit
+                    )
+                    cubicTo(
+                        goddessCenter.x + side * 20f * figUnit, goddessCenter.y + 10f * figUnit,
+                        goddessCenter.x + side * 16f * figUnit, goddessCenter.y - 18f * figUnit,
+                        goddessCenter.x, goddessCenter.y - 24f * figUnit
+                    )
+                    close()
+                }
+                drawPath(
+                    path = sideBang,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = masterAlpha * 0.96f), hairMid.copy(alpha = masterAlpha * 0.90f)),
+                        startY = goddessCenter.y - 42f * figUnit,
+                        endY = goddessCenter.y + 32f * figUnit
+                    )
+                )
+                drawPath(sideBang, color = (if (side < 0) cyan else gold).copy(alpha = masterAlpha * 0.55f), style = Stroke(width = 1.0.dp.toPx()))
+
+                // Winged Tiara Horn
+                val horn = Path().apply {
+                    moveTo(goddessCenter.x + side * 4f * figUnit, goddessCenter.y - 31f * figUnit)
+                    lineTo(goddessCenter.x + side * 28f * figUnit, goddessCenter.y - 44f * figUnit)
+                    lineTo(goddessCenter.x + side * 18f * figUnit, goddessCenter.y - 25f * figUnit)
+                    close()
+                }
+                drawPath(horn, brush = Brush.linearGradient(listOf(gold.copy(alpha = masterAlpha), cyan.copy(alpha = masterAlpha * 0.9f))))
+                drawPath(horn, color = Color.White.copy(alpha = masterAlpha * 0.88f), style = Stroke(width = 1.0.dp.toPx(), join = StrokeJoin.Round))
+            }
+            // Forehead Goddess Star Crown Jewel
+            drawFourPointStar(
+                center = Offset(goddessCenter.x, goddessCenter.y - 31f * figUnit),
+                radius = 7.2f * figUnit,
+                rotationDeg = p * 60f,
+                color = gold,
+                alpha = masterAlpha
+            )
+
+            // 3g. Twin Summoned Celestial Energy Orbs at Goddess's Left & Right Hands
+            val leftOrb = Offset(goddessCenter.x - 84f * figUnit, goddessCenter.y + 42f * figUnit)
+            val rightOrb = Offset(goddessCenter.x + 84f * figUnit, goddessCenter.y + 42f * figUnit)
+            listOf(leftOrb to cyan, rightOrb to rose).forEachIndexed { oIdx, (oPos, oCol) ->
+                drawRuneCircle(
+                    center = oPos,
+                    radius = 16f * figUnit,
+                    rotationDeg = p * 320f * (if (oIdx == 0) 1f else -1f),
+                    primaryColor = oCol,
+                    secondaryColor = gold,
+                    alpha = masterAlpha * 0.88f,
+                    strokePx = 1.2.dp.toPx()
+                )
+                drawCircle(color = oCol.copy(alpha = masterAlpha * 0.50f), radius = 12f * figUnit, center = oPos)
+                drawCircle(color = Color.White.copy(alpha = masterAlpha * 0.98f), radius = 4.8f * figUnit, center = oPos)
+            }
+
+            // 4. Twin Divine Lightning Energy Beams blasting down onto Cursor & Trackpad!
+            if (p in 0.24f..0.92f) {
+                val beamT = ((p - 0.24f) / 0.68f).coerceIn(0f, 1f)
+                val reach = (beamT / 0.20f).coerceIn(0f, 1f)
+                val beamAlpha = sin(beamT * PI).toFloat() * 0.98f
+
+                listOf(
+                    Triple(leftOrb, cursorPosPx, cyan),
+                    Triple(rightOrb, padCenterPx, rose)
+                ).forEachIndexed { bIdx, (srcOrb, destPt, col) ->
+                    val curDest = Offset(
+                        srcOrb.x + (destPt.x - srcOrb.x) * reach,
+                        srcOrb.y + (destPt.y - srcOrb.y) * reach
+                    )
+                    drawLightningEnergyBeam(
+                        start = srcOrb,
+                        end = curDest,
+                        beamColor = col,
+                        secondaryColor = gold,
+                        beamWidthPx = 4.8.dp.toPx(),
+                        phase = p * 3.5f + bIdx * 0.4f,
+                        alpha = beamAlpha,
+                        seed = tick * 23 + bIdx * 131
+                    )
+                    if (reach > 0.82f) {
+                        val impactR = 28.dp.toPx() + 92.dp.toPx() * beamT
+                        drawGoddessLotusCrest(
+                            center = destPt,
+                            radius = impactR,
+                            rotationDeg = beamT * (if (bIdx == 0) 240f else -240f),
+                            primaryColor = cyan,
+                            secondaryColor = rose,
+                            goldColor = gold,
+                            alpha = beamAlpha * 0.92f,
+                            strokePx = 1.5.dp.toPx()
+                        )
+                    }
+                }
+            }
+        }
+
+        // 5. Celestial 4-Point Starlight Sparks drifting across the Goddess Sky
+        for (i in 0 until 38) {
+            val ang = (i * (360.0 / 38.0) + p * 95.0) * PI / 180.0
+            val dist = 42.dp.toPx() + (i % 6) * 40.dp.toPx() + p * 165.dp.toPx()
+            val sx = goddessCenter.x + cos(ang).toFloat() * dist
+            val sy = goddessCenter.y + sin(ang).toFloat() * (dist * 0.58f)
+            val col = when (i % 3) {
+                0 -> cyan
+                1 -> rose
+                else -> gold
+            }
+            val r = (2.8f + (i % 3) * 1.25f).dp.toPx() * masterAlpha
+            drawFourPointStar(
+                center = Offset(sx, sy),
+                radius = r,
+                rotationDeg = p * 230f + i * 24f,
+                color = col,
+                alpha = masterAlpha * 0.95f
+            )
+        }
+    }
+}
+
 @Composable
 private fun CursorShockwaveOverlay(
     progress: Float,
     fxToken: Int,
     originPx: Offset,
     powerLevel: Float = 1f,
-    isFormTwo: Boolean = false
+    cursorForm: Int = 1
 ) {
     val power = powerLevel.coerceIn(1f, 3f)
-    val palette = shockwavePaletteForCharge(power, isFormTwo)
+    val isGoddessBeam = cursorForm == 3
+    val palette = shockwavePaletteForCharge(power, cursorForm == 2, cursorForm)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
-        val powerBoost = 1f + (power - 1f) * 0.45f
+        val powerBoost = (1f + (power - 1f) * 0.45f) * (if (isGoddessBeam) 1.15f else 1f)
         val tick = (p * (28f + power * 6f)).toInt() + fxToken * 67
         val ox = originPx.x.coerceIn(8f, size.width - 8f)
         val oy = originPx.y.coerceIn(8f, size.height - 8f)
@@ -2055,49 +2854,47 @@ private fun CursorShockwaveOverlay(
         // 1. Pure Atmospheric Lightning Flash around Origin
         val flashAlpha = exp(-p * (6.0f - power * 0.7f)).coerceIn(0f, 1f)
         if (flashAlpha > 0.02f) {
-            if (power >= 1.5f) {
+            if (power >= 1.5f || isGoddessBeam) {
                 drawRect(
-                    color = palette.primary.copy(alpha = flashAlpha * (0.09f + (power - 1.5f) * 0.07f))
+                    color = palette.primary.copy(alpha = flashAlpha * (0.09f + (power - 1.0f) * 0.06f))
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (flashAlpha * 0.84f * powerBoost).coerceAtMost(0.96f)),
-                        palette.secondary.copy(alpha = (flashAlpha * 0.56f * powerBoost).coerceAtMost(0.88f)),
-                        palette.primary.copy(alpha = (flashAlpha * 0.40f * powerBoost).coerceAtMost(0.80f)),
+                        Color.White.copy(alpha = (flashAlpha * 0.88f * powerBoost).coerceAtMost(0.98f)),
+                        palette.secondary.copy(alpha = (flashAlpha * 0.58f * powerBoost).coerceAtMost(0.90f)),
+                        palette.primary.copy(alpha = (flashAlpha * 0.42f * powerBoost).coerceAtMost(0.82f)),
                         Color.Transparent
                     ),
                     center = origin,
-                    radius = (maxWaveRadius * 0.56f).coerceAtLeast(80f)
+                    radius = (maxWaveRadius * 0.58f).coerceAtLeast(80f)
                 ),
-                radius = (maxWaveRadius * 0.56f).coerceAtLeast(80f),
+                radius = (maxWaveRadius * 0.58f).coerceAtLeast(80f),
                 center = origin
             )
         }
 
         // 2. Massive Expanding Triple-Harmonic Plasma & Lightning Shockwave Rings
-        val easedLead = 1f - (1f - p) * (1f - p) * 0.35f - (1f - p) * 0.65f
         val leadRadius = (p * maxWaveRadius).coerceAtLeast(6.dp.toPx())
-        val waveAlpha = (1f - p * 0.84f).coerceIn(0f, 1f)
+        val waveAlpha = (1f - p * 0.82f).coerceIn(0f, 1f)
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.Transparent,
                     palette.primary.copy(alpha = waveAlpha * 0.24f),
-                    Color.White.copy(alpha = waveAlpha * 0.48f),
-                    palette.secondary.copy(alpha = waveAlpha * 0.32f),
+                    Color.White.copy(alpha = waveAlpha * 0.50f),
+                    palette.secondary.copy(alpha = waveAlpha * 0.34f),
                     Color.Transparent
                 ),
                 center = origin,
-                radius = (leadRadius + 52.dp.toPx() * powerBoost).coerceAtLeast(12f)
+                radius = (leadRadius + 54.dp.toPx() * powerBoost).coerceAtLeast(12f)
             ),
-            radius = (leadRadius + 52.dp.toPx() * powerBoost).coerceAtLeast(12f),
+            radius = (leadRadius + 54.dp.toPx() * powerBoost).coerceAtLeast(12f),
             center = origin
         )
 
-        // Lead Evolved-Color Lightning Shockwave Ring
         drawCircle(
             color = palette.primary.copy(alpha = waveAlpha * 0.92f),
             radius = leadRadius,
@@ -2111,8 +2908,7 @@ private fun CursorShockwaveOverlay(
             style = Stroke(width = (2.2f * powerBoost * (1f - p * 0.38f)).dp.toPx())
         )
 
-        // Crackling Jagged Electric Arcs riding around the shockwave ring perimeter
-        val arcSegs = if (power >= 2.0f) 12 else 8
+        val arcSegs = if (isGoddessBeam || power >= 2.0f) 12 else 8
         for (seg in 0 until arcSegs) {
             val isPrimaryArc = seg % 2 == 0
             drawJaggedLightningArc(
@@ -2131,7 +2927,7 @@ private fun CursorShockwaveOverlay(
             )
         }
 
-        // Trailing Secondary & Tertiary Ion Pulse Rings + Counter-Rotating Celestial Rune Crests
+        // Trailing Secondary & Tertiary Ion Pulse Rings + Counter-Rotating Sacred Crest
         if (p > 0.045f) {
             val p2 = ((p - 0.045f) / 0.955f).coerceIn(0f, 1f)
             val r2 = (p2 * maxWaveRadius * 0.90f).coerceAtLeast(4.dp.toPx())
@@ -2151,31 +2947,116 @@ private fun CursorShockwaveOverlay(
                     style = Stroke(width = (2.2f * powerBoost * (1f - p3 * 0.45f)).dp.toPx())
                 )
             }
-            if (p2 < 0.74f) {
-                val crestR = (r2 * 0.46f).coerceAtLeast(10.dp.toPx())
-                drawRuneCircle(
-                    center = origin,
-                    radius = crestR,
-                    rotationDeg = p * 230f,
-                    primaryColor = palette.primary,
-                    secondaryColor = palette.secondary,
-                    alpha = alpha2 * 0.80f,
-                    strokePx = (1.65f * powerBoost).dp.toPx()
-                )
-                drawRuneCircle(
-                    center = origin,
-                    radius = crestR * 0.64f,
-                    rotationDeg = -p * 290f,
-                    primaryColor = palette.secondary,
-                    secondaryColor = palette.core,
-                    alpha = alpha2 * 0.68f,
-                    strokePx = (1.25f * powerBoost).dp.toPx()
-                )
+            if (p2 < 0.78f) {
+                val crestR = (r2 * 0.48f).coerceAtLeast(12.dp.toPx())
+                if (isGoddessBeam) {
+                    drawGoddessLotusCrest(
+                        center = origin,
+                        radius = crestR,
+                        rotationDeg = p * 210f,
+                        primaryColor = palette.primary,
+                        secondaryColor = palette.secondary,
+                        goldColor = palette.core,
+                        alpha = alpha2 * 0.88f,
+                        strokePx = (1.75f * powerBoost).dp.toPx()
+                    )
+                } else {
+                    drawRuneCircle(
+                        center = origin,
+                        radius = crestR,
+                        rotationDeg = p * 230f,
+                        primaryColor = palette.primary,
+                        secondaryColor = palette.secondary,
+                        alpha = alpha2 * 0.80f,
+                        strokePx = (1.65f * powerBoost).dp.toPx()
+                    )
+                    drawRuneCircle(
+                        center = origin,
+                        radius = crestR * 0.64f,
+                        rotationDeg = -p * 290f,
+                        primaryColor = palette.secondary,
+                        secondaryColor = palette.core,
+                        alpha = alpha2 * 0.68f,
+                        strokePx = (1.25f * powerBoost).dp.toPx()
+                    )
+                }
             }
         }
 
-        // 3. Scaled Radial Branched Lightning Bolts radiating across the screen
-        if (p < 0.78f) {
+        // 3. Form III Signature: Multi-Ray Lightning Energy Beam Barrage ("bắn ra những tia năng lượng bằng sấm sét")
+        if (isGoddessBeam) {
+            if (p < 0.86f) {
+                val beamP = (p / 0.86f).coerceIn(0f, 1f)
+                val extend = (beamP / 0.18f).coerceIn(0f, 1f)
+                val easedExtend = 1f - (1f - extend) * (1f - extend)
+                val beamAlpha = (1f - beamP * beamP).coerceIn(0f, 1f)
+                val rayCount = 10 + ((power - 1f) * 3f).toInt()
+                val rayMaxLen = maxWaveRadius * (0.94f + (power - 1f) * 0.14f) * easedExtend
+                val spinAngle = p * 42f
+
+                // Radiant Goddess Muzzle Mandala Star at origin
+                drawGoddessLotusCrest(
+                    center = origin,
+                    radius = (34.dp.toPx() + 48.dp.toPx() * beamP) * powerBoost,
+                    rotationDeg = -p * 280f,
+                    primaryColor = palette.primary,
+                    secondaryColor = palette.secondary,
+                    goldColor = palette.core,
+                    alpha = beamAlpha * 0.92f,
+                    strokePx = 2.0.dp.toPx()
+                )
+
+                for (rIdx in 0 until rayCount) {
+                    val angDeg = rIdx * (360.0 / rayCount) + fxToken * 19.0 + spinAngle
+                    val angRad = angDeg * PI / 180.0
+                    val isMajor = rIdx % 2 == 0
+                    val lenNow = rayMaxLen * (if (isMajor) 1.0f else 0.78f)
+                    val beamEnd = Offset(
+                        ox + cos(angRad).toFloat() * lenNow,
+                        oy + sin(angRad).toFloat() * lenNow
+                    )
+                    val rayPrimary = when (rIdx % 3) {
+                        0 -> palette.primary
+                        1 -> palette.secondary
+                        else -> palette.core
+                    }
+                    val raySecondary = if (isMajor) palette.core else palette.primary
+                    drawLightningEnergyBeam(
+                        start = origin,
+                        end = beamEnd,
+                        beamColor = rayPrimary,
+                        secondaryColor = raySecondary,
+                        beamWidthPx = (if (isMajor) 5.2f else 3.4f).let { it * (0.9f + (power - 1f) * 0.25f) * (1f - beamP * 0.35f) }.dp.toPx(),
+                        phase = p * 3.8f + rIdx * 0.18f,
+                        alpha = beamAlpha,
+                        seed = tick * 29 + rIdx * 83,
+                        drawMachRings = isMajor
+                    )
+                }
+
+                // Secondary descending sky thunderbolts striking outer arcs
+                val skyBoltCount = 6 + ((power - 1f) * 2f).toInt()
+                for (sIdx in 0 until skyBoltCount) {
+                    val ang = (sIdx * (360.0 / skyBoltCount) + 15.0 + fxToken * 13.0) * PI / 180.0
+                    val ringPt = Offset(
+                        ox + cos(ang).toFloat() * (leadRadius * 0.75f).coerceAtLeast(36.dp.toPx()),
+                        oy + sin(ang).toFloat() * (leadRadius * 0.75f).coerceAtLeast(36.dp.toPx())
+                    )
+                    drawBranchedSkyBolt(
+                        start = origin,
+                        end = ringPt,
+                        boltColor = if (sIdx % 2 == 0) palette.primary else palette.secondary,
+                        coreColor = Color.White,
+                        strokePx = 2.4.dp.toPx(),
+                        jitterAmpPx = 19.dp.toPx(),
+                        alpha = beamAlpha * 0.90f,
+                        seed = tick * 19 + sIdx * 101,
+                        spawnForks = true
+                    )
+                }
+            }
+        } else if (p < 0.78f) {
+            // Forms I & II: Scaled Radial Branched Lightning Bolts radiating across the screen
             val boltP = (p / 0.78f).coerceIn(0f, 1f)
             val boltLen = (26.dp.toPx() + maxWaveRadius * (0.60f + (power - 1f) * 0.15f) * (1f - (1f - boltP) * (1f - boltP)))
             val boltAlpha = (1f - boltP).coerceIn(0f, 1f) * 0.96f
@@ -2203,7 +3084,7 @@ private fun CursorShockwaveOverlay(
 
         // 4. High-Velocity 4-Point Starlight & Plasma Shrapnel blasted outward with the wavefront
         val sparkAlpha = (1f - p).coerceIn(0f, 1f)
-        val sparkCount = 34 + ((power - 1f) * 16f).toInt()
+        val sparkCount = (if (isGoddessBeam) 46 else 34) + ((power - 1f) * 16f).toInt()
         for (i in 0 until sparkCount) {
             val ang = (i * (360.0 / sparkCount) + fxToken * 29.0) * PI / 180.0
             val dist = (leadRadius * (0.40f + (i % 5) * 0.14f)).coerceAtLeast(10f)
@@ -2214,7 +3095,7 @@ private fun CursorShockwaveOverlay(
                 1 -> palette.secondary
                 else -> palette.core
             }
-            val r = (if (i % 3 == 0) 4.6.dp.toPx() else 2.9.dp.toPx()) * powerBoost.coerceAtMost(1.4f) * (1f - p * 0.40f)
+            val r = (if (i % 3 == 0) 4.6.dp.toPx() else 2.9.dp.toPx()) * powerBoost.coerceAtMost(1.45f) * (1f - p * 0.40f)
             if (i % 2 == 0) {
                 drawFourPointStar(
                     center = Offset(sx, sy),
@@ -2228,7 +3109,6 @@ private fun CursorShockwaveOverlay(
                 drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.94f), radius = r * 0.65f, center = Offset(sx, sy))
             }
         }
-        val _unusedEase = easedLead
     }
 }
 
@@ -2251,7 +3131,7 @@ private fun VirtualTrackpadOverlay(
     animationsEnabled: Boolean,
     cursorShape: CursorShape,
     sensitivity: Float,
-    isFormTwo: Boolean = false,
+    cursorForm: Int = 1,
     onMovePad: (Float, Float, Float, Float) -> Unit,
     onResizePad: (Float, Float) -> Unit,
     onMoveCursor: (dxPx: Float, dyPx: Float, activeDragDownTime: Long) -> Unit,
@@ -2265,7 +3145,7 @@ private fun VirtualTrackpadOverlay(
     onScrollEnd: (Long, Float) -> Unit,
     onHoldingChanged: (Boolean) -> Unit,
     onHideTrackpad: () -> Unit,
-    onToggleFormTwo: () -> Unit = {},
+    onCycleCursorForm: () -> Unit = {},
     onSkillChargeChanged: (Float) -> Unit,
     onSkillTierReached: (Int) -> Unit,
     onReleaseShockwaveSkill: (Float) -> Unit
@@ -2300,10 +3180,13 @@ private fun VirtualTrackpadOverlay(
     )
 
     val isHoldingNow = isDragClickHeld || isTouchpadHolding
-    val accentPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
-    val accentGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
-    val accentSpark = if (isFormTwo) Color(0xFFFF1744) else PneumaIce
-    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
+    val isFormTwo = cursorForm == 2
+    val isFormThree = cursorForm == 3
+    val formPalette = paletteForCursorForm(cursorForm)
+    val accentPrimary = formPalette.primary
+    val accentGold = formPalette.gold
+    val accentSpark = formPalette.accent
+    val paleCore = formPalette.paleCore
 
     val padInfinite = rememberInfiniteTransition(label = "trackpad_lightning")
     val padCycle by padInfinite.animateFloat(
@@ -2354,15 +3237,23 @@ private fun VirtualTrackpadOverlay(
         }
     }
 
-    val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo)
+    val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo, cursorForm)
     val shapeLabel = when {
         isSkillCharging && skillCharge >= 2.95f -> "MAX 300% ⚡ Release!"
         isSkillCharging && skillCharge >= 2.0f -> "SUPERCHARGE ${(skillCharge * 100).toInt()}% ⚡"
         isSkillCharging && skillCharge >= 1.0f -> "OVERCHARGE ${(skillCharge * 100).toInt()}% ⚡"
         isSkillCharging -> "Charging ⚡ ${(skillCharge * 100).toInt()}%"
-        isHoldingNow -> if (isFormTwo) "Sovereign Hold • Drag" else "Thunder Hold • Drag"
+        isHoldingNow -> when (cursorForm) {
+            3 -> "Goddess Hold • Drag"
+            2 -> "Sovereign Hold • Drag"
+            else -> "Thunder Hold • Drag"
+        }
         else -> when (cursorShape) {
-            CursorShape.ARROW -> if (isFormTwo) "Sovereign Pad II" else "Thunder Pad"
+            CursorShape.ARROW -> when (cursorForm) {
+                3 -> "Goddess Pad III"
+                2 -> "Sovereign Pad II"
+                else -> "Thunder Pad"
+            }
             CursorShape.HAND -> "Link / Click"
             CursorShape.TEXT -> "Text Input"
             CursorShape.MOVE -> "Move Window"
@@ -2398,18 +3289,22 @@ private fun VirtualTrackpadOverlay(
                 }
             }
             .size(width = liveWidthDp.dp, height = liveHeightDp.dp)
-            .shadow(if (isFormTwo) 22.dp else 18.dp, RoundedCornerShape(14.dp), ambientColor = accentPrimary, spotColor = accentGold)
+            .shadow(if (isFormThree) 26.dp else if (isFormTwo) 22.dp else 18.dp, RoundedCornerShape(14.dp), ambientColor = accentPrimary, spotColor = accentGold)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    colors = if (isFormTwo) {
-                        listOf(
+                    colors = when {
+                        isFormThree -> listOf(
+                            Color(0xFF14072E).copy(alpha = 0.94f),
+                            Color(0xFF240B48).copy(alpha = 0.92f),
+                            Color(0xFF381038).copy(alpha = 0.94f)
+                        )
+                        isFormTwo -> listOf(
                             Color(0xFF0D041A).copy(alpha = 0.94f),
                             Color(0xFF19082E).copy(alpha = 0.92f),
                             Color(0xFF230A1E).copy(alpha = 0.94f)
                         )
-                    } else {
-                        listOf(
+                        else -> listOf(
                             Color(0xFF061126).copy(alpha = 0.92f),
                             Color(0xFF0B1A34).copy(alpha = 0.90f),
                             Color(0xFF17182B).copy(alpha = 0.92f)
@@ -2418,14 +3313,13 @@ private fun VirtualTrackpadOverlay(
                 )
             )
             .border(
-                width = if (isFormTwo) 1.7.dp else 1.5.dp,
+                width = if (isFormThree) 1.85.dp else if (isFormTwo) 1.7.dp else 1.5.dp,
                 brush = Brush.linearGradient(
-                    colors = if (isHoldingNow) {
-                        listOf(accentGold, accentPrimary, accentGold)
-                    } else if (isFormTwo) {
-                        listOf(accentPrimary, accentGold, Color(0xFFFF1744), accentGold)
-                    } else {
-                        listOf(accentPrimary, accentGold, accentPrimary)
+                    colors = when {
+                        isHoldingNow -> listOf(accentGold, accentPrimary, accentGold)
+                        isFormThree -> listOf(accentPrimary, accentGold, accentSpark, accentGold, accentPrimary)
+                        isFormTwo -> listOf(accentPrimary, accentGold, Color(0xFFFF1744), accentGold)
+                        else -> listOf(accentPrimary, accentGold, accentPrimary)
                     }
                 ),
                 shape = RoundedCornerShape(14.dp)
@@ -2433,7 +3327,7 @@ private fun VirtualTrackpadOverlay(
             .testTag("virtual_trackpad")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Draggable Header Bar with Form I/II Awakening Pill + - / + Size Controls + Close
+            // Draggable Header Bar with Form I/II/III Awakening Pill + - / + Size Controls + Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -2442,14 +3336,18 @@ private fun VirtualTrackpadOverlay(
                     .height(31.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = if (isFormTwo) {
-                                listOf(
+                            colors = when {
+                                isFormThree -> listOf(
+                                    Color(0xFF1C0940).copy(alpha = 0.97f),
+                                    Color(0xFF2E1058).copy(alpha = 0.95f),
+                                    Color(0xFF421040).copy(alpha = 0.97f)
+                                )
+                                isFormTwo -> listOf(
                                     Color(0xFF140526).copy(alpha = 0.97f),
                                     Color(0xFF230B38).copy(alpha = 0.95f),
                                     Color(0xFF2B0E22).copy(alpha = 0.97f)
                                 )
-                            } else {
-                                listOf(
+                                else -> listOf(
                                     Color(0xFF07162E).copy(alpha = 0.96f),
                                     Color(0xFF111C38).copy(alpha = 0.94f),
                                     Color(0xFF1B1928).copy(alpha = 0.96f)
@@ -2484,7 +3382,7 @@ private fun VirtualTrackpadOverlay(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = if (isFormTwo) Icons.Rounded.AutoAwesome else Icons.Rounded.Mouse,
+                        imageVector = if (cursorForm >= 2) Icons.Rounded.AutoAwesome else Icons.Rounded.Mouse,
                         contentDescription = null,
                         tint = if (isHoldingNow) accentGold else accentPrimary,
                         modifier = Modifier.size(13.dp)
@@ -2499,9 +3397,9 @@ private fun VirtualTrackpadOverlay(
                     )
                 }
 
-                // Controls: Form Toggle Pill (I / II), Minus (-), Plus (+), Close
+                // Controls: Form Cycle Pill (I / II / III), Minus (-), Plus (+), Close
                 Row(horizontalArrangement = Arrangement.spacedBy(3.5.dp), verticalAlignment = Alignment.CenterVertically) {
-                    // VIP Form I / Form II Awakening Toggle Button
+                    // VIP Form I -> II -> III Awakening Cycle Button
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
@@ -2509,19 +3407,21 @@ private fun VirtualTrackpadOverlay(
                             .clip(RoundedCornerShape(6.dp))
                             .background(
                                 Brush.horizontalGradient(
-                                    colors = if (isFormTwo) {
-                                        listOf(Color(0xFF3E0E66), Color(0xFF591032))
-                                    } else {
-                                        listOf(Color(0xFF0E294D), Color(0xFF282210))
+                                    colors = when (cursorForm) {
+                                        3 -> listOf(Color(0xFF1B0944), Color(0xFF62144D))
+                                        2 -> listOf(Color(0xFF3E0E66), Color(0xFF591032))
+                                        else -> listOf(Color(0xFF0E294D), Color(0xFF282210))
                                     }
                                 )
                             )
                             .border(
                                 width = 1.dp,
-                                brush = Brush.horizontalGradient(listOf(accentPrimary, accentGold)),
+                                brush = Brush.horizontalGradient(
+                                    if (isFormThree) listOf(accentPrimary, accentGold, accentSpark) else listOf(accentPrimary, accentGold)
+                                ),
                                 shape = RoundedCornerShape(6.dp)
                             )
-                            .clickable(onClick = onToggleFormTwo)
+                            .clickable(onClick = onCycleCursorForm)
                             .padding(horizontal = 6.dp)
                             .testTag("trackpad_form_toggle")
                     ) {
@@ -2531,12 +3431,20 @@ private fun VirtualTrackpadOverlay(
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.AutoAwesome,
-                                contentDescription = if (isFormTwo) "Switch to Form I" else "Awaken Form II",
+                                contentDescription = when (cursorForm) {
+                                    3 -> "Switch to Form I"
+                                    2 -> "Awaken Final Form III"
+                                    else -> "Awaken Form II"
+                                },
                                 tint = accentGold,
                                 modifier = Modifier.size(11.dp)
                             )
                             Text(
-                                text = if (isFormTwo) "II" else "I",
+                                text = when (cursorForm) {
+                                    3 -> "III"
+                                    2 -> "II"
+                                    else -> "I"
+                                },
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.ExtraBold,
                                 color = Color.White
@@ -2549,7 +3457,7 @@ private fun VirtualTrackpadOverlay(
                         modifier = Modifier
                             .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(if (isFormTwo) Color(0xFF220A38) else Color(0xFF0E2142))
+                            .background(if (isFormThree) Color(0xFF200B45) else if (isFormTwo) Color(0xFF220A38) else Color(0xFF0E2142))
                             .border(0.8.dp, accentPrimary.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
@@ -2572,7 +3480,7 @@ private fun VirtualTrackpadOverlay(
                         modifier = Modifier
                             .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF261C0E))
+                            .background(if (isFormThree) Color(0xFF3B1242) else Color(0xFF261C0E))
                             .border(0.8.dp, accentGold.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
@@ -2631,8 +3539,10 @@ private fun VirtualTrackpadOverlay(
                         .background(
                             Brush.radialGradient(
                                 colors = when {
+                                    isHoldingNow && isFormThree -> listOf(Color(0xFF561852).copy(alpha = 0.92f), Color(0xFF14072E).copy(alpha = 0.96f))
                                     isHoldingNow && isFormTwo -> listOf(Color(0xFF471636).copy(alpha = 0.92f), Color(0xFF100420).copy(alpha = 0.96f))
                                     isHoldingNow -> listOf(Color(0xFF3A2A0E).copy(alpha = 0.90f), Color(0xFF0A162C).copy(alpha = 0.95f))
+                                    isFormThree -> listOf(Color(0xFF2E125E).copy(alpha = 0.90f), Color(0xFF110626).copy(alpha = 0.95f))
                                     isFormTwo -> listOf(Color(0xFF280C4A).copy(alpha = 0.88f), Color(0xFF0A0316).copy(alpha = 0.95f))
                                     else -> listOf(Color(0xFF0D2850).copy(alpha = 0.86f), Color(0xFF050D1E).copy(alpha = 0.94f))
                                 }
@@ -2773,8 +3683,35 @@ private fun VirtualTrackpadOverlay(
                             row++
                         }
 
-                        // VIP Form II Center Sovereign Imperial Emblem Watermark
-                        if (isFormTwo) {
+                        // Final Form III Goddess Celestial Lotus & Astrolabe Crest OR Form II Sovereign Emblem Watermark
+                        if (isFormThree) {
+                            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                            val r = minOf(size.width, size.height) * 0.34f
+                            drawGoddessLotusCrest(
+                                center = c,
+                                radius = r,
+                                rotationDeg = padCycle * 3.6f,
+                                primaryColor = accentPrimary,
+                                secondaryColor = accentSpark,
+                                goldColor = accentGold,
+                                alpha = 0.34f * padPulse,
+                                strokePx = 1.15.dp.toPx()
+                            )
+                            for (orb in 0 until 4) {
+                                val orbAng = (padCycle * 3.6f + orb * 90f) * PI / 180.0
+                                val orbPt = Offset(
+                                    c.x + cos(orbAng).toFloat() * (r * 0.86f),
+                                    c.y + sin(orbAng).toFloat() * (r * 0.86f)
+                                )
+                                drawFourPointStar(
+                                    center = orbPt,
+                                    radius = 3.6.dp.toPx(),
+                                    rotationDeg = -padCycle * 7.2f + orb * 45f,
+                                    color = if (orb % 2 == 0) accentPrimary else accentSpark,
+                                    alpha = 0.42f * padPulse
+                                )
+                            }
+                        } else if (isFormTwo) {
                             val c = Offset(size.width * 0.5f, size.height * 0.5f)
                             val r = minOf(size.width, size.height) * 0.28f
                             drawRuneCircle(
@@ -2867,7 +3804,13 @@ private fun VirtualTrackpadOverlay(
                         .width(24.dp)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isFormTwo) Color(0xFF1E0836).copy(alpha = 0.88f) else Color(0xFF0A1C3A).copy(alpha = 0.85f))
+                        .background(
+                            when {
+                                isFormThree -> Color(0xFF230C4A).copy(alpha = 0.90f)
+                                isFormTwo -> Color(0xFF1E0836).copy(alpha = 0.88f)
+                                else -> Color(0xFF0A1C3A).copy(alpha = 0.85f)
+                            }
+                        )
                         .border(
                             width = 1.dp,
                             brush = Brush.verticalGradient(listOf(accentPrimary.copy(alpha = 0.68f), accentGold.copy(alpha = 0.68f))),
@@ -2923,10 +3866,10 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                if (isFormTwo) {
-                                    listOf(Color(0xFF230A3D).copy(alpha = 0.94f), Color(0xFF330C4F).copy(alpha = 0.92f))
-                                } else {
-                                    listOf(Color(0xFF0B2447).copy(alpha = 0.94f), Color(0xFF0E2C56).copy(alpha = 0.92f))
+                                when {
+                                    isFormThree -> listOf(Color(0xFF1E0D4D).copy(alpha = 0.95f), Color(0xFF341261).copy(alpha = 0.93f))
+                                    isFormTwo -> listOf(Color(0xFF230A3D).copy(alpha = 0.94f), Color(0xFF330C4F).copy(alpha = 0.92f))
+                                    else -> listOf(Color(0xFF0B2447).copy(alpha = 0.94f), Color(0xFF0E2C56).copy(alpha = 0.92f))
                                 }
                             )
                         )
@@ -2976,7 +3919,7 @@ private fun VirtualTrackpadOverlay(
                             }
                         }
                         .clip(RoundedCornerShape(8.dp))
-                        .background((if (isFormTwo) Color(0xFF1A072E) else Color(0xFF09162D)).copy(alpha = 0.95f))
+                        .background((if (isFormThree) Color(0xFF210A42) else if (isFormTwo) Color(0xFF1A072E) else Color(0xFF09162D)).copy(alpha = 0.95f))
                         .border(
                             width = if (isSkillReady) 1.7.dp else 1.dp,
                             brush = Brush.horizontalGradient(
@@ -3088,7 +4031,7 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             if (isDragClickHeld) accentGold.copy(alpha = 0.25f)
-                            else (if (isFormTwo) Color(0xFF1F0A33) else Color(0xFF0D1B35)).copy(alpha = 0.85f)
+                            else (if (isFormThree) Color(0xFF280D48) else if (isFormTwo) Color(0xFF1F0A33) else Color(0xFF0D1B35)).copy(alpha = 0.85f)
                         )
                         .border(
                             width = 1.dp,
@@ -3123,10 +4066,10 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                if (isFormTwo) {
-                                    listOf(Color(0xFF360B22).copy(alpha = 0.94f), Color(0xFF33210D).copy(alpha = 0.92f))
-                                } else {
-                                    listOf(Color(0xFF241D0F).copy(alpha = 0.94f), Color(0xFF2D2310).copy(alpha = 0.92f))
+                                when {
+                                    isFormThree -> listOf(Color(0xFF420D3A).copy(alpha = 0.95f), Color(0xFF3E2614).copy(alpha = 0.93f))
+                                    isFormTwo -> listOf(Color(0xFF360B22).copy(alpha = 0.94f), Color(0xFF33210D).copy(alpha = 0.92f))
+                                    else -> listOf(Color(0xFF241D0F).copy(alpha = 0.94f), Color(0xFF2D2310).copy(alpha = 0.92f))
                                 }
                             )
                         )
@@ -3207,7 +4150,7 @@ private fun VirtualTrackpadOverlay(
                     )
                 }
 
-                // Luminous 4-corner electric corona nodes
+                // Luminous 4-corner electric corona nodes (Starlit in Form III)
                 val padCorners = listOf(
                     Offset(3.dp.toPx(), 3.dp.toPx()),
                     Offset(w - 3.dp.toPx(), 3.dp.toPx()),
@@ -3215,16 +4158,36 @@ private fun VirtualTrackpadOverlay(
                     Offset(3.dp.toPx(), h - 3.dp.toPx())
                 )
                 padCorners.forEachIndexed { idx, cornerPt ->
-                    val cornerCol = if (isSkillCharging) chargePalette.primary else if (idx % 2 == 0) accentPrimary else accentGold
-                    val rNode = (if (isFormTwo || isSkillCharging) 3.6.dp.toPx() else 2.6.dp.toPx()) * padPulse
-                    drawCircle(color = cornerCol.copy(alpha = 0.36f), radius = rNode * 1.9f, center = cornerPt)
-                    drawCircle(color = Color.White.copy(alpha = 0.85f), radius = rNode * 0.55f, center = cornerPt)
+                    val cornerCol = when {
+                        isSkillCharging -> chargePalette.primary
+                        isFormThree -> when (idx % 3) {
+                            0 -> accentPrimary
+                            1 -> accentGold
+                            else -> accentSpark
+                        }
+                        idx % 2 == 0 -> accentPrimary
+                        else -> accentGold
+                    }
+                    val rNode = (if (isFormThree) 4.0.dp.toPx() else if (isFormTwo || isSkillCharging) 3.6.dp.toPx() else 2.6.dp.toPx()) * padPulse
+                    if (isFormThree) {
+                        drawFourPointStar(
+                            center = cornerPt,
+                            radius = rNode,
+                            rotationDeg = padCycle * 3.6f + idx * 45f,
+                            color = cornerCol,
+                            alpha = 0.92f
+                        )
+                    } else {
+                        drawCircle(color = cornerCol.copy(alpha = 0.36f), radius = rNode * 1.9f, center = cornerPt)
+                        drawCircle(color = Color.White.copy(alpha = 0.85f), radius = rNode * 0.55f, center = cornerPt)
+                    }
                 }
 
-                for (arcIdx in 0 until 4) {
+                val perimeterArcCount = if (isFormThree) 5 else 4
+                for (arcIdx in 0 until perimeterArcCount) {
                     val isPrimary = arcIdx % 2 == 0
                     val dir = if (isPrimary) 1f else -1f
-                    val baseOffset = (padCycle / 100f) * perimeter * dir + arcIdx * (perimeter * 0.25f)
+                    val baseOffset = (padCycle / 100f) * perimeter * dir + arcIdx * (perimeter / perimeterArcCount.toFloat())
                     val path = Path()
                     val segs = 6
                     for (s in 0..segs) {
@@ -3235,15 +4198,19 @@ private fun VirtualTrackpadOverlay(
                         val jy = if (s == 0 || s == segs) 0f else lightningJitter(tick * 19 + arcIdx * 37 + s * 23) * 3.0.dp.toPx() * env
                         if (s == 0) path.moveTo(pt.x + jx, pt.y + jy) else path.lineTo(pt.x + jx, pt.y + jy)
                     }
-                    val boltColor = if (isSkillCharging) {
-                        if (isPrimary) chargePalette.primary else chargePalette.secondary
-                    } else if (isFormTwo && arcIdx == 3) {
-                        Color(0xFFFF1744)
-                    } else {
-                        if (isPrimary) accentPrimary else accentGold
+                    val boltColor = when {
+                        isSkillCharging -> if (isPrimary) chargePalette.primary else chargePalette.secondary
+                        isFormThree -> when (arcIdx % 3) {
+                            0 -> accentPrimary
+                            1 -> accentGold
+                            else -> accentSpark
+                        }
+                        isFormTwo && arcIdx == 3 -> Color(0xFFFF1744)
+                        isPrimary -> accentPrimary
+                        else -> accentGold
                     }
-                    val coreColor = if (isSkillCharging) chargePalette.core else if (isPrimary) accentSpark else paleCore
-                    val alpha = (0.74f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
+                    val coreColor = if (isSkillCharging) chargePalette.core else if (isFormThree) paleCore else if (isPrimary) accentSpark else paleCore
+                    val alpha = (0.74f + if (isHoldingNow || isSkillCharging || isFormThree) 0.25f else 0f) * padPulse
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.32f), style = Stroke(width = 4.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.94f), style = Stroke(width = 1.45.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = coreColor.copy(alpha = alpha * 0.96f), style = Stroke(width = 0.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -3431,7 +4398,7 @@ private fun PcCursorOverlay(
     presence: Float = 1f,
     isAppearing: Boolean = true,
     skillCharge: Float = 0f,
-    isFormTwo: Boolean = false
+    cursorForm: Int = 1
 ) {
     val rippleProgress = remember { Animatable(1f) }
     val particles = remember { mutableStateListOf<HydroTrailParticle>() }
@@ -3513,7 +4480,7 @@ private fun PcCursorOverlay(
     )
 
     // Track active movement smoothly across ALL cursor shapes
-    LaunchedEffect(xPx, yPx, animationsEnabled, isFormTwo) {
+    LaunchedEffect(xPx, yPx, animationsEnabled, cursorForm) {
         if (!animationsEnabled) {
             isActivelyMoving = false
             particles.clear()
@@ -3530,16 +4497,16 @@ private fun PcCursorOverlay(
         if (dist >= 8.0f) {
             lastEmitX = xPx
             lastEmitY = yPx
-            val palette = if (isFormTwo) {
-                listOf(Color(0xFFD500F9), Color(0xFFFFD740), Color(0xFFFF1744), Color(0xFFFFF5E1), Color(0xFFE040FB))
-            } else {
-                listOf(Color(0xFF00E5FF), RoyalGold, HydroCyan, Color(0xFFFFD54F), PneumaIce)
+            val palette = when (cursorForm) {
+                3 -> listOf(Color(0xFF38F3FF), Color(0xFFFFDF73), Color(0xFFFF6EC7), Color(0xFFFFFBFF), Color(0xFFD500F9))
+                2 -> listOf(Color(0xFFD500F9), Color(0xFFFFD740), Color(0xFFFF1744), Color(0xFFFFF5E1), Color(0xFFE040FB))
+                else -> listOf(Color(0xFF00E5FF), RoyalGold, HydroCyan, Color(0xFFFFD54F), PneumaIce)
             }
             val color = palette[particles.size % palette.size]
             val kind = when (particles.size % 4) {
                 0 -> ParticleKind.LIGHTNING_ARC
                 1 -> ParticleKind.FOUR_POINT_STAR
-                2 -> if (isFormTwo) ParticleKind.RING_SPARK else ParticleKind.HYDRO_DROPLET
+                2 -> if (cursorForm >= 2) ParticleKind.FOUR_POINT_STAR else ParticleKind.HYDRO_DROPLET
                 else -> ParticleKind.RING_SPARK
             }
             val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.44
@@ -3551,13 +4518,25 @@ private fun PcCursorOverlay(
                     vx = cos(driftAngle).toFloat() * driftSpeed,
                     vy = sin(driftAngle).toFloat() * driftSpeed - 0.10f,
                     radius = when (kind) {
-                        ParticleKind.LIGHTNING_ARC -> if (isFormTwo) 5.6f else 5.2f
-                        ParticleKind.FOUR_POINT_STAR -> if (isFormTwo) 5.1f else 4.6f
+                        ParticleKind.LIGHTNING_ARC -> when (cursorForm) {
+                            3 -> 6.0f
+                            2 -> 5.6f
+                            else -> 5.2f
+                        }
+                        ParticleKind.FOUR_POINT_STAR -> when (cursorForm) {
+                            3 -> 5.4f
+                            2 -> 5.1f
+                            else -> 4.6f
+                        }
                         else -> 3.6f
                     },
                     color = color,
                     bornAtMs = now,
-                    lifeMs = if (isFormTwo) 590L else 540L,
+                    lifeMs = when (cursorForm) {
+                        3 -> 640L
+                        2 -> 590L
+                        else -> 540L
+                    },
                     kind = kind,
                     spinDeg = (particles.size * 47) % 360f
                 )
@@ -3568,23 +4547,31 @@ private fun PcCursorOverlay(
         isActivelyMoving = false
     }
 
-    // Thunder strike click burst: Form I (Blue-Gold) or Form II (Imperial Violet-Crimson-Gold)
-    LaunchedEffect(rippleToken, isFormTwo) {
+    // Thunder strike click burst: Form I (Blue-Gold), Form II (Violet-Crimson-Gold), Form III (Goddess Cyan-Gold-Magenta)
+    LaunchedEffect(rippleToken, cursorForm) {
         if (rippleToken > 0) {
             if (animationsEnabled) {
                 val now = SystemClock.uptimeMillis()
-                val sparkCount = if (isFormTwo) 20 else 16
+                val sparkCount = when (cursorForm) {
+                    3 -> 24
+                    2 -> 20
+                    else -> 16
+                }
                 for (i in 0 until sparkCount) {
                     val angle = (i * (360.0 / sparkCount.toDouble())) * PI / 180.0
                     val burstSpeed = if (i % 2 == 0) 2.5f else 1.55f
-                    val sparkColor = if (isFormTwo) {
-                        when (i % 3) {
+                    val sparkColor = when (cursorForm) {
+                        3 -> when (i % 3) {
+                            0 -> Color(0xFF38F3FF)
+                            1 -> Color(0xFFFFDF73)
+                            else -> Color(0xFFFF6EC7)
+                        }
+                        2 -> when (i % 3) {
                             0 -> Color(0xFFD500F9)
                             1 -> Color(0xFFFFD740)
                             else -> Color(0xFFFF1744)
                         }
-                    } else {
-                        if (i % 2 == 0) Color(0xFF00E5FF) else Color(0xFFFFD54F)
+                        else -> if (i % 2 == 0) Color(0xFF00E5FF) else Color(0xFFFFD54F)
                     }
                     particles.add(
                         HydroTrailParticle(
@@ -3627,11 +4614,14 @@ private fun PcCursorOverlay(
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val now = frameClockMs
-        val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
-        val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
-        val accentEdge = if (isFormTwo) Color(0xFFFF1744) else HydroCyan
-        val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
-        val primaryCore = if (isFormTwo) Color(0xFFF3E5F5) else PneumaIce
+        val isFormTwo = cursorForm == 2
+        val isFormThree = cursorForm == 3
+        val formPalette = paletteForCursorForm(cursorForm)
+        val electricPrimary = formPalette.primary
+        val electricGold = formPalette.gold
+        val accentEdge = formPalette.accent
+        val paleCore = formPalette.paleCore
+        val primaryCore = formPalette.primaryCore
         val boltTick = (lightningCycle * 15f).toInt()
 
         val pClamped = presence.coerceIn(0f, 1.15f)
@@ -3641,18 +4631,37 @@ private fun PcCursorOverlay(
         val cursorAnimTwistDeg = if (isAppearing) (1f - pUnit) * -28f else (1f - pUnit) * 40f
 
         val auraCenter = when (shape) {
-            CursorShape.ARROW -> if (isFormTwo) Offset(xPx + 4.8f * density, yPx + 8.5f * density) else Offset(xPx + 4.5f * density, yPx + 7.5f * density)
+            CursorShape.ARROW -> when (cursorForm) {
+                3 -> Offset(xPx + 5.0f * density, yPx + 9.0f * density)
+                2 -> Offset(xPx + 4.8f * density, yPx + 8.5f * density)
+                else -> Offset(xPx + 4.5f * density, yPx + 7.5f * density)
+            }
             CursorShape.HAND -> Offset(xPx + 2.0f * density, yPx + 8.5f * density)
             else -> Offset(xPx, yPx)
         }
 
-        // 0. Localized Cursor Appear & Disappear Electric Vortex Burst (+ Form II Rune Ring)
+        // 0. Localized Cursor Appear & Disappear Electric Vortex Burst (+ Form II Rune / Form III Goddess Lotus)
         if (animationsEnabled && pUnit in 0.02f..0.98f) {
             val transTick = (pUnit * 18f).toInt() + boltTick
             if (isAppearing) {
-                val convergeR = (if (isFormTwo) 46.dp.toPx() else 40.dp.toPx()) * (1f - pUnit * 0.65f)
+                val convergeR = (when (cursorForm) {
+                    3 -> 52.dp.toPx()
+                    2 -> 46.dp.toPx()
+                    else -> 40.dp.toPx()
+                }) * (1f - pUnit * 0.65f)
                 val fxAlpha = sin(pUnit * PI).toFloat() * 0.94f
-                if (isFormTwo) {
+                if (isFormThree) {
+                    drawGoddessLotusCrest(
+                        center = auraCenter,
+                        radius = convergeR * 0.96f,
+                        rotationDeg = pUnit * 240f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = accentEdge,
+                        goldColor = electricGold,
+                        alpha = fxAlpha * 0.90f,
+                        strokePx = 1.25.dp.toPx()
+                    )
+                } else if (isFormTwo) {
                     drawRuneCircle(
                         center = auraCenter,
                         radius = convergeR * 0.90f,
@@ -3663,31 +4672,42 @@ private fun PcCursorOverlay(
                         strokePx = 1.2.dp.toPx()
                     )
                 }
-                for (k in 0 until (if (isFormTwo) 4 else 3)) {
+                val burstArcCount = when (cursorForm) {
+                    3 -> 5
+                    2 -> 4
+                    else -> 3
+                }
+                for (k in 0 until burstArcCount) {
                     val isPrimary = k % 2 == 0
+                    val arcCol = when {
+                        isFormThree && k % 3 == 2 -> accentEdge
+                        isPrimary -> electricPrimary
+                        else -> electricGold
+                    }
                     drawJaggedLightningArc(
                         center = auraCenter,
                         radius = convergeR * (0.85f + k * 0.11f),
-                        startAngleDeg = pUnit * 280f * (if (isPrimary) 1f else -1f) + k * 90f,
+                        startAngleDeg = pUnit * 280f * (if (isPrimary) 1f else -1f) + k * (360f / burstArcCount),
                         sweepAngleDeg = 76f,
                         segments = 6,
                         jitterAmpPx = 3.2.dp.toPx() * (1f - pUnit * 0.5f),
-                        boltColor = if (isPrimary) electricPrimary else electricGold,
+                        boltColor = arcCol,
                         coreColor = if (isPrimary) primaryCore else paleCore,
                         strokePx = 1.45.dp.toPx(),
                         alpha = fxAlpha,
                         seed = transTick * 17 + k * 61,
-                        addBranch = isFormTwo
+                        addBranch = cursorForm >= 2
                     )
                 }
-                for (s in 0 until 6) {
-                    val ang = (s * 60.0 + pUnit * 110.0) * PI / 180.0
+                val strikeN = if (isFormThree) 8 else 6
+                for (s in 0 until strikeN) {
+                    val ang = (s * (360.0 / strikeN) + pUnit * 110.0) * PI / 180.0
                     drawRadialStrikeBolt(
                         origin = auraCenter,
                         angleRad = ang,
                         length = (10.dp.toPx() + 18.dp.toPx() * pUnit),
                         jitterAmpPx = 2.6.dp.toPx(),
-                        boltColor = if (s % 2 == 0) electricPrimary else electricGold,
+                        boltColor = if (isFormThree && s % 3 == 2) accentEdge else if (s % 2 == 0) electricPrimary else electricGold,
                         coreColor = if (s % 2 == 0) primaryCore else paleCore,
                         strokePx = 1.15.dp.toPx(),
                         alpha = (1f - pUnit) * 0.92f,
@@ -3698,7 +4718,18 @@ private fun PcCursorOverlay(
                 val vanishT = 1f - pUnit
                 val easedV = 1f - (1f - vanishT) * (1f - vanishT)
                 val vanishAlpha = (1f - vanishT) * 0.95f
-                if (isFormTwo) {
+                if (isFormThree) {
+                    drawGoddessLotusCrest(
+                        center = auraCenter,
+                        radius = 10.dp.toPx() + 32.dp.toPx() * easedV,
+                        rotationDeg = -vanishT * 260f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = accentEdge,
+                        goldColor = electricGold,
+                        alpha = vanishAlpha * 0.90f,
+                        strokePx = 1.2.dp.toPx()
+                    )
+                } else if (isFormTwo) {
                     drawRuneCircle(
                         center = auraCenter,
                         radius = 8.dp.toPx() + 28.dp.toPx() * easedV,
@@ -3721,21 +4752,22 @@ private fun PcCursorOverlay(
                     center = auraCenter,
                     style = Stroke(width = 1.4.dp.toPx())
                 )
-                for (s in 0 until 8) {
-                    val ang = (s * 45.0 - vanishT * 90.0) * PI / 180.0
+                val dotCount = if (isFormThree) 10 else 8
+                for (s in 0 until dotCount) {
+                    val ang = (s * (360.0 / dotCount) - vanishT * 90.0) * PI / 180.0
                     val dist = 6.dp.toPx() + 28.dp.toPx() * easedV
                     val sx = auraCenter.x + cos(ang).toFloat() * dist
                     val sy = auraCenter.y + sin(ang).toFloat() * dist
-                    val col = if (s % 2 == 0) electricPrimary else electricGold
+                    val col = if (isFormThree && s % 3 == 2) accentEdge else if (s % 2 == 0) electricPrimary else electricGold
                     drawCircle(color = col.copy(alpha = vanishAlpha * 0.55f), radius = 3.0.dp.toPx() * (1f - vanishT * 0.4f), center = Offset(sx, sy))
                     drawCircle(color = Color.White.copy(alpha = vanishAlpha), radius = 1.2.dp.toPx(), center = Offset(sx, sy))
                 }
             }
         }
 
-        // 1. Twin Intertwined Lightning Aura (+ Rotating Sovereign Rune Halo in Form II)
+        // 1. Twin/Tri-Color Lightning Aura (+ Sovereign Rune / Goddess Celestial Lotus Halo)
         if (animationsEnabled && cursorAnimAlpha > 0.02f) {
-            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge, isFormTwo) else null
+            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge, isFormTwo, cursorForm) else null
             val auraPrimary = activeChargePalette?.primary ?: electricPrimary
             val auraSecondary = activeChargePalette?.secondary ?: electricGold
             val auraCore1 = activeChargePalette?.core ?: primaryCore
@@ -3743,9 +4775,17 @@ private fun PcCursorOverlay(
 
             val baseAuraRadius = when {
                 skillCharge > 0.01f -> 15.5.dp.toPx() + skillCharge.coerceAtMost(3f) * 3.0.dp.toPx()
-                isHolding -> 19.0.dp.toPx()
-                isHoverInteractive -> if (isFormTwo) 18.0.dp.toPx() else 16.5.dp.toPx()
-                else -> if (isFormTwo) 16.5.dp.toPx() else 14.5.dp.toPx()
+                isHolding -> if (isFormThree) 21.0.dp.toPx() else 19.0.dp.toPx()
+                isHoverInteractive -> when (cursorForm) {
+                    3 -> 20.0.dp.toPx()
+                    2 -> 18.0.dp.toPx()
+                    else -> 16.5.dp.toPx()
+                }
+                else -> when (cursorForm) {
+                    3 -> 18.5.dp.toPx()
+                    2 -> 16.5.dp.toPx()
+                    else -> 14.5.dp.toPx()
+                }
             }
             val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.8.dp.toPx())) * cursorAnimScale
             val auraIntensity = (if (isHolding || skillCharge > 0.01f) 1.0f else if (isHoverInteractive) 0.94f else (0.78f + moveEnergy * 0.22f)) * cursorAnimAlpha
@@ -3753,18 +4793,36 @@ private fun PcCursorOverlay(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        auraPrimary.copy(alpha = (if (isFormTwo) 0.28f else 0.24f) * auraIntensity),
-                        auraSecondary.copy(alpha = 0.17f * auraIntensity),
+                        auraPrimary.copy(alpha = (if (isFormThree) 0.30f else if (isFormTwo) 0.28f else 0.24f) * auraIntensity),
+                        (if (isFormThree) accentEdge else auraSecondary).copy(alpha = 0.19f * auraIntensity),
                         Color.Transparent
                     ),
                     center = auraCenter,
-                    radius = (dynamicRadius * 1.52f).coerceAtLeast(1f)
+                    radius = (dynamicRadius * 1.56f).coerceAtLeast(1f)
                 ),
-                radius = (dynamicRadius * 1.52f).coerceAtLeast(1f),
+                radius = (dynamicRadius * 1.56f).coerceAtLeast(1f),
                 center = auraCenter
             )
 
-            if (isFormTwo) {
+            if (isFormThree) {
+                // Final Form III Spinning Goddess Lotus Crest Halo + Sacred Counter-Ring
+                drawGoddessLotusCrest(
+                    center = auraCenter,
+                    radius = dynamicRadius * 1.18f,
+                    rotationDeg = auraRotation * 0.65f + cursorAnimTwistDeg,
+                    primaryColor = auraPrimary,
+                    secondaryColor = accentEdge,
+                    goldColor = auraSecondary,
+                    alpha = (0.44f + moveEnergy * 0.28f) * cursorAnimAlpha,
+                    strokePx = 1.05.dp.toPx()
+                )
+                drawCircle(
+                    color = accentEdge.copy(alpha = (0.24f + moveEnergy * 0.18f) * cursorAnimAlpha),
+                    radius = dynamicRadius * 0.84f,
+                    center = auraCenter,
+                    style = Stroke(width = 0.85.dp.toPx())
+                )
+            } else if (isFormTwo) {
                 // VIP Form II Spinning Sovereign Octagram Rune Halo
                 drawRuneCircle(
                     center = auraCenter,
@@ -3790,9 +4848,14 @@ private fun PcCursorOverlay(
                 )
             }
 
-            val arcCount = if (isFormTwo) 4 else 3
+            val arcCount = when (cursorForm) {
+                3 -> 5
+                2 -> 4
+                else -> 3
+            }
             for (b in 0 until arcCount) {
                 val arcSeed = boltTick * 19 + b * 137
+                val bCol = if (isFormThree && b % 2 == 1) accentEdge else auraPrimary
                 drawJaggedLightningArc(
                     center = auraCenter,
                     radius = dynamicRadius * (0.94f + (b % 2) * 0.09f),
@@ -3800,12 +4863,12 @@ private fun PcCursorOverlay(
                     sweepAngleDeg = 64f + moveEnergy * 18f,
                     segments = 7,
                     jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
-                    boltColor = auraPrimary,
+                    boltColor = bCol,
                     coreColor = auraCore1,
                     strokePx = (1.35f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity,
                     seed = arcSeed,
-                    addBranch = b == 0 || isFormTwo || isHoverInteractive || moveEnergy > 0.35f || skillCharge > 0.5f
+                    addBranch = b == 0 || cursorForm >= 2 || isHoverInteractive || moveEnergy > 0.35f || skillCharge > 0.5f
                 )
             }
 
@@ -3813,12 +4876,16 @@ private fun PcCursorOverlay(
                 val arcSeed = boltTick * 23 + g * 193 + 500
                 drawJaggedLightningArc(
                     center = auraCenter,
-                    radius = dynamicRadius * (1.03f - (g % 2) * 0.07f),
+                    radius = dynamicRadius * (1.05f - (g % 2) * 0.07f),
                     startAngleDeg = counterRotation + g * 120f + 42f - cursorAnimTwistDeg,
                     sweepAngleDeg = 58f + moveEnergy * 18f,
                     segments = 7,
                     jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
-                    boltColor = if (isFormTwo && g == 2) accentEdge else auraSecondary,
+                    boltColor = when {
+                        isFormThree && g == 2 -> accentEdge
+                        isFormTwo && g == 2 -> accentEdge
+                        else -> auraSecondary
+                    },
                     coreColor = auraCore2,
                     strokePx = (1.30f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity * 0.96f,
@@ -3827,13 +4894,17 @@ private fun PcCursorOverlay(
                 )
             }
 
-            val nodeCount = if (isFormTwo) 4 else if (isHoverInteractive || moveEnergy > 0.3f) 4 else 2
+            val nodeCount = when (cursorForm) {
+                3 -> 6
+                2 -> 4
+                else -> if (isHoverInteractive || moveEnergy > 0.3f) 4 else 2
+            }
             for (n in 0 until nodeCount) {
                 val angleRad = (auraRotation * 1.5f + cursorAnimTwistDeg + n * (360f / nodeCount)) * PI / 180.0
-                val nr = dynamicRadius * 1.04f
+                val nr = dynamicRadius * (if (isFormThree) 1.09f else 1.04f)
                 val nx = auraCenter.x + cos(angleRad).toFloat() * nr
                 val ny = auraCenter.y + sin(angleRad).toFloat() * nr
-                val nodeColor = if (isFormTwo) {
+                val nodeColor = if (cursorForm >= 2) {
                     when (n % 3) {
                         0 -> electricPrimary
                         1 -> electricGold
@@ -3842,12 +4913,22 @@ private fun PcCursorOverlay(
                 } else {
                     if (n % 2 == 0) electricPrimary else electricGold
                 }
-                drawCircle(color = nodeColor.copy(alpha = 0.38f * cursorAnimAlpha), radius = 3.4.dp.toPx(), center = Offset(nx, ny))
-                drawCircle(color = Color.White.copy(alpha = 0.94f * cursorAnimAlpha), radius = 1.25.dp.toPx(), center = Offset(nx, ny))
+                if (isFormThree) {
+                    drawFourPointStar(
+                        center = Offset(nx, ny),
+                        radius = 3.5.dp.toPx(),
+                        rotationDeg = counterRotation * 1.8f + n * 30f,
+                        color = nodeColor,
+                        alpha = 0.94f * cursorAnimAlpha
+                    )
+                } else {
+                    drawCircle(color = nodeColor.copy(alpha = 0.38f * cursorAnimAlpha), radius = 3.4.dp.toPx(), center = Offset(nx, ny))
+                    drawCircle(color = Color.White.copy(alpha = 0.94f * cursorAnimAlpha), radius = 1.25.dp.toPx(), center = Offset(nx, ny))
+                }
             }
         }
 
-        // 2. Smooth Tapered Dual-Intertwined Lightning Wake behind Cursor Movement
+        // 2. Smooth Tapered Intertwined Lightning Wake behind Cursor Movement
         if (animationsEnabled && wakePoints.size >= 2 && cursorAnimAlpha > 0.05f) {
             val tailAge = ((now - wakePoints.last().bornAtMs).toFloat() / 320f).coerceIn(0f, 1f)
             val wakeAlpha = (1f - tailAge) * 0.92f * cursorAnimAlpha
@@ -3873,11 +4954,17 @@ private fun PcCursorOverlay(
                     val curC = Offset(pt.x, pt.y)
                     if (i > 0) {
                         val segAlpha = wakeAlpha * (0.18f + 0.82f * progress * progress)
-                        val wFactor = 0.25f + 0.75f * progress
+                        val wFactor = (0.25f + 0.75f * progress) * (if (isFormThree) 1.15f else 1f)
                         drawLine(electricPrimary.copy(alpha = segAlpha * 0.34f), prevB, curB, strokeWidth = 5.4f * density * wFactor, cap = StrokeCap.Round)
                         drawLine(electricPrimary.copy(alpha = segAlpha * 0.92f), prevB, curB, strokeWidth = 1.75f * density * wFactor, cap = StrokeCap.Round)
                         drawLine(electricGold.copy(alpha = segAlpha * 0.30f), prevG, curG, strokeWidth = 4.8f * density * wFactor, cap = StrokeCap.Round)
-                        drawLine((if (isFormTwo) accentEdge else RoyalGold).copy(alpha = segAlpha * 0.88f), prevG, curG, strokeWidth = 1.6f * density * wFactor, cap = StrokeCap.Round)
+                        val secondLineCol = when {
+                            isFormThree && i % 2 == 0 -> accentEdge
+                            isFormThree -> electricGold
+                            isFormTwo -> accentEdge
+                            else -> RoyalGold
+                        }
+                        drawLine(secondLineCol.copy(alpha = segAlpha * 0.88f), prevG, curG, strokeWidth = 1.6f * density * wFactor, cap = StrokeCap.Round)
                         drawLine(Color.White.copy(alpha = segAlpha * 0.74f), prevC, curC, strokeWidth = 0.95f * density * wFactor, cap = StrokeCap.Round)
                     }
                     prevB = curB
@@ -3947,7 +5034,7 @@ private fun PcCursorOverlay(
 
         // 4. Interactive Hover / Holding Charge Ring & Thunder Skill Overcharge Vortex (0%..300%)
         if (skillCharge > 0.01f && cursorAnimAlpha > 0.02f) {
-            val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo)
+            val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo, cursorForm)
             val isReady = skillCharge >= 0.995f
             val overchargeFraction = (skillCharge - 1f).coerceIn(0f, 2f)
             val chargeRadius = (26.dp.toPx() - skillCharge.coerceAtMost(1f) * 5.dp.toPx() + overchargeFraction * 3.5.dp.toPx()) * cursorAnimScale
@@ -4078,10 +5165,10 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 5. Electric Thunder & Rune Crest Shockwaves on Click
+        // 5. Electric Thunder, Rune Crest & Form III Goddess Lotus Shockwaves on Click
         if (rippleProgress.value < 1f) {
             val p = rippleProgress.value
-            val r1 = (4.dp.toPx() + 26.dp.toPx() * p)
+            val r1 = (4.dp.toPx() + (if (isFormThree) 30.dp.toPx() else 26.dp.toPx()) * p)
             drawCircle(
                 color = electricPrimary.copy(alpha = (1f - p) * 0.92f),
                 radius = r1,
@@ -4097,7 +5184,18 @@ private fun PcCursorOverlay(
                     center = Offset(xPx, yPx),
                     style = Stroke(width = 1.7.dp.toPx())
                 )
-                if (isFormTwo) {
+                if (isFormThree) {
+                    drawGoddessLotusCrest(
+                        center = Offset(xPx, yPx),
+                        radius = r2 * 0.96f,
+                        rotationDeg = p2 * 180f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = accentEdge,
+                        goldColor = electricGold,
+                        alpha = (1f - p2) * 0.78f,
+                        strokePx = 1.1.dp.toPx()
+                    )
+                } else if (isFormTwo) {
                     drawRuneCircle(
                         center = Offset(xPx, yPx),
                         radius = r2 * 0.88f,
@@ -4112,7 +5210,11 @@ private fun PcCursorOverlay(
             if (animationsEnabled) {
                 val boltLen = (8.dp.toPx() + 24.dp.toPx() * p)
                 val boltAlpha = (1f - p)
-                val strikeCount = if (isFormTwo) 10 else 8
+                val strikeCount = when (cursorForm) {
+                    3 -> 12
+                    2 -> 10
+                    else -> 8
+                }
                 for (k in 0 until strikeCount) {
                     val strikeAngle = (k * (360.0 / strikeCount) + rippleToken * 19.0) * PI / 180.0
                     val isPrimaryBolt = k % 2 == 0
@@ -4121,7 +5223,7 @@ private fun PcCursorOverlay(
                         angleRad = strikeAngle,
                         length = boltLen,
                         jitterAmpPx = 3.2.dp.toPx(),
-                        boltColor = if (isPrimaryBolt) electricPrimary else if (isFormTwo && k % 3 == 0) accentEdge else electricGold,
+                        boltColor = if (isFormThree && k % 3 == 2) accentEdge else if (isPrimaryBolt) electricPrimary else if (isFormTwo && k % 3 == 0) accentEdge else electricGold,
                         coreColor = if (isPrimaryBolt) primaryCore else paleCore,
                         strokePx = 1.35.dp.toPx(),
                         alpha = boltAlpha,
@@ -4131,12 +5233,13 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 6. Foreground Crystal / VIP Form II Sovereign Spear & Electro-Gauntlet Cursor Shapes
+        // 6. Foreground Crystal / Form II Sovereign Spear / Final Form III Goddess Celestial Valkyrie Spear
         if (cursorAnimAlpha > 0.02f) {
             val moveScaleBoost = 1f + moveEnergy * 0.07f
             val scaleFactor = 1.15f * density * hoverScale * moveScaleBoost
             val outlineColor = when {
                 isHolding -> electricGold
+                isFormThree -> Color(0xFF1A073B)
                 isFormTwo -> Color(0xFF14072B)
                 else -> Color(0xFF030A18)
             }.copy(alpha = cursorAnimAlpha)
@@ -4145,7 +5248,133 @@ private fun PcCursorOverlay(
                     when (shape) {
                         CursorShape.ARROW -> {
                             rotate(degrees = cursorTilt, pivot = Offset(xPx, yPx)) {
-                                if (isFormTwo) {
+                                if (isFormThree) {
+                                    // Final Form III: Goddess of Lightning Celestial Valkyrie Spear (Symmetrical Seraph Wing Blades + Champagne Gold Spine + Star Heart Gem)
+                                    val goddessSpear = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx + 0.5f * scaleFactor, yPx + 21.8f * scaleFactor)
+                                        lineTo(xPx + 5.1f * scaleFactor, yPx + 15.6f * scaleFactor)
+                                        lineTo(xPx + 9.0f * scaleFactor, yPx + 23.8f * scaleFactor)
+                                        lineTo(xPx + 11.9f * scaleFactor, yPx + 22.0f * scaleFactor)
+                                        lineTo(xPx + 8.3f * scaleFactor, yPx + 14.1f * scaleFactor)
+                                        lineTo(xPx + 16.0f * scaleFactor, yPx + 12.6f * scaleFactor)
+                                        close()
+                                    }
+                                    val wingBreath = 1f + (auraPulse - 1f) * 0.55f + moveEnergy * 0.16f
+                                    // Left & Right Floating Celestial Lightning Wings
+                                    val leftUpperWing = Path().apply {
+                                        moveTo(xPx - 1.3f * scaleFactor * wingBreath, yPx + 4.8f * scaleFactor)
+                                        lineTo(xPx - 5.8f * scaleFactor * wingBreath, yPx + 9.4f * scaleFactor)
+                                        lineTo(xPx - 3.0f * scaleFactor * wingBreath, yPx + 14.2f * scaleFactor)
+                                        lineTo(xPx - 1.0f * scaleFactor * wingBreath, yPx + 16.6f * scaleFactor)
+                                        close()
+                                    }
+                                    val leftLowerPinion = Path().apply {
+                                        moveTo(xPx - 1.6f * scaleFactor * wingBreath, yPx + 12.6f * scaleFactor)
+                                        lineTo(xPx - 4.4f * scaleFactor * wingBreath, yPx + 17.6f * scaleFactor)
+                                        lineTo(xPx - 1.2f * scaleFactor * wingBreath, yPx + 19.6f * scaleFactor)
+                                        close()
+                                    }
+                                    val rightUpperWing = Path().apply {
+                                        moveTo(xPx + 6.4f * scaleFactor * wingBreath, yPx + 2.4f * scaleFactor)
+                                        lineTo(xPx + 16.2f * scaleFactor * wingBreath, yPx + 5.8f * scaleFactor)
+                                        lineTo(xPx + 12.8f * scaleFactor * wingBreath, yPx + 9.2f * scaleFactor)
+                                        lineTo(xPx + 10.6f * scaleFactor * wingBreath, yPx + 10.4f * scaleFactor)
+                                        close()
+                                    }
+                                    val rightLowerPinion = Path().apply {
+                                        moveTo(xPx + 11.0f * scaleFactor * wingBreath, yPx + 7.2f * scaleFactor)
+                                        lineTo(xPx + 17.2f * scaleFactor * wingBreath, yPx + 10.2f * scaleFactor)
+                                        lineTo(xPx + 13.6f * scaleFactor * wingBreath, yPx + 11.4f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            goddessSpear,
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.50f + moveEnergy * 0.45f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.4f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                        drawPath(leftUpperWing, color = electricPrimary.copy(alpha = 0.50f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(rightUpperWing, color = accentEdge.copy(alpha = 0.50f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                    }
+                                    // Draw Floating Seraph Wings
+                                    listOf(leftUpperWing to Pair(electricPrimary, Color(0xFF4A148C)), leftLowerPinion to Pair(electricGold, accentEdge)).forEach { (wPath, cols) ->
+                                        drawPath(wPath, color = outlineColor, style = Stroke(width = 1.5f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(
+                                            path = wPath,
+                                            alpha = cursorAnimAlpha,
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(cols.first, cols.second),
+                                                start = Offset(xPx - 5f * scaleFactor, yPx + 5f * scaleFactor),
+                                                end = Offset(xPx, yPx + 19f * scaleFactor)
+                                            )
+                                        )
+                                    }
+                                    listOf(rightUpperWing to Pair(electricGold, accentEdge), rightLowerPinion to Pair(electricPrimary, Color(0xFF6A1B9A))).forEach { (wPath, cols) ->
+                                        drawPath(wPath, color = outlineColor, style = Stroke(width = 1.5f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(
+                                            path = wPath,
+                                            alpha = cursorAnimAlpha,
+                                            brush = Brush.linearGradient(
+                                                colors = listOf(cols.first, cols.second),
+                                                start = Offset(xPx + 6f * scaleFactor, yPx + 2f * scaleFactor),
+                                                end = Offset(xPx + 17f * scaleFactor, yPx + 11f * scaleFactor)
+                                            )
+                                        )
+                                    }
+
+                                    // Main Celestial Pearlescent-Amethyst Valkyrie Spear Body
+                                    drawPath(goddessSpear, color = outlineColor, style = Stroke(width = 2.8f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = goddessSpear,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, electricPrimary)
+                                            } else {
+                                                listOf(Color(0xFFFFFBFF), Color(0xFFD6BCFF), Color(0xFF391463), Color(0xFF14072E))
+                                            },
+                                            start = Offset(xPx, yPx),
+                                            end = Offset(xPx + 15f * scaleFactor, yPx + 22f * scaleFactor)
+                                        )
+                                    )
+                                    // Champagne Gold & Rose-Magenta Celestial Filigree Spine Bevel
+                                    val goddessSpine = Path().apply {
+                                        moveTo(xPx + 1.0f * scaleFactor, yPx + 2.4f * scaleFactor)
+                                        lineTo(xPx + 1.6f * scaleFactor, yPx + 15.6f * scaleFactor)
+                                        lineTo(xPx + 5.0f * scaleFactor, yPx + 12.1f * scaleFactor)
+                                        lineTo(xPx + 11.4f * scaleFactor, yPx + 10.9f * scaleFactor)
+                                        close()
+                                    }
+                                    drawPath(
+                                        path = goddessSpine,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(electricGold.copy(alpha = 0.96f), electricPrimary.copy(alpha = 0.68f), accentEdge.copy(alpha = 0.45f)),
+                                            start = Offset(xPx, yPx + 2f * scaleFactor),
+                                            end = Offset(xPx + 11f * scaleFactor, yPx + 12f * scaleFactor)
+                                        )
+                                    )
+                                    // Rose-Magenta + Cyan Lightning Hilt Vein along tail
+                                    drawLine(
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.94f),
+                                        start = Offset(xPx + 5.8f * scaleFactor, yPx + 14.6f * scaleFactor),
+                                        end = Offset(xPx + 10.2f * scaleFactor, yPx + 22.4f * scaleFactor),
+                                        strokeWidth = 1.65f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    // Blazing 4-Point Goddess Diamond Star Gem near Spearhead
+                                    val gemCenter = Offset(xPx + 3.2f * scaleFactor, yPx + 6.4f * scaleFactor)
+                                    drawFourPointStar(
+                                        center = gemCenter,
+                                        radius = 2.75f * scaleFactor,
+                                        rotationDeg = auraRotation * 0.4f,
+                                        color = electricGold,
+                                        alpha = cursorAnimAlpha
+                                    )
+                                    drawCircle(color = electricPrimary.copy(alpha = cursorAnimAlpha * 0.72f), radius = 1.25f * scaleFactor, center = gemCenter)
+                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.75f * scaleFactor, center = gemCenter)
+                                } else if (isFormTwo) {
                                     // VIP Form II: Imperial Winged Lightning Spear (Obsidian-Platinum + Gold Spine + Detached Cyber-Winglets)
                                     val spear = Path().apply {
                                         moveTo(xPx, yPx)
@@ -4323,7 +5552,84 @@ private fun PcCursorOverlay(
 
                         CursorShape.HAND -> {
                             rotate(degrees = cursorTilt * 0.88f, pivot = Offset(xPx, yPx)) {
-                                if (isFormTwo) {
+                                if (isFormThree) {
+                                    // Final Form III: Celestial Goddess Electro-Gauntlet + Floating Sacred Wrist-Halo
+                                    val gauntlet = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx - 1.9f * scaleFactor, yPx + 1.5f * scaleFactor)
+                                        lineTo(xPx - 1.9f * scaleFactor, yPx + 10.2f * scaleFactor)
+                                        lineTo(xPx - 5.4f * scaleFactor, yPx + 7.1f * scaleFactor)
+                                        lineTo(xPx - 7.3f * scaleFactor, yPx + 9.0f * scaleFactor)
+                                        lineTo(xPx - 2.7f * scaleFactor, yPx + 16.4f * scaleFactor)
+                                        lineTo(xPx - 0.9f * scaleFactor, yPx + 21.0f * scaleFactor)
+                                        lineTo(xPx + 9.1f * scaleFactor, yPx + 21.0f * scaleFactor)
+                                        lineTo(xPx + 11.0f * scaleFactor, yPx + 14.8f * scaleFactor)
+                                        lineTo(xPx + 11.0f * scaleFactor, yPx + 8.0f * scaleFactor)
+                                        lineTo(xPx + 8.0f * scaleFactor, yPx + 7.0f * scaleFactor)
+                                        lineTo(xPx + 5.5f * scaleFactor, yPx + 6.3f * scaleFactor)
+                                        lineTo(xPx + 2.5f * scaleFactor, yPx + 5.9f * scaleFactor)
+                                        lineTo(xPx + 2.5f * scaleFactor, yPx + 1.5f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            gauntlet,
+                                            color = (if (moveEnergy > 0.25f) electricGold else electricPrimary).copy(alpha = (0.50f + moveEnergy * 0.40f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.2f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                        // Floating Celestial Goddess Wrist Halo around gauntlet cuff
+                                        drawArc(
+                                            brush = Brush.sweepGradient(
+                                                colors = listOf(electricPrimary, electricGold, accentEdge, electricPrimary),
+                                                center = Offset(xPx + 4.1f * scaleFactor, yPx + 19.6f * scaleFactor)
+                                            ),
+                                            startAngle = 15f,
+                                            sweepAngle = 150f,
+                                            useCenter = false,
+                                            topLeft = Offset(xPx - 3.0f * scaleFactor, yPx + 16.5f * scaleFactor),
+                                            size = Size(14.2f * scaleFactor, 6.2f * scaleFactor),
+                                            style = Stroke(width = 1.6f * scaleFactor, cap = StrokeCap.Round)
+                                        )
+                                    }
+                                    drawPath(gauntlet, color = outlineColor, style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = gauntlet,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.verticalGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, electricPrimary)
+                                            } else {
+                                                listOf(Color(0xFFFFFBFF), Color(0xFFD6BCFF), Color(0xFF3A1268), Color(0xFF14072E))
+                                            },
+                                            startY = yPx,
+                                            endY = yPx + 21f * scaleFactor
+                                        )
+                                    )
+                                    // Champagne Gold Knuckle Filigree & Rose-Magenta Wrist Cuff
+                                    drawLine(
+                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.94f),
+                                        start = Offset(xPx + 0.5f * scaleFactor, yPx + 9.4f * scaleFactor),
+                                        end = Offset(xPx + 8.9f * scaleFactor, yPx + 9.8f * scaleFactor),
+                                        strokeWidth = 1.65f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawLine(
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.92f),
+                                        start = Offset(xPx - 0.2f * scaleFactor, yPx + 18.2f * scaleFactor),
+                                        end = Offset(xPx + 8.5f * scaleFactor, yPx + 18.2f * scaleFactor),
+                                        strokeWidth = 1.75f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    val tipStarCenter = Offset(xPx + 0.35f * scaleFactor, yPx + 1.5f * scaleFactor)
+                                    drawFourPointStar(
+                                        center = tipStarCenter,
+                                        radius = 2.4f * scaleFactor,
+                                        rotationDeg = auraRotation * 0.6f,
+                                        color = electricPrimary,
+                                        alpha = cursorAnimAlpha
+                                    )
+                                    drawCircle(color = electricGold.copy(alpha = cursorAnimAlpha), radius = 1.05f * scaleFactor, center = tipStarCenter)
+                                } else if (isFormTwo) {
                                     // VIP Form II: Armored Sovereign Electro-Gauntlet Pointer
                                     val gauntlet = Path().apply {
                                         moveTo(xPx, yPx)
@@ -4441,9 +5747,9 @@ private fun PcCursorOverlay(
                             drawLine(outlineColor, Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(outlineColor, Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(outlineColor, Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(Color.White.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 1.6f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine((if (isFormThree) electricGold else Color.White).copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 1.6f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(electricPrimary.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine((if (isFormThree) accentEdge else electricGold).copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
                         }
 
                         CursorShape.MOVE -> {
@@ -4453,14 +5759,24 @@ private fun PcCursorOverlay(
                                 drawLine(outlineColor, Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
                                 drawLine(electricPrimary.copy(alpha = cursorAnimAlpha), Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
                                 drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                                drawCircle((if (isFormTwo) accentEdge else Color.White).copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx, yPx))
+                                if (isFormThree) {
+                                    drawFourPointStar(
+                                        center = Offset(xPx, yPx),
+                                        radius = 2.8f * scaleFactor,
+                                        rotationDeg = auraRotation * 0.5f,
+                                        color = accentEdge,
+                                        alpha = cursorAnimAlpha
+                                    )
+                                } else {
+                                    drawCircle((if (isFormTwo) accentEdge else Color.White).copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx, yPx))
+                                }
                             }
                         }
 
                         CursorShape.RESIZE -> {
                             val d = 7.5f * scaleFactor
                             drawLine(outlineColor, Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 3.6f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine((if (isFormThree) accentEdge else electricGold).copy(alpha = cursorAnimAlpha), Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
                             drawCircle(electricPrimary.copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx - d, yPx - d))
                             drawCircle(electricGold.copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx + d, yPx + d))
                         }

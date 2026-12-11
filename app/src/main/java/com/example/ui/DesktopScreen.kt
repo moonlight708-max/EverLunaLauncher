@@ -154,6 +154,7 @@ fun DesktopScreen(
         shockwaveHost.originYpx = shockwaveEvent.originYpx
         shockwaveHost.powerLevel = power
         shockwaveHost.isFormTwo = shockwaveEvent.isFormTwo
+        shockwaveHost.cursorForm = shockwaveEvent.cursorForm
         shockwaveHost.waveSpeedPxPerMs = maxRadius / waveDurationMs
         shockwaveHost.waveStartUptimeMs = startMs
         shockwaveHost.frameUptimeMs = startMs

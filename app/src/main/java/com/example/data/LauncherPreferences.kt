@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.core.stringSetPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
@@ -34,6 +35,7 @@ data class LauncherSettingsState(
     val desktopAndroidPackages: Set<String> = emptySet(),
     val isTrackpadEnabled: Boolean = true,
     val isCursorVisible: Boolean = true,
+    val cursorForm: Int = 1,
     val isCursorFormTwo: Boolean = false,
     val cursorAnimationEnabled: Boolean = true,
     val cursorSoundEnabled: Boolean = true,
@@ -61,6 +63,7 @@ class LauncherPreferences(private val context: Context) {
         val DESKTOP_PACKAGES = stringSetPreferencesKey("desktop_packages")
         val TRACKPAD_ENABLED = booleanPreferencesKey("trackpad_enabled")
         val CURSOR_VISIBLE = booleanPreferencesKey("cursor_visible")
+        val CURSOR_FORM = intPreferencesKey("cursor_form")
         val CURSOR_FORM_TWO = booleanPreferencesKey("cursor_form_two")
         val CURSOR_ANIMATION = booleanPreferencesKey("cursor_animation_enabled")
         val CURSOR_SOUND_ENABLED = booleanPreferencesKey("cursor_sound_enabled")
@@ -84,6 +87,9 @@ class LauncherPreferences(private val context: Context) {
             TaskbarAlignment.entries.firstOrNull { it.name == name }
         } ?: TaskbarAlignment.CENTER
 
+        val legacyFormTwo = prefs[Keys.CURSOR_FORM_TWO] ?: false
+        val resolvedCursorForm = (prefs[Keys.CURSOR_FORM] ?: if (legacyFormTwo) 2 else 1).coerceIn(1, 3)
+
         LauncherSettingsState(
             virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.55f).coerceIn(0.45f, 1.0f),
             wallpaperTheme = wallpaper,
@@ -99,7 +105,8 @@ class LauncherPreferences(private val context: Context) {
             desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet(),
             isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
             isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
-            isCursorFormTwo = prefs[Keys.CURSOR_FORM_TWO] ?: false,
+            cursorForm = resolvedCursorForm,
+            isCursorFormTwo = resolvedCursorForm == 2,
             cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
             cursorSoundEnabled = prefs[Keys.CURSOR_SOUND_ENABLED] ?: true,
             showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
@@ -179,8 +186,16 @@ class LauncherPreferences(private val context: Context) {
         context.launcherDataStore.edit { it[Keys.CURSOR_VISIBLE] = visible }
     }
 
+    suspend fun setCursorForm(form: Int) {
+        val clamped = form.coerceIn(1, 3)
+        context.launcherDataStore.edit { prefs ->
+            prefs[Keys.CURSOR_FORM] = clamped
+            prefs[Keys.CURSOR_FORM_TWO] = (clamped == 2)
+        }
+    }
+
     suspend fun setCursorFormTwo(enabled: Boolean) {
-        context.launcherDataStore.edit { it[Keys.CURSOR_FORM_TWO] = enabled }
+        setCursorForm(if (enabled) 2 else 1)
     }
 
     suspend fun setCursorAnimationEnabled(enabled: Boolean) {

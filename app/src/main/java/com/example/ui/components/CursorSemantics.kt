@@ -54,23 +54,48 @@ data class ShockwaveColorPalette(
  */
 fun shockwavePaletteForCharge(
     chargeLevel: Float,
-    isFormTwo: Boolean = false
+    isFormTwo: Boolean = false,
+    cursorForm: Int = if (isFormTwo) 2 else 1
 ): ShockwaveColorPalette {
     val c = chargeLevel.coerceIn(0f, 3.0f)
-    val basePrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
-    val baseSecondary = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
-    val baseCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
+    val basePrimary = when (cursorForm) {
+        3 -> Color(0xFF38F3FF)
+        2 -> Color(0xFFD500F9)
+        else -> Color(0xFF00E5FF)
+    }
+    val baseSecondary = when (cursorForm) {
+        3 -> Color(0xFFFF6EC7)
+        2 -> Color(0xFFFFD740)
+        else -> Color(0xFFFFD54F)
+    }
+    val baseCore = when (cursorForm) {
+        3 -> Color(0xFFFFDF73)
+        2 -> Color(0xFFFFF5E1)
+        else -> Color(0xFFFFF8D6)
+    }
 
-    val violet = if (isFormTwo) Color(0xFFFF1744) else Color(0xFFB388FF)
-    val magenta = if (isFormTwo) Color(0xFFFF6D00) else Color(0xFFFF4081)
+    val violet = when (cursorForm) {
+        3 -> Color(0xFFE040FB)
+        2 -> Color(0xFFFF1744)
+        else -> Color(0xFFB388FF)
+    }
+    val magenta = when (cursorForm) {
+        3 -> Color(0xFFFFD740)
+        2 -> Color(0xFFFF6D00)
+        else -> Color(0xFFFF4081)
+    }
     val paleViolet = Color(0xFFFCE4EC)
 
-    val crimson = if (isFormTwo) Color(0xFF00E5FF) else Color(0xFFFF1744)
-    val moltenGold = Color(0xFFFFAB00)
+    val crimson = when (cursorForm) {
+        3 -> Color(0xFFFF4081)
+        2 -> Color(0xFF00E5FF)
+        else -> Color(0xFFFF1744)
+    }
+    val moltenGold = if (cursorForm == 3) Color(0xFFFFE57F) else Color(0xFFFFAB00)
     val palePlasma = Color(0xFFE0F7FA)
 
     val supernovaCore = Color(0xFFFFEA00)
-    val solarCrimson = Color(0xFFFF3D00)
+    val solarCrimson = if (cursorForm == 3) Color(0xFFFF80AB) else Color(0xFFFF3D00)
 
     return when {
         c < 1.15f -> ShockwaveColorPalette(
@@ -115,6 +140,7 @@ data class ThunderShockwaveEvent(
     val originYpx: Float = 0f,
     val powerLevel: Float = 1f,
     val isFormTwo: Boolean = false,
+    val cursorForm: Int = if (isFormTwo) 2 else 1,
     val triggeredAtMs: Long = 0L
 )
 
@@ -127,6 +153,7 @@ class ThunderShockwaveHostState {
     var normalizedProgress by mutableFloatStateOf(0f)
     var powerLevel by mutableFloatStateOf(1f)
     var isFormTwo by mutableStateOf(false)
+    var cursorForm by mutableStateOf(1)
     var waveSpeedPxPerMs by mutableFloatStateOf(2.0f)
     var waveStartUptimeMs by mutableLongStateOf(0L)
     var frameUptimeMs by mutableLongStateOf(0L)
@@ -206,20 +233,21 @@ fun Modifier.thunderShockwaveReactive(
             if (surgeNorm >= 1f) return@drawWithContent
 
             val power = activeHost.powerLevel.coerceIn(1f, 3f)
-            val powerMult = 1f + (power - 1f) * 0.52f
-            val palette = shockwavePaletteForCharge(power, activeHost.isFormTwo)
+            val isGoddess = activeHost.cursorForm == 3
+            val powerMult = (1f + (power - 1f) * 0.52f) * (if (isGoddess) 1.18f else 1f)
+            val palette = shockwavePaletteForCharge(power, activeHost.isFormTwo, activeHost.cursorForm)
             val surgeAlpha = (sin(surgeNorm * PI).toFloat() * (1f - surgeNorm * 0.45f)).coerceIn(0f, 1f)
             if (surgeAlpha <= 0.01f) return@drawWithContent
 
             val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
-            val effectiveStrength = (intensity * powerMult).coerceIn(0.45f, 1.75f)
+            val effectiveStrength = (intensity * powerMult).coerceIn(0.45f, 1.90f)
 
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        palette.primary.copy(alpha = (surgeAlpha * 0.36f * effectiveStrength).coerceAtMost(0.74f)),
-                        palette.secondary.copy(alpha = (surgeAlpha * 0.30f * effectiveStrength).coerceAtMost(0.68f)),
-                        palette.core.copy(alpha = (surgeAlpha * 0.22f * effectiveStrength).coerceAtMost(0.54f))
+                        palette.primary.copy(alpha = (surgeAlpha * 0.36f * effectiveStrength).coerceAtMost(0.76f)),
+                        palette.secondary.copy(alpha = (surgeAlpha * 0.30f * effectiveStrength).coerceAtMost(0.70f)),
+                        palette.core.copy(alpha = (surgeAlpha * 0.24f * effectiveStrength).coerceAtMost(0.58f))
                     )
                 ),
                 cornerRadius = cr
@@ -232,7 +260,7 @@ fun Modifier.thunderShockwaveReactive(
                     )
                 ),
                 cornerRadius = cr,
-                style = Stroke(width = (2.1.dp.toPx() * effectiveStrength).coerceIn(1.2.dp.toPx(), 3.6.dp.toPx()))
+                style = Stroke(width = (2.1.dp.toPx() * effectiveStrength).coerceIn(1.2.dp.toPx(), 3.8.dp.toPx()))
             )
 
             val impactEdgeX = (size.width * 0.5f - (dx / dist) * size.width * 0.42f).coerceIn(2f, size.width - 2f)
@@ -248,5 +276,19 @@ fun Modifier.thunderShockwaveReactive(
                 radius = 2.2.dp.toPx() * effectiveStrength,
                 center = sparkPos
             )
+            if (isGoddess) {
+                val oppositeEdgeX = (size.width * 0.5f + (dx / dist) * size.width * 0.46f).coerceIn(2f, size.width - 2f)
+                val oppositeEdgeY = (size.height * 0.5f + (dy / dist) * size.height * 0.46f).coerceIn(2f, size.height - 2f)
+                drawLine(
+                    brush = Brush.linearGradient(
+                        colors = listOf(Color.White.copy(alpha = surgeAlpha * 0.90f), palette.primary.copy(alpha = surgeAlpha * 0.72f), palette.secondary.copy(alpha = surgeAlpha * 0.45f)),
+                        start = sparkPos,
+                        end = Offset(oppositeEdgeX, oppositeEdgeY)
+                    ),
+                    start = sparkPos,
+                    end = Offset(oppositeEdgeX, oppositeEdgeY),
+                    strokeWidth = 2.4.dp.toPx() * effectiveStrength
+                )
+            }
         }
 }
