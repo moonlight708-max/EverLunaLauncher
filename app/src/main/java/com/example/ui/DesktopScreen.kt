@@ -124,6 +124,7 @@ fun DesktopScreen(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
+    val beatTimeline by viewModel.beatTimeline.collectAsStateWithLifecycle()
 
     BackHandler(enabled = true) {
         when {
@@ -327,6 +328,8 @@ fun DesktopScreen(
                         if (musicState.isActiveSession && musicState.currentTrack != null) {
                             LobbyMusicWidget(
                                 musicState = musicState,
+                                beatTimeline = beatTimeline,
+                                readLivePositionMs = { viewModel.currentAudioPositionMs() },
                                 onTogglePlayPause = { viewModel.toggleMusicPlayPause() },
                                 onPrevious = { viewModel.previousMusicTrack() },
                                 onNext = { viewModel.nextMusicTrack() },
@@ -422,6 +425,8 @@ fun DesktopScreen(
                                 )
                                 PcAppType.MUSIC_PLAYER -> MusicPlayerApp(
                                     musicState = musicState,
+                                    beatTimeline = beatTimeline,
+                                    readLivePositionMs = { viewModel.currentAudioPositionMs() },
                                     hasStorageAccess = uiState.hasStorageAccess,
                                     onRequestStoragePermission = onRequestStoragePermission,
                                     onOpenThisPc = { viewModel.openApp(PcAppType.THIS_PC) },
@@ -821,6 +826,8 @@ private fun FontaineDesktopWidget(
 @Composable
 private fun LobbyMusicWidget(
     musicState: com.example.model.MusicPlaybackState,
+    beatTimeline: com.example.model.AudioBeatTimeline,
+    readLivePositionMs: () -> Long,
     onTogglePlayPause: () -> Unit,
     onPrevious: () -> Unit,
     onNext: () -> Unit,
@@ -829,6 +836,11 @@ private fun LobbyMusicWidget(
     modifier: Modifier = Modifier
 ) {
     val track = musicState.currentTrack ?: return
+    val liveBeat by com.example.ui.apps.rememberLiveBeatFrame(
+        isPlaying = musicState.isPlaying,
+        beatTimeline = beatTimeline,
+        readLivePositionMs = readLivePositionMs
+    )
     val progress = if (musicState.durationMs > 0L) {
         (musicState.positionMs.toFloat() / musicState.durationMs.toFloat()).coerceIn(0f, 1f)
     } else 0f
@@ -838,13 +850,17 @@ private fun LobbyMusicWidget(
         modifier = modifier
             .width(235.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(HydroGlassDark.copy(alpha = 0.78f))
-            .border(1.dp, HydroCyan.copy(alpha = 0.48f), RoundedCornerShape(14.dp))
+            .background(HydroGlassDark.copy(alpha = 0.82f))
+            .border(
+                width = (1f + liveBeat.beatHit * 0.7f).dp,
+                color = if (liveBeat.beatHit > 0.42f) RoyalGold.copy(alpha = 0.78f) else HydroCyan.copy(alpha = 0.48f),
+                shape = RoundedCornerShape(14.dp)
+            )
             .cursorOccluding()
             .padding(12.dp)
             .testTag("lobby_music_widget")
     ) {
-        // Header with Vinyl icon, Title, and prominent Close / Stop Music button
+        // Header with Beat-Reactive Vinyl icon, Title, and prominent Close / Stop Music button
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -852,8 +868,10 @@ private fun LobbyMusicWidget(
         ) {
             HydroVinylDisc(
                 isPlaying = musicState.isPlaying,
+                beatIntensity = liveBeat.beatHit,
+                bassIntensity = liveBeat.bass,
                 modifier = Modifier
-                    .size(30.dp)
+                    .size(32.dp)
                     .clickable(onClick = onOpenPlayer)
             )
             Column(
@@ -895,6 +913,17 @@ private fun LobbyMusicWidget(
                 )
             }
         }
+
+        // Compact Live Beat Wave Strip right inside Lobby Widget
+        com.example.ui.apps.HydroBeatWaveVisualizer(
+            beatFrame = liveBeat,
+            isPlaying = musicState.isPlaying,
+            barCount = 18,
+            compact = true,
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(22.dp)
+        )
 
         // Progress Bar + Time
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {

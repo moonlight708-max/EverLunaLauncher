@@ -195,3 +195,34 @@ data class MusicPlaybackState(
     val currentTrack: AudioTrack?
         get() = queue.getOrNull(currentIndex)
 }
+
+data class AudioBeatFrame(
+    val bass: Float = 0f,
+    val mid: Float = 0f,
+    val treble: Float = 0f,
+    val overall: Float = 0f,
+    val beatHit: Float = 0f
+)
+
+data class AudioBeatTimeline(
+    val trackPath: String = "",
+    val frameIntervalMs: Int = 40,
+    val frames: List<AudioBeatFrame> = emptyList()
+) {
+    fun sampleAt(positionMs: Long): AudioBeatFrame {
+        if (frames.isEmpty() || positionMs < 0L) return AudioBeatFrame()
+        val exact = positionMs.toFloat() / frameIntervalMs.toFloat()
+        val idx0 = exact.toInt().coerceIn(0, frames.lastIndex)
+        val idx1 = (idx0 + 1).coerceAtMost(frames.lastIndex)
+        val frac = (exact - idx0).coerceIn(0f, 1f)
+        val f0 = frames[idx0]
+        val f1 = frames[idx1]
+        return AudioBeatFrame(
+            bass = f0.bass + (f1.bass - f0.bass) * frac,
+            mid = f0.mid + (f1.mid - f0.mid) * frac,
+            treble = f0.treble + (f1.treble - f0.treble) * frac,
+            overall = f0.overall + (f1.overall - f0.overall) * frac,
+            beatHit = maxOf(f0.beatHit * (1f - frac * 0.45f), f1.beatHit * frac)
+        )
+    }
+}

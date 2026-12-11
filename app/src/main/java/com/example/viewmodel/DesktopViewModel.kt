@@ -7,9 +7,11 @@ import android.media.MediaPlayer
 import android.net.Uri
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import com.example.data.AudioBeatAnalyzer
 import com.example.data.LauncherPreferences
 import com.example.data.LauncherSettingsState
 import com.example.data.SystemRepository
+import com.example.model.AudioBeatTimeline
 import com.example.model.AudioTrack
 import com.example.model.ClipboardFileOp
 import com.example.model.DesktopShortcut
@@ -92,8 +94,12 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     private val _musicState = MutableStateFlow(MusicPlaybackState())
     val musicState: StateFlow<MusicPlaybackState> = _musicState.asStateFlow()
 
+    private val _beatTimeline = MutableStateFlow(AudioBeatTimeline())
+    val beatTimeline: StateFlow<AudioBeatTimeline> = _beatTimeline.asStateFlow()
+
     private var musicPlayer: MediaPlayer? = null
     private var musicProgressJob: Job? = null
+    private var beatAnalysisJob: Job? = null
 
     private var topZIndex = 10
 
@@ -700,6 +706,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         val index = queue.indexOfFirst { it.path == track.path }.let { if (it >= 0) it else 0 }
 
         releaseMusicPlayerOnly()
+        startBeatAnalysisForTrack(track.path)
         val vol = _musicState.value.volume
 
         runCatching {
@@ -844,7 +851,32 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         _musicState.update { it.copy(volume = clamped) }
     }
 
+    fun currentAudioPositionMs(): Long {
+        val mp = musicPlayer
+        if (mp != null) {
+            val pos = runCatching { mp.currentPosition.toLong() }.getOrNull()
+            if (pos != null && pos >= 0L) return pos
+        }
+        return _musicState.value.positionMs
+    }
+
+    private fun startBeatAnalysisForTrack(path: String) {
+        if (_beatTimeline.value.trackPath == path && _beatTimeline.value.frames.isNotEmpty()) return
+        beatAnalysisJob?.cancel()
+        _beatTimeline.value = AudioBeatTimeline(trackPath = path)
+        beatAnalysisJob = viewModelScope.launch(Dispatchers.IO) {
+            AudioBeatAnalyzer.analyzeTrackProgressive(path) { updated ->
+                if (_musicState.value.currentTrack?.path == path) {
+                    _beatTimeline.value = updated
+                }
+            }
+        }
+    }
+
     fun stopAndDismissMusic() {
+        beatAnalysisJob?.cancel()
+        beatAnalysisJob = null
+        _beatTimeline.value = AudioBeatTimeline()
         releaseMusicPlayerOnly()
         _musicState.update {
             it.copy(
@@ -874,7 +906,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                         )
                     }
                 }
-                delay(300L)
+                delay(120L)
             }
         }
     }
@@ -893,6 +925,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
 
     override fun onCleared() {
         super.onCleared()
+        beatAnalysisJob?.cancel()
         releaseMusicPlayerOnly()
     }
 }
