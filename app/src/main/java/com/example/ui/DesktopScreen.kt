@@ -840,7 +840,7 @@ private fun LobbyMusicWidget(
     modifier: Modifier = Modifier
 ) {
     val track = musicState.currentTrack ?: return
-    val liveBeat by com.example.ui.apps.rememberLiveBeatFrame(
+    val beatState = com.example.ui.apps.rememberLiveBeatFrame(
         isPlaying = musicState.isPlaying,
         beatTimeline = beatTimeline,
         readLivePositionMs = readLivePositionMs
@@ -856,8 +856,8 @@ private fun LobbyMusicWidget(
             .clip(RoundedCornerShape(14.dp))
             .background(HydroGlassDark.copy(alpha = 0.82f))
             .border(
-                width = (1f + liveBeat.beatHit * 0.7f).dp,
-                color = if (liveBeat.beatHit > 0.42f) RoyalGold.copy(alpha = 0.78f) else HydroCyan.copy(alpha = 0.48f),
+                width = 1.dp,
+                color = HydroCyan.copy(alpha = 0.48f),
                 shape = RoundedCornerShape(14.dp)
             )
             .cursorOccluding()
@@ -872,8 +872,7 @@ private fun LobbyMusicWidget(
         ) {
             HydroVinylDisc(
                 isPlaying = musicState.isPlaying,
-                beatIntensity = liveBeat.beatHit,
-                bassIntensity = liveBeat.bass,
+                beatState = beatState,
                 modifier = Modifier
                     .size(32.dp)
                     .clickable(onClick = onOpenPlayer)
@@ -920,7 +919,7 @@ private fun LobbyMusicWidget(
 
         // Compact Live Beat Wave Strip right inside Lobby Widget
         com.example.ui.apps.HydroBeatWaveVisualizer(
-            beatFrame = liveBeat,
+            beatState = beatState,
             isPlaying = musicState.isPlaying,
             barCount = 18,
             compact = true,

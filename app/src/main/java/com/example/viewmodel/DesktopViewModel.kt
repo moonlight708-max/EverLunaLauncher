@@ -5,6 +5,7 @@ import android.content.Intent
 import android.media.AudioAttributes
 import android.media.MediaPlayer
 import android.net.Uri
+import android.os.SystemClock
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.AudioBeatAnalyzer
@@ -44,6 +45,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.UUID
+import kotlin.math.abs
 
 data class ContextMenuState(
     val visible: Boolean = false,
@@ -101,6 +103,9 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     private var musicPlayer: MediaPlayer? = null
     private var musicProgressJob: Job? = null
     private var beatAnalysisJob: Job? = null
+    @Volatile private var syncedAudioPosMs: Long = 0L
+    @Volatile private var syncedAudioRealtimeMs: Long = 0L
+    @Volatile private var syncedIsPlaying: Boolean = false
 
     private var topZIndex = 10
 
@@ -842,6 +847,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 setOnPreparedListener { player ->
                     val totalDur = player.duration.toLong().coerceAtLeast(track.durationMs)
                     player.start()
+                    anchorAudioClock(0L, playing = true)
                     _musicState.update {
                         it.copy(
                             queue = queue,
@@ -910,10 +916,14 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         }
         runCatching {
             if (mp.isPlaying) {
+                val curPos = runCatching { mp.currentPosition.toLong() }.getOrDefault(currentAudioPositionMs())
                 mp.pause()
-                _musicState.update { it.copy(isPlaying = false) }
+                anchorAudioClock(curPos, playing = false)
+                _musicState.update { it.copy(isPlaying = false, positionMs = curPos.coerceAtLeast(0L)) }
             } else {
+                val curPos = runCatching { mp.currentPosition.toLong() }.getOrDefault(_musicState.value.positionMs)
                 mp.start()
+                anchorAudioClock(curPos, playing = true)
                 _musicState.update { it.copy(isPlaying = true, isActiveSession = true) }
                 startMusicProgressLoop()
             }
@@ -944,9 +954,12 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun seekMusicTo(posMs: Long) {
+        val clamped = posMs.coerceAtLeast(0L)
         runCatching {
-            musicPlayer?.seekTo(posMs.toInt())
-            _musicState.update { it.copy(positionMs = posMs.coerceAtLeast(0L)) }
+            musicPlayer?.seekTo(clamped.toInt())
+            val playingNow = runCatching { musicPlayer?.isPlaying }.getOrNull() == true
+            anchorAudioClock(clamped, playing = playingNow)
+            _musicState.update { it.copy(positionMs = clamped) }
         }
     }
 
@@ -971,13 +984,16 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         _musicState.update { it.copy(volume = clamped) }
     }
 
+    private fun anchorAudioClock(posMs: Long, playing: Boolean) {
+        syncedAudioPosMs = posMs.coerceAtLeast(0L)
+        syncedAudioRealtimeMs = SystemClock.elapsedRealtime()
+        syncedIsPlaying = playing
+    }
+
     fun currentAudioPositionMs(): Long {
-        val mp = musicPlayer
-        if (mp != null) {
-            val pos = runCatching { mp.currentPosition.toLong() }.getOrNull()
-            if (pos != null && pos >= 0L) return pos
-        }
-        return _musicState.value.positionMs
+        if (!syncedIsPlaying) return syncedAudioPosMs
+        val elapsed = (SystemClock.elapsedRealtime() - syncedAudioRealtimeMs).coerceAtLeast(0L)
+        return (syncedAudioPosMs + elapsed).coerceAtLeast(0L)
     }
 
     private fun startBeatAnalysisForTrack(path: String) {
@@ -1016,17 +1032,29 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             while (true) {
                 val mp = musicPlayer
                 if (mp != null && runCatching { mp.isPlaying }.getOrDefault(false)) {
-                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L)
+                    val pos = runCatching { mp.currentPosition.toLong() }.getOrDefault(0L).coerceAtLeast(0L)
                     val dur = runCatching { mp.duration.toLong() }.getOrDefault(0L)
+                    val nowRt = SystemClock.elapsedRealtime()
+                    val extrapolated = syncedAudioPosMs + (nowRt - syncedAudioRealtimeMs)
+                    val drift = pos - extrapolated
+                    if (!syncedIsPlaying || abs(drift) > 42L) {
+                        syncedAudioPosMs = pos
+                        syncedAudioRealtimeMs = nowRt
+                    } else if (abs(drift) > 6L) {
+                        // Gentle phase-locked correction without visual stutter
+                        syncedAudioPosMs = extrapolated + (drift / 3L)
+                        syncedAudioRealtimeMs = nowRt
+                    }
+                    syncedIsPlaying = true
                     _musicState.update {
                         it.copy(
-                            positionMs = pos.coerceAtLeast(0L),
+                            positionMs = pos,
                             durationMs = if (dur > 0L) dur else it.durationMs,
                             isPlaying = true
                         )
                     }
                 }
-                delay(120L)
+                delay(60L)
             }
         }
     }
@@ -1034,6 +1062,9 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     private fun releaseMusicPlayerOnly() {
         musicProgressJob?.cancel()
         musicProgressJob = null
+        syncedIsPlaying = false
+        syncedAudioPosMs = 0L
+        syncedAudioRealtimeMs = 0L
         runCatching {
             musicPlayer?.stop()
         }

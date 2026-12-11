@@ -23,7 +23,7 @@ import kotlin.math.sqrt
  */
 object AudioBeatAnalyzer {
 
-    private const val FRAME_INTERVAL_MS = 25
+    private const val FRAME_INTERVAL_MS = 16
 
     suspend fun analyzeTrackProgressive(
         filePath: String,
@@ -118,36 +118,36 @@ object AudioBeatAnalyzer {
                 val rawOverall = (sqrt(sumOverallSq / n).toFloat() * 0.62f) + (peakSample * 0.38f)
 
                 // Slow ceiling preserves quiet-verse vs heavy-chorus contrast instead of compressing everything flat
-                slowTrackPeak = (slowTrackPeak * 0.9993f).coerceAtLeast(rawOverall).coerceIn(0.16f, 1.0f)
-                val gain = (0.90f / slowTrackPeak).coerceIn(0.85f, 2.05f)
+                slowTrackPeak = (slowTrackPeak * 0.9996f).coerceAtLeast(rawOverall).coerceIn(0.16f, 1.0f)
+                val gain = (0.92f / slowTrackPeak).coerceIn(0.85f, 2.05f)
 
-                // Dynamic contrast shaping (exponent > 1 keeps soft sections gentle & makes loud drops punch higher)
-                val bassLinear = (rawBass * gain * 1.48f).coerceIn(0f, 1.25f)
+                // Dynamic contrast shaping (higher exponent keeps sustained parts calm & makes kicks jump out)
+                val bassLinear = (rawBass * gain * 1.46f).coerceIn(0f, 1.25f)
                 val midLinear = (rawMid * gain * 1.38f).coerceIn(0f, 1.2f)
-                val trebleLinear = (rawTreble * gain * 1.80f).coerceIn(0f, 1.25f)
+                val trebleLinear = (rawTreble * gain * 1.82f).coerceIn(0f, 1.25f)
                 val overallLinear = (rawOverall * gain).coerceIn(0f, 1.2f)
 
-                val bassNorm = bassLinear.coerceAtMost(1f).pow(1.38f).coerceIn(0f, 1f)
-                val midNorm = midLinear.coerceAtMost(1f).pow(1.22f).coerceIn(0f, 1f)
-                val trebleNorm = trebleLinear.coerceAtMost(1f).pow(1.18f).coerceIn(0f, 1f)
-                val overallNorm = overallLinear.coerceAtMost(1f).pow(1.32f).coerceIn(0f, 1f)
+                val bassNorm = bassLinear.coerceAtMost(1f).pow(1.52f).coerceIn(0f, 1f)
+                val midNorm = midLinear.coerceAtMost(1f).pow(1.28f).coerceIn(0f, 1f)
+                val trebleNorm = trebleLinear.coerceAtMost(1f).pow(1.22f).coerceIn(0f, 1f)
+                val overallNorm = overallLinear.coerceAtMost(1f).pow(1.38f).coerceIn(0f, 1f)
 
-                // Spectral flux transient onset detection on BOTH sub-bass kick and snare/clap punch
-                val bassJump = (rawBass - prevRawBass * 0.90f).coerceAtLeast(0f)
-                val midJump = (rawMid - prevRawMid * 0.92f).coerceAtLeast(0f)
-                val overallJump = (rawOverall - prevRawOverall * 0.90f).coerceAtLeast(0f)
+                // Spectral flux transient onset detection on sub-bass kick and snare/clap hits
+                val bassJump = (rawBass - prevRawBass * 0.92f).coerceAtLeast(0f)
+                val midJump = (rawMid - prevRawMid * 0.93f).coerceAtLeast(0f)
+                val overallJump = (rawOverall - prevRawOverall * 0.92f).coerceAtLeast(0f)
 
-                rollingBassFluxAvg = rollingBassFluxAvg * 0.86f + rawBass * 0.14f
-                rollingMidFluxAvg = rollingMidFluxAvg * 0.86f + rawMid * 0.14f
+                rollingBassFluxAvg = rollingBassFluxAvg * 0.88f + rawBass * 0.12f
+                rollingMidFluxAvg = rollingMidFluxAvg * 0.88f + rawMid * 0.12f
 
-                val kickImpulse = ((rawBass - rollingBassFluxAvg * 1.06f).coerceAtLeast(0f) * gain * 2.8f) +
-                    (bassJump * gain * 3.6f)
-                val snareImpulse = ((rawMid - rollingMidFluxAvg * 1.12f).coerceAtLeast(0f) * gain * 2.1f) +
-                    (midJump * gain * 2.4f)
-                val loudnessGate = (overallNorm * 1.15f).coerceIn(0.12f, 1.0f)
+                val kickImpulse = ((rawBass - rollingBassFluxAvg * 1.04f).coerceAtLeast(0f) * gain * 3.2f) +
+                    (bassJump * gain * 4.4f)
+                val snareImpulse = ((rawMid - rollingMidFluxAvg * 1.10f).coerceAtLeast(0f) * gain * 2.2f) +
+                    (midJump * gain * 2.8f)
+                val loudnessGate = (overallNorm * 1.25f).coerceIn(0.10f, 1.0f)
 
-                val rawBeatHit = ((kickImpulse * 0.72f + snareImpulse * 0.34f + overallJump * gain * 1.6f) * loudnessGate) +
-                    (if (bassNorm > 0.72f) (bassNorm - 0.72f) * 1.1f else 0f)
+                val rawBeatHit = ((kickImpulse * 0.76f + snareImpulse * 0.32f + overallJump * gain * 1.8f) * loudnessGate) +
+                    (if (bassNorm > 0.74f) (bassNorm - 0.74f) * 1.15f else 0f)
                 val beatHit = rawBeatHit.coerceIn(0f, 1f)
 
                 prevRawBass = rawBass
@@ -291,7 +291,8 @@ object AudioBeatAnalyzer {
                         }
                         codec.releaseOutputBuffer(outIdx, false)
 
-                        if (rawFrames.size - lastPublishCount >= 14) {
+                        val publishStep = if (rawFrames.size < 120) 10 else 36
+                        if (rawFrames.size - lastPublishCount >= publishStep) {
                             lastPublishCount = rawFrames.size
                             onTimelineUpdate(
                                 AudioBeatTimeline(

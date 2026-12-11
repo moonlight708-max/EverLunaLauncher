@@ -206,7 +206,7 @@ data class AudioBeatFrame(
 
 data class AudioBeatTimeline(
     val trackPath: String = "",
-    val frameIntervalMs: Int = 25,
+    val frameIntervalMs: Int = 16,
     val frames: List<AudioBeatFrame> = emptyList()
 ) {
     fun sampleAt(positionMs: Long): AudioBeatFrame {
@@ -217,17 +217,12 @@ data class AudioBeatTimeline(
         val frac = (exact - idx0).coerceIn(0f, 1f)
         val f0 = frames[idx0]
         val f1 = frames[idx1]
-        val prevIdx = (idx0 - 1).coerceAtLeast(0)
-        val peakHit = maxOf(
-            f0.beatHit + (f1.beatHit - f0.beatHit) * frac,
-            frames[prevIdx].beatHit * 0.72f
-        )
         return AudioBeatFrame(
             bass = f0.bass + (f1.bass - f0.bass) * frac,
             mid = f0.mid + (f1.mid - f0.mid) * frac,
             treble = f0.treble + (f1.treble - f0.treble) * frac,
             overall = f0.overall + (f1.overall - f0.overall) * frac,
-            beatHit = peakHit.coerceIn(0f, 1f)
+            beatHit = (f0.beatHit + (f1.beatHit - f0.beatHit) * frac).coerceIn(0f, 1f)
         )
     }
 }
