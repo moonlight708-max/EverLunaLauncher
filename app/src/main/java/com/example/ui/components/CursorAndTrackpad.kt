@@ -47,6 +47,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Mouse
@@ -82,6 +83,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.rotate
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.graphicsLayer
@@ -218,11 +220,10 @@ private object CursorClickAudioEngine {
                 doubleStrike = true,
                 echoTapsMs = listOf(125.0, 290.0, 510.0, 790.0, 1120.0),
                 decayRate = 1.65,
-                crackIntensity = 1.38,
-                rumbleIntensity = 1.72,
+                crackIntensity = 1.42,
+                rumbleIntensity = 1.78,
                 amplitude = 0.93,
-                seedOffset = 2029,
-                fireRoarIntensity = 0.45
+                seedOffset = 2029
             )
         )
     }
@@ -235,13 +236,20 @@ private object CursorClickAudioEngine {
                 doubleStrike = true,
                 echoTapsMs = listOf(105.0, 240.0, 430.0, 680.0, 990.0, 1340.0),
                 decayRate = 1.35,
-                crackIntensity = 1.65,
-                rumbleIntensity = 2.05,
+                crackIntensity = 1.68,
+                rumbleIntensity = 2.08,
                 amplitude = 0.97,
-                seedOffset = 3371,
-                fireRoarIntensity = 0.85
+                seedOffset = 3371
             )
         )
+    }
+
+    private val formTransformTo2Track: AudioTrack? by lazy {
+        createStaticTrack(buildFormTransformSamples(toFormTwo = true, seedOffset = 4111))
+    }
+
+    private val formTransformTo1Track: AudioTrack? by lazy {
+        createStaticTrack(buildFormTransformSamples(toFormTwo = false, seedOffset = 4777))
     }
 
     private val tier1ReadyTrack: AudioTrack? by lazy {
@@ -256,11 +264,45 @@ private object CursorClickAudioEngine {
         createStaticTrack(buildChargeReadySamples(baseHz = 1860.0, endHz = 2920.0, seedOffset = 991))
     }
 
-    private val chargeExecutor = Executors.newSingleThreadExecutor()
-    private val chargeStateLock = Any()
-    @Volatile private var isChargingActive = false
-    @Volatile private var liveChargeLevel = 0f
-    private var chargeStreamRunning = false
+    private fun buildFormTransformSamples(
+        toFormTwo: Boolean,
+        seedOffset: Int
+    ): ShortArray {
+        val baseThunder = buildRealisticThunderSamples(
+            durationMs = 1180,
+            hasPreLeader = true,
+            doubleStrike = true,
+            echoTapsMs = listOf(120.0, 285.0, 520.0, 780.0),
+            decayRate = 2.15,
+            crackIntensity = 1.15,
+            rumbleIntensity = 1.48,
+            amplitude = 0.78,
+            seedOffset = seedOffset
+        )
+        val count = baseThunder.size
+        val out = ShortArray(count)
+        // Layer a crystalline celestial bell chord over the thunderclap awakening
+        val freqs = if (toFormTwo) {
+            listOf(329.63, 493.88, 659.25, 987.77) // Sovereign E5-B5-E6-B6 power shimmer
+        } else {
+            listOf(392.00, 587.33, 783.99, 1174.66) // Storm G5-D6-G6 bright chime
+        }
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val norm = i.toDouble() / count.toDouble()
+            val bellEnv = ((norm - 0.05).coerceAtLeast(0.0) / 0.08).coerceIn(0.0, 1.0) * exp(-norm * 3.4)
+            var chord = 0.0
+            freqs.forEachIndexed { idx, f ->
+                val weight = 1.0 / (1.0 + idx * 0.45)
+                chord += sin(2.0 * PI * f * t) * weight * 0.14
+            }
+            val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.86 + chord * bellEnv
+            out[i] = (tanh(mixed * 1.12) * 0.90 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+        return out
+    }
 
     private fun buildChargeReadySamples(
         baseHz: Double = 1180.0,
@@ -310,8 +352,7 @@ private object CursorClickAudioEngine {
         crackIntensity: Double,
         rumbleIntensity: Double,
         amplitude: Double,
-        seedOffset: Int,
-        fireRoarIntensity: Double = 0.0
+        seedOffset: Int
     ): ShortArray {
         val count = (SAMPLE_RATE * durationMs) / 1000
         val out = ShortArray(count)
@@ -372,14 +413,7 @@ private object CursorClickAudioEngine {
             val swellMod = 0.72 + 0.28 * sin(tMs * 0.042 + seedOffset) * sin(tMs * 0.019)
             val baseRumble = (lpDeep * 2.1 + lpMid * 1.15 + subBassAcc * 1.8) * mainBoomEnv * swellMod * rumbleIntensity
 
-            // Blazing inferno roar + sizzling fire pops on high-tier shockwave blasts
-            val fireSizzle = if (fireRoarIntensity > 0.01 && dtMain >= 0.0) {
-                val fireEnv = ((dtMain / 25.0).coerceIn(0.0, 1.0)) * exp(-norm * 1.65)
-                val emberPop = if (((i * 17 + seedOffset) and 511) < 12) 1.85 else 0.35
-                (lpMid * 0.95 + lpCrack * 0.55 + hpAir * 0.22 * emberPop) * fireEnv * fireRoarIntensity
-            } else 0.0
-
-            rawBuf[i] = clapCrunch + baseRumble + fireSizzle
+            rawBuf[i] = clapCrunch + baseRumble
         }
 
         // Layer delayed rolling thunder echoes from distant cloud reflections
@@ -449,104 +483,6 @@ private object CursorClickAudioEngine {
         }
     }
 
-    fun updateSkillChargeAudio(active: Boolean, chargeLevel: Float) {
-        liveChargeLevel = chargeLevel.coerceIn(0f, 3.0f)
-        if (!active) {
-            isChargingActive = false
-            return
-        }
-        isChargingActive = true
-        synchronized(chargeStateLock) {
-            if (chargeStreamRunning) return
-            chargeStreamRunning = true
-        }
-        chargeExecutor.execute {
-            var streamTrack: AudioTrack? = null
-            try {
-                val minBufBytes = AudioTrack.getMinBufferSize(
-                    SAMPLE_RATE,
-                    AudioFormat.CHANNEL_OUT_MONO,
-                    AudioFormat.ENCODING_PCM_16BIT
-                ).coerceAtLeast(2048)
-                val attrsBuilder = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_MEDIA)
-                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                    attrsBuilder.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
-                }
-                streamTrack = AudioTrack.Builder()
-                    .setAudioAttributes(attrsBuilder.build())
-                    .setAudioFormat(
-                        AudioFormat.Builder()
-                            .setSampleRate(SAMPLE_RATE)
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build()
-                    )
-                    .setTransferMode(AudioTrack.MODE_STREAM)
-                    .setBufferSizeInBytes(minBufBytes * 2)
-                    .build()
-
-                if (streamTrack.state != AudioTrack.STATE_INITIALIZED) return@execute
-                streamTrack.play()
-
-                val chunkSamples = 512
-                val pcm = ShortArray(chunkSamples)
-                var phase1 = 0.0
-                var phase2 = 0.0
-                var lfoPhase = 0.0
-                var smoothCharge = liveChargeLevel.toDouble()
-                var sampleIdx = 0
-                var lpCrackle = 0.0
-                var prevNoise = 0.0
-
-                while (isChargingActive) {
-                    val target = liveChargeLevel.toDouble()
-                    for (i in 0 until chunkSamples) {
-                        smoothCharge += (target - smoothCharge) * 0.004
-                        val c = smoothCharge.coerceIn(0.0, 3.0)
-                        val rampIn = (sampleIdx / (SAMPLE_RATE * 0.045)).coerceIn(0.0, 1.0)
-                        // Rising Tesla coil pitch + high-voltage LFO pulse as charge climbs 0..300%
-                        val baseHz = 118.0 + c * 145.0 + (c * c) * 18.0
-                        val pulseRateHz = 7.0 + c * 6.5
-                        phase1 = (phase1 + 2.0 * PI * baseHz / SAMPLE_RATE) % (2.0 * PI)
-                        phase2 = (phase2 + 2.0 * PI * (baseHz * 2.01) / SAMPLE_RATE) % (2.0 * PI)
-                        lfoPhase = (lfoPhase + 2.0 * PI * pulseRateHz / SAMPLE_RATE) % (2.0 * PI)
-
-                        val hum = sin(phase1) * 0.45 + sin(phase2) * 0.28 + sin(phase1 * 3.0) * (0.14 + c * 0.06)
-                        val n = deterministicNoise(sampleIdx, 409)
-                        lpCrackle += 0.22 * (n - lpCrackle)
-                        val spark = n - prevNoise
-                        prevNoise = n
-
-                        // Crackle bursts get denser and sharper at higher charge tiers
-                        val snapGate = if (((sampleIdx * 13 + (c * 100).toInt()) and 255) < (14 + (c * 22).toInt())) 1.75 else 0.35
-                        val arcNoise = (lpCrackle * 0.42 + spark * 0.34) * snapGate * (0.35 + c * 0.30)
-                        val lfoMod = 0.78 + 0.22 * sin(lfoPhase)
-                        val gain = (0.28 + c * 0.14).coerceAtMost(0.68)
-                        val sig = tanh((hum * lfoMod + arcNoise) * (1.1 + c * 0.25)) * rampIn * gain
-                        pcm[i] = (sig * Short.MAX_VALUE).toInt()
-                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-                            .toShort()
-                        sampleIdx++
-                    }
-                    streamTrack.write(pcm, 0, chunkSamples)
-                }
-            } catch (_: Throwable) {
-                // Ignore audio interruption cleanly
-            } finally {
-                runCatching {
-                    streamTrack?.pause()
-                    streamTrack?.flush()
-                    streamTrack?.release()
-                }
-                synchronized(chargeStateLock) {
-                    chargeStreamRunning = false
-                }
-            }
-        }
-    }
-
     fun playLeftClick() {
         if (leftTracks.isEmpty()) return
         val idx = leftSlot % leftTracks.size
@@ -559,6 +495,8 @@ private object CursorClickAudioEngine {
     fun playTrackpadSummon() = triggerTrack(summonTrack)
 
     fun playTrackpadDismiss() = triggerTrack(dismissTrack)
+
+    fun playFormTransform(toFormTwo: Boolean) = triggerTrack(if (toFormTwo) formTransformTo2Track else formTransformTo1Track)
 
     fun playChargeTierUp(tier: Int) {
         when (tier) {
@@ -693,6 +631,7 @@ fun CursorAndTrackpadLayer(
     desktopRootView: ViewGroup?,
     onToggleTrackpad: (Boolean) -> Unit,
     onResizeTrackpad: (Float, Float) -> Unit,
+    onToggleFormTwo: (Boolean) -> Unit = {},
     onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
@@ -716,13 +655,8 @@ fun CursorAndTrackpadLayer(
         val shockwaveFxProgress = remember { Animatable(1f) }
         var shockwaveFxToken by remember { mutableIntStateOf(0) }
         var shockwavePowerLevel by remember { mutableFloatStateOf(1f) }
+        var shockwaveIsFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
         var shockwaveAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
-
-        DisposableEffect(Unit) {
-            onDispose {
-                CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
-            }
-        }
 
         // Trackpad floating position in dp
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
@@ -745,10 +679,63 @@ fun CursorAndTrackpadLayer(
         var cursorFxToken by remember { mutableIntStateOf(0) }
         var cursorFxAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
 
-        // Keep pad inside screen bounds (all 4 edges 0..max, allowing placement right down to the taskbar/Wi-Fi/Battery edge)
+        // Thunder Eyes Form I <-> Form II Awakening Transformation state
+        var hasInitializedFormToggle by remember { mutableStateOf(false) }
+        var lastKnownFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
+        val eyesTransformProgress = remember { Animatable(1f) }
+        var eyesFxToken by remember { mutableIntStateOf(0) }
+        var eyesToFormTwo by remember { mutableStateOf(settings.isCursorFormTwo) }
+
+        // Keep pad inside screen bounds
         LaunchedEffect(screenWidthDp, screenHeightDp, settings.trackpadWidthDp, settings.trackpadHeightDp) {
             padXDp = padXDp.coerceIn(0f, (screenWidthDp - settings.trackpadWidthDp).coerceAtLeast(0f))
             padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
+        }
+
+        // Orchestrate VIP Form Awakening with Thunder Eyes FX
+        LaunchedEffect(settings.isCursorFormTwo) {
+            if (!hasInitializedFormToggle) {
+                hasInitializedFormToggle = true
+                lastKnownFormTwo = settings.isCursorFormTwo
+                return@LaunchedEffect
+            }
+            if (lastKnownFormTwo == settings.isCursorFormTwo) return@LaunchedEffect
+            lastKnownFormTwo = settings.isCursorFormTwo
+
+            eyesToFormTwo = settings.isCursorFormTwo
+            eyesFxToken++
+            if (settings.cursorSoundEnabled) {
+                CursorClickAudioEngine.playFormTransform(settings.isCursorFormTwo)
+            }
+            if (settings.cursorAnimationEnabled) {
+                launch {
+                    eyesTransformProgress.snapTo(0f)
+                    eyesTransformProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = 1380, easing = LinearEasing)
+                    )
+                }
+                if (settings.isTrackpadEnabled) {
+                    launch {
+                        trackpadPresence.snapTo(0.84f)
+                        trackpadPresence.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.45f, stiffness = 340f)
+                        )
+                    }
+                }
+                if (shouldShowCursor) {
+                    launch {
+                        cursorPresence.snapTo(0.68f)
+                        cursorPresence.animateTo(
+                            targetValue = 1f,
+                            animationSpec = spring(dampingRatio = 0.42f, stiffness = 360f)
+                        )
+                    }
+                }
+            } else {
+                eyesTransformProgress.snapTo(1f)
+            }
         }
 
         // Orchestrate trackpad appear/vanish animation, screen-wide storm portal FX, and thunder audio
@@ -779,7 +766,7 @@ fun CursorAndTrackpadLayer(
                     trackpadScreenFxProgress.snapTo(0f)
                     trackpadScreenFxProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = if (appearing) 720 else 520, easing = LinearEasing)
+                        animationSpec = tween(durationMillis = if (appearing) 780 else 560, easing = LinearEasing)
                     )
                 }
             } else {
@@ -796,7 +783,7 @@ fun CursorAndTrackpadLayer(
                 delay(75L)
                 trackpadPresence.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 310f)
+                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 310f)
                 )
             } else {
                 trackpadPresence.animateTo(
@@ -826,7 +813,7 @@ fun CursorAndTrackpadLayer(
                     cursorScreenFxProgress.snapTo(0f)
                     cursorScreenFxProgress.animateTo(
                         targetValue = 1f,
-                        animationSpec = tween(durationMillis = if (shouldShowCursor) 760 else 920, easing = LinearEasing)
+                        animationSpec = tween(durationMillis = if (shouldShowCursor) 820 else 960, easing = LinearEasing)
                     )
                 }
             } else {
@@ -843,7 +830,7 @@ fun CursorAndTrackpadLayer(
                 delay(85L)
                 cursorPresence.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 340f)
+                    animationSpec = spring(dampingRatio = 0.48f, stiffness = 340f)
                 )
             } else {
                 cursorPresence.animateTo(
@@ -862,6 +849,11 @@ fun CursorAndTrackpadLayer(
             }
         }
 
+        val padCenterPxNow = Offset(
+            x = (padXDp + settings.trackpadWidthDp * 0.5f) * density.density,
+            y = (padYDp + settings.trackpadHeightDp * 0.5f) * density.density
+        )
+
         if (settings.isTrackpadEnabled || trackpadPresence.value > 0.015f) {
             VirtualTrackpadOverlay(
                 xDp = padXDp,
@@ -873,6 +865,7 @@ fun CursorAndTrackpadLayer(
                 animationsEnabled = settings.cursorAnimationEnabled,
                 cursorShape = cursorShape,
                 sensitivity = settings.cursorSensitivity,
+                isFormTwo = settings.isCursorFormTwo,
                 onMovePad = { dxDp, dyDp, currentW, currentH ->
                     padXDp = (padXDp + dxDp).coerceIn(0f, (screenWidthDp - currentW).coerceAtLeast(0f))
                     padYDp = (padYDp + dyDp).coerceIn(0f, (screenHeightDp - currentH).coerceAtLeast(0f))
@@ -891,19 +884,19 @@ fun CursorAndTrackpadLayer(
                     }
                 },
                 onLeftClick = {
-                    clickRippleColor = HydroCyan
+                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFD500F9) else HydroCyan
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchClick(desktopRootView, cursorXpx, cursorYpx)
                 },
                 onRightClick = {
-                    clickRippleColor = RoyalGold
+                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFFFD740) else RoyalGold
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playRightClick()
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
                 onLeftButtonDown = {
-                    clickRippleColor = RoyalGold
+                    clickRippleColor = if (settings.isCursorFormTwo) Color(0xFFFFD740) else RoyalGold
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
@@ -925,23 +918,17 @@ fun CursorAndTrackpadLayer(
                 },
                 onHoldingChanged = { isCursorHolding = it },
                 onHideTrackpad = { onToggleTrackpad(false) },
+                onToggleFormTwo = { onToggleFormTwo(!settings.isCursorFormTwo) },
                 onSkillChargeChanged = { skillChargeProgress = it },
-                onSkillChargingAudio = { active, level ->
-                    if (settings.cursorSoundEnabled && active) {
-                        CursorClickAudioEngine.updateSkillChargeAudio(true, level)
-                    } else {
-                        CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
-                    }
-                },
                 onSkillTierReached = { tier ->
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeTierUp(tier)
                 },
                 onReleaseShockwaveSkill = { powerLevel ->
-                    CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
                     skillChargeProgress = 0f
                     val clampedPower = powerLevel.coerceIn(1f, 3f)
                     shockwaveAnchorPx = Offset(cursorXpx, cursorYpx)
                     shockwavePowerLevel = clampedPower
+                    shockwaveIsFormTwo = settings.isCursorFormTwo
                     shockwaveFxToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playThunderShockwave(clampedPower)
                     onTriggerShockwave(cursorXpx, cursorYpx, clampedPower)
@@ -961,21 +948,17 @@ fun CursorAndTrackpadLayer(
             LaunchedEffect(Unit) {
                 isCursorHolding = false
                 skillChargeProgress = 0f
-                CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
             }
         }
 
-        // Screen-wide Storm Portal & Branched Lightning Transition Overlay for Trackpad Appear / Disappear
+        // Screen-wide Storm Portal & Sacred Rune Lightning Transition Overlay for Trackpad Appear / Disappear
         if (settings.cursorAnimationEnabled && trackpadScreenFxProgress.value < 1f) {
-            val padCenterPx = Offset(
-                x = (padXDp + settings.trackpadWidthDp * 0.5f) * density.density,
-                y = (padYDp + settings.trackpadHeightDp * 0.5f) * density.density
-            )
             TrackpadScreenLightningOverlay(
                 progress = trackpadScreenFxProgress.value,
                 isAppear = trackpadIsAppearing,
                 fxToken = trackpadFxToken,
-                padCenterPx = padCenterPx
+                padCenterPx = padCenterPxNow,
+                isFormTwo = settings.isCursorFormTwo
             )
         }
 
@@ -985,17 +968,30 @@ fun CursorAndTrackpadLayer(
                 progress = cursorScreenFxProgress.value,
                 isAppear = cursorIsAppearing,
                 fxToken = cursorFxToken,
-                cursorPosPx = cursorFxAnchorPx
+                cursorPosPx = cursorFxAnchorPx,
+                isFormTwo = settings.isCursorFormTwo
             )
         }
 
-        // Epic Full-Screen Thunder Shockwave Burst released at 100%..300% Skill Charge
+        // Epic Thunder Eyes Awakening Transformation Animation when switching between Form I and Form II
+        if (settings.cursorAnimationEnabled && eyesTransformProgress.value < 1f) {
+            ThunderEyesTransformOverlay(
+                progress = eyesTransformProgress.value,
+                toFormTwo = eyesToFormTwo,
+                fxToken = eyesFxToken,
+                padCenterPx = padCenterPxNow,
+                cursorPosPx = Offset(cursorXpx, cursorYpx)
+            )
+        }
+
+        // Full-Screen Pure Lightning Shockwave Burst released at 100%..300% Skill Charge
         if (shockwaveFxProgress.value < 1f) {
             CursorShockwaveOverlay(
                 progress = shockwaveFxProgress.value,
                 fxToken = shockwaveFxToken,
                 originPx = shockwaveAnchorPx,
-                powerLevel = shockwavePowerLevel
+                powerLevel = shockwavePowerLevel,
+                isFormTwo = shockwaveIsFormTwo
             )
         }
 
@@ -1012,7 +1008,8 @@ fun CursorAndTrackpadLayer(
                 animationsEnabled = settings.cursorAnimationEnabled,
                 presence = cursorPresence.value,
                 isAppearing = cursorIsAppearing,
-                skillCharge = skillChargeProgress
+                skillCharge = skillChargeProgress,
+                isFormTwo = settings.isCursorFormTwo
             )
         }
     }
@@ -1078,46 +1075,87 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBranchedSkyBolt
     }
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRuneCircle(
+    center: Offset,
+    radius: Float,
+    rotationDeg: Float,
+    primaryColor: Color,
+    secondaryColor: Color,
+    alpha: Float,
+    strokePx: Float
+) {
+    if (alpha <= 0.02f || radius <= 4f) return
+    drawCircle(
+        color = primaryColor.copy(alpha = alpha * 0.70f),
+        radius = radius,
+        center = center,
+        style = Stroke(width = strokePx)
+    )
+    drawCircle(
+        color = secondaryColor.copy(alpha = alpha * 0.58f),
+        radius = radius * 0.78f,
+        center = center,
+        style = Stroke(width = strokePx * 0.75f)
+    )
+    for (sq in 0 until 2) {
+        val poly = Path()
+        val baseAngle = rotationDeg + sq * 45f
+        for (v in 0 until 4) {
+            val a = (baseAngle + v * 90f) * PI / 180.0
+            val px = center.x + cos(a).toFloat() * (radius * 0.94f)
+            val py = center.y + sin(a).toFloat() * (radius * 0.94f)
+            if (v == 0) poly.moveTo(px, py) else poly.lineTo(px, py)
+        }
+        poly.close()
+        drawPath(
+            path = poly,
+            color = (if (sq == 0) primaryColor else secondaryColor).copy(alpha = alpha * 0.68f),
+            style = Stroke(width = strokePx * 0.85f, join = StrokeJoin.Round)
+        )
+    }
+}
+
 @Composable
 private fun TrackpadScreenLightningOverlay(
     progress: Float,
     isAppear: Boolean,
     fxToken: Int,
-    padCenterPx: Offset
+    padCenterPx: Offset,
+    isFormTwo: Boolean = false
 ) {
-    val electricBlue = Color(0xFF00E5FF)
-    val electricGold = Color(0xFFFFD54F)
-    val paleGold = Color(0xFFFFF8D6)
+    val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
+    val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
+    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
         val fadeOut = (1f - p).coerceIn(0f, 1f)
-        val tick = (p * 16f).toInt() + fxToken * 37
+        val tick = (p * 18f).toInt() + fxToken * 37
         val cx = padCenterPx.x.coerceIn(32f, size.width - 32f)
         val cy = padCenterPx.y.coerceIn(32f, size.height - 32f)
         val target = Offset(cx, cy)
 
         val flashFlicker = if (isAppear) {
-            val f1 = exp(-p * 7.5f)
-            val f2 = if (p > 0.14f) exp(-(p - 0.14f) * 9.0f) * 0.75f else 0f
+            val f1 = exp(-p * 7.2f)
+            val f2 = if (p > 0.14f) exp(-(p - 0.14f) * 8.5f) * 0.82f else 0f
             (f1 + f2).coerceIn(0f, 1f)
         } else {
-            val f1 = exp(-((p - 0.32f).coerceAtLeast(0f)) * 7.5f) * sin(p * PI).toFloat()
+            val f1 = exp(-((p - 0.30f).coerceAtLeast(0f)) * 7.2f) * sin(p * PI).toFloat()
             f1.coerceIn(0f, 1f)
         }
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = flashFlicker * 0.26f),
-                    electricBlue.copy(alpha = flashFlicker * 0.22f),
-                    electricGold.copy(alpha = flashFlicker * 0.14f),
+                    Color.White.copy(alpha = flashFlicker * 0.30f),
+                    electricPrimary.copy(alpha = flashFlicker * 0.25f),
+                    electricGold.copy(alpha = flashFlicker * 0.18f),
                     Color.Transparent
                 ),
                 center = target,
-                radius = maxOf(size.width, size.height) * 0.68f
+                radius = maxOf(size.width, size.height) * 0.72f
             ),
-            radius = maxOf(size.width, size.height) * 0.68f,
+            radius = maxOf(size.width, size.height) * 0.72f,
             center = target
         )
 
@@ -1127,10 +1165,10 @@ private fun TrackpadScreenLightningOverlay(
                 Offset(cx + size.width * 0.04f, -16f),
                 Offset(cx + size.width * 0.28f, -10f)
             )
-            val strikeReach = (p / 0.28f).coerceIn(0f, 1f)
-            val strikeAlpha = ((1f - (p - 0.12f).coerceAtLeast(0f) / 0.62f)).coerceIn(0f, 1f)
+            val strikeReach = (p / 0.26f).coerceIn(0f, 1f)
+            val strikeAlpha = ((1f - (p - 0.12f).coerceAtLeast(0f) / 0.64f)).coerceIn(0f, 1f)
             skyOrigins.forEachIndexed { idx, skyStart ->
-                val isBlue = idx != 1
+                val isPrimary = idx != 1
                 val curEnd = Offset(
                     skyStart.x + (target.x - skyStart.x) * strikeReach,
                     skyStart.y + (target.y - skyStart.y) * strikeReach
@@ -1138,9 +1176,9 @@ private fun TrackpadScreenLightningOverlay(
                 drawBranchedSkyBolt(
                     start = skyStart,
                     end = curEnd,
-                    boltColor = if (isBlue) electricBlue else electricGold,
-                    coreColor = if (isBlue) PneumaIce else paleGold,
-                    strokePx = if (idx == 1) 2.2.dp.toPx() else 1.7.dp.toPx(),
+                    boltColor = if (isPrimary) electricPrimary else electricGold,
+                    coreColor = if (isPrimary) Color.White else paleCore,
+                    strokePx = if (idx == 1) 2.4.dp.toPx() else 1.8.dp.toPx(),
                     jitterAmpPx = 22.dp.toPx(),
                     alpha = strikeAlpha,
                     seed = tick * 19 + idx * 107,
@@ -1148,39 +1186,51 @@ private fun TrackpadScreenLightningOverlay(
                 )
             }
 
-            val portalR = 26.dp.toPx() + 145.dp.toPx() * (1f - (1f - p) * (1f - p))
-            val portalAlpha = sin(p * PI).toFloat() * 0.92f
-            val spinBase = p * 270f
+            val portalR = 30.dp.toPx() + 158.dp.toPx() * (1f - (1f - p) * (1f - p))
+            val portalAlpha = sin(p * PI).toFloat() * 0.94f
+            val spinBase = p * 280f
+
+            // VIP Celestial Rune Circle Portal around Trackpad
+            drawRuneCircle(
+                center = target,
+                radius = portalR * 0.88f,
+                rotationDeg = spinBase * 0.45f,
+                primaryColor = electricPrimary,
+                secondaryColor = electricGold,
+                alpha = portalAlpha * 0.75f,
+                strokePx = 1.6.dp.toPx()
+            )
+
             for (k in 0 until 4) {
-                val isBlue = k % 2 == 0
+                val isPrimary = k % 2 == 0
                 drawJaggedLightningArc(
                     center = target,
-                    radius = portalR * (0.78f + (k % 2) * 0.18f),
-                    startAngleDeg = spinBase * (if (isBlue) 1f else -1f) + k * 90f,
-                    sweepAngleDeg = 68f,
+                    radius = portalR * (0.76f + (k % 2) * 0.20f),
+                    startAngleDeg = spinBase * (if (isPrimary) 1f else -1f) + k * 90f,
+                    sweepAngleDeg = 72f,
                     segments = 7,
-                    jitterAmpPx = 5.5.dp.toPx() * fadeOut,
-                    boltColor = if (isBlue) electricBlue else electricGold,
-                    coreColor = if (isBlue) PneumaIce else paleGold,
-                    strokePx = 1.6.dp.toPx(),
+                    jitterAmpPx = 6.0.dp.toPx() * fadeOut,
+                    boltColor = if (isPrimary) electricPrimary else electricGold,
+                    coreColor = if (isPrimary) Color.White else paleCore,
+                    strokePx = 1.7.dp.toPx(),
                     alpha = portalAlpha,
                     seed = tick * 13 + k * 67,
                     addBranch = k < 2
                 )
             }
 
-            if (p > 0.18f) {
-                val sp = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+            if (p > 0.16f) {
+                val sp = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
                 val easedSp = 1f - (1f - sp) * (1f - sp)
-                val sparkAlpha = (1f - sp) * 0.95f
-                for (i in 0 until 20) {
-                    val ang = (i * 18.0 + fxToken * 17.0) * PI / 180.0
-                    val dist = (28.dp.toPx() + (if (i % 2 == 0) 175.dp.toPx() else 120.dp.toPx()) * easedSp)
+                val sparkAlpha = (1f - sp) * 0.96f
+                for (i in 0 until 24) {
+                    val ang = (i * 15.0 + fxToken * 17.0) * PI / 180.0
+                    val dist = (28.dp.toPx() + (if (i % 2 == 0) 185.dp.toPx() else 125.dp.toPx()) * easedSp)
                     val sx = target.x + cos(ang).toFloat() * dist
                     val sy = target.y + sin(ang).toFloat() * dist
-                    val r = (if (i % 2 == 0) 4.4.dp.toPx() else 3.0.dp.toPx()) * (1f - sp * 0.55f)
-                    val col = if (i % 2 == 0) electricBlue else electricGold
-                    rotate(degrees = sp * 140f + i * 25f, pivot = Offset(sx, sy)) {
+                    val r = (if (i % 2 == 0) 4.6.dp.toPx() else 3.1.dp.toPx()) * (1f - sp * 0.55f)
+                    val col = if (i % 2 == 0) electricPrimary else electricGold
+                    rotate(degrees = sp * 150f + i * 25f, pivot = Offset(sx, sy)) {
                         val star = Path().apply {
                             val inner = r * 0.28f
                             moveTo(sx, sy - r * 1.5f)
@@ -1194,17 +1244,26 @@ private fun TrackpadScreenLightningOverlay(
                             close()
                         }
                         drawPath(star, color = col.copy(alpha = sparkAlpha))
-                        drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.85f), radius = r * 0.25f, center = Offset(sx, sy))
+                        drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.88f), radius = r * 0.26f, center = Offset(sx, sy))
                     }
                 }
             }
         } else {
             val implodeP = (p / 0.45f).coerceIn(0f, 1f)
             if (p < 0.52f) {
-                val implodeR = (135.dp.toPx() * (1f - implodeP * 0.86f)).coerceAtLeast(8.dp.toPx())
+                val implodeR = (140.dp.toPx() * (1f - implodeP * 0.86f)).coerceAtLeast(8.dp.toPx())
                 val implodeAlpha = (1f - (p / 0.52f)).coerceIn(0f, 1f)
+                drawRuneCircle(
+                    center = target,
+                    radius = implodeR * 0.92f,
+                    rotationDeg = -p * 300f,
+                    primaryColor = electricPrimary,
+                    secondaryColor = electricGold,
+                    alpha = implodeAlpha * 0.72f,
+                    strokePx = 1.4.dp.toPx()
+                )
                 for (k in 0 until 4) {
-                    val isBlue = k % 2 == 0
+                    val isPrimary = k % 2 == 0
                     drawJaggedLightningArc(
                         center = target,
                         radius = implodeR,
@@ -1212,8 +1271,8 @@ private fun TrackpadScreenLightningOverlay(
                         sweepAngleDeg = 72f,
                         segments = 6,
                         jitterAmpPx = 4.5.dp.toPx(),
-                        boltColor = if (isBlue) electricBlue else electricGold,
-                        coreColor = if (isBlue) PneumaIce else paleGold,
+                        boltColor = if (isPrimary) electricPrimary else electricGold,
+                        coreColor = if (isPrimary) Color.White else paleCore,
                         strokePx = 1.6.dp.toPx(),
                         alpha = implodeAlpha,
                         seed = tick * 17 + k * 59,
@@ -1229,24 +1288,24 @@ private fun TrackpadScreenLightningOverlay(
 
                 drawCircle(
                     color = electricGold.copy(alpha = burstAlpha * 0.78f),
-                    radius = 12.dp.toPx() + 140.dp.toPx() * easedB,
+                    radius = 12.dp.toPx() + 145.dp.toPx() * easedB,
                     center = target,
                     style = Stroke(width = (2.6f * (1f - burstP * 0.6f)).dp.toPx())
                 )
                 drawCircle(
-                    color = electricBlue.copy(alpha = burstAlpha * 0.68f),
-                    radius = 8.dp.toPx() + 190.dp.toPx() * easedB,
+                    color = electricPrimary.copy(alpha = burstAlpha * 0.68f),
+                    radius = 8.dp.toPx() + 195.dp.toPx() * easedB,
                     center = target,
                     style = Stroke(width = (2.0f * (1f - burstP * 0.6f)).dp.toPx())
                 )
 
-                for (i in 0 until 18) {
-                    val ang = (i * 20.0 + fxToken * 23.0) * PI / 180.0
-                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 155.dp.toPx() else 105.dp.toPx()) * easedB
+                for (i in 0 until 20) {
+                    val ang = (i * 18.0 + fxToken * 23.0) * PI / 180.0
+                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 160.dp.toPx() else 110.dp.toPx()) * easedB
                     val sx = target.x + cos(ang).toFloat() * dist
                     val sy = target.y + sin(ang).toFloat() * dist - burstP * 16.dp.toPx()
                     val r = (if (i % 3 == 0) 4.2.dp.toPx() else 2.8.dp.toPx()) * (1f - burstP * 0.5f)
-                    val col = if (i % 2 == 0) electricBlue else electricGold
+                    val col = if (i % 2 == 0) electricPrimary else electricGold
                     drawCircle(color = col.copy(alpha = burstAlpha * 0.45f), radius = r * 1.8f, center = Offset(sx, sy))
                     drawCircle(color = Color.White.copy(alpha = burstAlpha), radius = r * 0.65f, center = Offset(sx, sy))
                 }
@@ -1256,8 +1315,8 @@ private fun TrackpadScreenLightningOverlay(
 }
 
 /**
- * Distinct screen-wide lightning FX dedicated exclusively to the PC Cursor:
- * - Appear: Heavy downward thunderbolt column striking directly onto the cursor + 3D perspective shockwaves & crystal shards.
+ * Distinct screen-wide VIP lightning FX dedicated to the PC Cursor:
+ * - Appear: Heavy downward thunderbolt column striking directly onto the cursor + 3D perspective rune halo & crystal shards.
  * - Disappear: High-velocity upward lightning spear launching straight skyward + lingering shimmering electric dust motes.
  */
 @Composable
@@ -1265,11 +1324,13 @@ private fun CursorScreenLightningOverlay(
     progress: Float,
     isAppear: Boolean,
     fxToken: Int,
-    cursorPosPx: Offset
+    cursorPosPx: Offset,
+    isFormTwo: Boolean = false
 ) {
-    val electricBlue = Color(0xFF00E5FF)
-    val electricGold = Color(0xFFFFD54F)
-    val paleGold = Color(0xFFFFF8D6)
+    val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
+    val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
+    val accentSpark = if (isFormTwo) Color(0xFFFF1744) else PneumaIce
+    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
@@ -1279,27 +1340,25 @@ private fun CursorScreenLightningOverlay(
         val anchor = Offset(cx, cy)
 
         if (isAppear) {
-            // 1A. Vertical Atmospheric Sky-Column Illumination over the Cursor Strike Line
             val impactT = ((p - 0.14f).coerceAtLeast(0f) / 0.86f).coerceIn(0f, 1f)
-            val skyFlash = (exp(-p * 6.5f) + if (p > 0.14f) exp(-(p - 0.14f) * 8.5f) * 0.9f else 0f).coerceIn(0f, 1f)
+            val skyFlash = (exp(-p * 6.5f) + if (p > 0.14f) exp(-(p - 0.14f) * 8.2f) * 0.92f else 0f).coerceIn(0f, 1f)
 
             drawRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        electricBlue.copy(alpha = skyFlash * 0.16f),
-                        Color.White.copy(alpha = skyFlash * 0.18f),
-                        electricGold.copy(alpha = skyFlash * 0.14f),
+                        electricPrimary.copy(alpha = skyFlash * 0.18f),
+                        Color.White.copy(alpha = skyFlash * 0.22f),
+                        electricGold.copy(alpha = skyFlash * 0.16f),
                         Color.Transparent
                     ),
-                    startX = cx - 110.dp.toPx(),
-                    endX = cx + 110.dp.toPx()
+                    startX = cx - 115.dp.toPx(),
+                    endX = cx + 115.dp.toPx()
                 ),
-                topLeft = Offset((cx - 110.dp.toPx()).coerceAtLeast(0f), 0f),
-                size = Size(220.dp.toPx(), cy + 80.dp.toPx())
+                topLeft = Offset((cx - 115.dp.toPx()).coerceAtLeast(0f), 0f),
+                size = Size(230.dp.toPx(), cy + 84.dp.toPx())
             )
 
-            // 2A. Massive Downward Sky-to-Cursor Lightning Strike (races straight down to anchor!)
             val strikeReach = (p / 0.22f).coerceIn(0f, 1f)
             val strikeAlpha = ((1f - (p - 0.16f).coerceAtLeast(0f) / 0.56f)).coerceIn(0f, 1f)
             val boltTop = Offset(cx + lightningJitter(fxToken * 17) * 18.dp.toPx(), -22f)
@@ -1308,104 +1367,112 @@ private fun CursorScreenLightningOverlay(
                 boltTop.y + (cy - boltTop.y) * strikeReach
             )
 
-            // Main intense Gold-cored & Blue-haloed downward thunderbolt
             drawBranchedSkyBolt(
                 start = boltTop,
                 end = boltCurrentTip,
-                boltColor = electricBlue,
+                boltColor = electricPrimary,
                 coreColor = Color.White,
-                strokePx = 3.2.dp.toPx(),
+                strokePx = 3.4.dp.toPx(),
                 jitterAmpPx = 20.dp.toPx(),
                 alpha = strikeAlpha,
                 seed = tick * 23 + 11,
                 spawnForks = true
             )
-            // Intertwined Secondary Royal Gold Helix Bolt
             drawBranchedSkyBolt(
                 start = Offset(boltTop.x + 14.dp.toPx(), -18f),
                 end = boltCurrentTip,
                 boltColor = electricGold,
-                coreColor = paleGold,
-                strokePx = 1.9.dp.toPx(),
+                coreColor = paleCore,
+                strokePx = 2.0.dp.toPx(),
                 jitterAmpPx = 26.dp.toPx(),
                 alpha = strikeAlpha * 0.92f,
                 seed = tick * 31 + 97,
                 spawnForks = true
             )
 
-            // 3A. Ground-Plane 3D Perspective Shockwaves & Upward Rebound Sparks on Impact
             if (p >= 0.14f) {
                 val easedImpact = 1f - (1f - impactT) * (1f - impactT)
                 val impactAlpha = (1f - impactT).coerceIn(0f, 1f)
 
-                // Impact Bloom
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = impactAlpha * 0.78f),
-                            electricGold.copy(alpha = impactAlpha * 0.45f),
-                            electricBlue.copy(alpha = impactAlpha * 0.25f),
+                            Color.White.copy(alpha = impactAlpha * 0.80f),
+                            electricGold.copy(alpha = impactAlpha * 0.48f),
+                            electricPrimary.copy(alpha = impactAlpha * 0.28f),
                             Color.Transparent
                         ),
                         center = anchor,
-                        radius = 72.dp.toPx()
+                        radius = 78.dp.toPx()
                     ),
-                    radius = 72.dp.toPx(),
+                    radius = 78.dp.toPx(),
                     center = anchor
                 )
 
-                // Twin 3D Elliptical Impact Rings (distinct horizontal perspective waves)
-                val rx1 = 14.dp.toPx() + 148.dp.toPx() * easedImpact
-                val ry1 = rx1 * 0.34f
-                drawOval(
-                    color = electricBlue.copy(alpha = impactAlpha * 0.88f),
-                    topLeft = Offset(cx - rx1, cy - ry1),
-                    size = Size(rx1 * 2f, ry1 * 2f),
-                    style = Stroke(width = (3.0f * (1f - impactT * 0.6f)).dp.toPx())
-                )
-                val rx2 = 8.dp.toPx() + 104.dp.toPx() * easedImpact
-                val ry2 = rx2 * 0.34f
-                drawOval(
-                    color = electricGold.copy(alpha = impactAlpha * 0.90f),
-                    topLeft = Offset(cx - rx2, cy - ry2),
-                    size = Size(rx2 * 2f, ry2 * 2f),
-                    style = Stroke(width = (2.2f * (1f - impactT * 0.5f)).dp.toPx())
+                // Spinning celestial impact rune crest
+                drawRuneCircle(
+                    center = anchor,
+                    radius = (18.dp.toPx() + 68.dp.toPx() * easedImpact),
+                    rotationDeg = impactT * 180f,
+                    primaryColor = electricPrimary,
+                    secondaryColor = electricGold,
+                    alpha = impactAlpha * 0.80f,
+                    strokePx = 1.4.dp.toPx()
                 )
 
-                // 14 Rebounding Diamond Shards & Star Sparks bursting upward and outward from impact
-                for (i in 0 until 14) {
-                    val spreadAng = (-165.0 + i * (150.0 / 13.0)) * PI / 180.0
-                    val launchDist = 16.dp.toPx() + (if (i % 2 == 0) 118.dp.toPx() else 78.dp.toPx()) * easedImpact
+                // Twin 3D Elliptical Impact Rings
+                val rx1 = 14.dp.toPx() + 156.dp.toPx() * easedImpact
+                val ry1 = rx1 * 0.34f
+                drawOval(
+                    color = electricPrimary.copy(alpha = impactAlpha * 0.90f),
+                    topLeft = Offset(cx - rx1, cy - ry1),
+                    size = Size(rx1 * 2f, ry1 * 2f),
+                    style = Stroke(width = (3.1f * (1f - impactT * 0.6f)).dp.toPx())
+                )
+                val rx2 = 8.dp.toPx() + 110.dp.toPx() * easedImpact
+                val ry2 = rx2 * 0.34f
+                drawOval(
+                    color = electricGold.copy(alpha = impactAlpha * 0.92f),
+                    topLeft = Offset(cx - rx2, cy - ry2),
+                    size = Size(rx2 * 2f, ry2 * 2f),
+                    style = Stroke(width = (2.3f * (1f - impactT * 0.5f)).dp.toPx())
+                )
+
+                for (i in 0 until 16) {
+                    val spreadAng = (-165.0 + i * (150.0 / 15.0)) * PI / 180.0
+                    val launchDist = 16.dp.toPx() + (if (i % 2 == 0) 124.dp.toPx() else 82.dp.toPx()) * easedImpact
                     val sx = cx + cos(spreadAng).toFloat() * launchDist
                     val sy = cy + sin(spreadAng).toFloat() * launchDist + (impactT * impactT * 26.dp.toPx())
-                    val col = if (i % 2 == 0) electricBlue else electricGold
-                    val r = (if (i % 3 == 0) 3.8.dp.toPx() else 2.5.dp.toPx()) * (1f - impactT * 0.55f)
+                    val col = when (i % 3) {
+                        0 -> electricPrimary
+                        1 -> electricGold
+                        else -> accentSpark
+                    }
+                    val r = (if (i % 3 == 0) 3.9.dp.toPx() else 2.6.dp.toPx()) * (1f - impactT * 0.55f)
                     drawCircle(color = col.copy(alpha = impactAlpha * 0.48f), radius = r * 1.9f, center = Offset(sx, sy))
                     drawCircle(color = Color.White.copy(alpha = impactAlpha * 0.95f), radius = r * 0.65f, center = Offset(sx, sy))
                 }
             }
         } else {
-            // 1B. DISAPPEAR: Cursor Ignites & Launches a Lightning Bolt Straight Upward Off Screen!
             val igniteAlpha = exp(-p * 6.0f).coerceIn(0f, 1f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
                         Color.White.copy(alpha = igniteAlpha * 0.72f),
                         electricGold.copy(alpha = igniteAlpha * 0.48f),
-                        electricBlue.copy(alpha = igniteAlpha * 0.28f),
+                        electricPrimary.copy(alpha = igniteAlpha * 0.28f),
                         Color.Transparent
                     ),
                     center = anchor,
-                    radius = 56.dp.toPx()
+                    radius = 60.dp.toPx()
                 ),
-                radius = 56.dp.toPx(),
+                radius = 60.dp.toPx(),
                 center = anchor
             )
 
-            // Expanding compact ground departure ring
             if (p < 0.55f) {
                 val ringT = (p / 0.55f).coerceIn(0f, 1f)
-                val rx = 6.dp.toPx() + 68.dp.toPx() * (1f - (1f - ringT) * (1f - ringT))
+                val rx = 6.dp.toPx() + 72.dp.toPx() * (1f - (1f - ringT) * (1f - ringT))
                 val ry = rx * 0.36f
                 drawOval(
                     color = electricGold.copy(alpha = (1f - ringT) * 0.85f),
@@ -1415,10 +1482,8 @@ private fun CursorScreenLightningOverlay(
                 )
             }
 
-            // 2B. Upward Sky-Launching Lightning Bolt (shoots straight up from cursor -> top edge -26f)
             if (p < 0.64f) {
                 val launchP = (p / 0.64f).coerceIn(0f, 1f)
-                // Head rockets upward quickly (0..0.38), tail follows upward into the sky (0.20..1.0)
                 val headReach = (launchP / 0.36f).coerceIn(0f, 1f)
                 val tailLift = ((launchP - 0.16f) / 0.84f).coerceIn(0f, 1f)
                 val easedHead = 1f - (1f - headReach) * (1f - headReach)
@@ -1433,12 +1498,11 @@ private fun CursorScreenLightningOverlay(
                     val tailOrigin = Offset(cx, tailY)
                     val skyTarget = Offset(cx + lightningJitter(fxToken * 19) * 10.dp.toPx(), headY)
 
-                    // Glowing vertical ion vapor beam behind the ascending bolt
                     drawLine(
                         brush = Brush.verticalGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = boltAlpha * 0.35f),
-                                electricBlue.copy(alpha = boltAlpha * 0.25f),
+                                electricPrimary.copy(alpha = boltAlpha * 0.25f),
                                 electricGold.copy(alpha = boltAlpha * 0.18f),
                                 Color.Transparent
                             ),
@@ -1451,12 +1515,11 @@ private fun CursorScreenLightningOverlay(
                         cap = StrokeCap.Round
                     )
 
-                    // Primary Ascending Electric Gold & Blue Spear Bolts
                     drawBranchedSkyBolt(
                         start = tailOrigin,
                         end = skyTarget,
                         boltColor = electricGold,
-                        coreColor = paleGold,
+                        coreColor = paleCore,
                         strokePx = 2.8.dp.toPx(),
                         jitterAmpPx = 15.dp.toPx(),
                         alpha = boltAlpha,
@@ -1466,7 +1529,7 @@ private fun CursorScreenLightningOverlay(
                     drawBranchedSkyBolt(
                         start = Offset(tailOrigin.x + 4.dp.toPx(), tailOrigin.y),
                         end = Offset(skyTarget.x - 5.dp.toPx(), skyTarget.y),
-                        boltColor = electricBlue,
+                        boltColor = electricPrimary,
                         coreColor = Color.White,
                         strokePx = 2.0.dp.toPx(),
                         jitterAmpPx = 18.dp.toPx(),
@@ -1475,10 +1538,9 @@ private fun CursorScreenLightningOverlay(
                         spawnForks = true
                     )
 
-                    // Blazing Ascension Spearhead Orb at the tip shooting upward
                     if (headY > -12f) {
                         drawCircle(
-                            color = electricBlue.copy(alpha = boltAlpha * 0.45f),
+                            color = electricPrimary.copy(alpha = boltAlpha * 0.45f),
                             radius = 16.dp.toPx(),
                             center = skyTarget
                         )
@@ -1491,15 +1553,14 @@ private fun CursorScreenLightningOverlay(
                 }
             }
 
-            // 3B. Lingering Electric Dust & Shimmering Motes ("để lại tí bụi nx")
             if (p > 0.06f) {
                 val dustT = ((p - 0.06f) / 0.94f).coerceIn(0f, 1f)
                 val dustEnvelope = ((dustT / 0.12f).coerceIn(0f, 1f)) * (1f - dustT * dustT)
-                for (d in 0 until 32) {
+                for (d in 0 until 34) {
                     val seed = fxToken * 97 + d * 41
                     val baseAngle = (lightningJitter(seed) * PI).toFloat()
-                    val radialSpread = (4.dp.toPx() + ((d % 7) / 6f) * 34.dp.toPx()) * (0.4f + 0.6f * dustT)
-                    val heightOffset = ((d % 5) / 4f) * 84.dp.toPx()
+                    val radialSpread = (4.dp.toPx() + ((d % 7) / 6f) * 36.dp.toPx()) * (0.4f + 0.6f * dustT)
+                    val heightOffset = ((d % 5) / 4f) * 86.dp.toPx()
                     val swayX = sin(dustT * 7.5f + d * 1.1f) * 5.dp.toPx()
                     val floatUp = dustT * (18.dp.toPx() + (d % 4) * 9.dp.toPx())
 
@@ -1511,12 +1572,11 @@ private fun CursorScreenLightningOverlay(
                     if (alpha > 0.02f) {
                         val moteRadius = (1.1f + (d % 3) * 0.75f).dp.toPx() * (1f - dustT * 0.35f)
                         val moteColor = when (d % 4) {
-                            0 -> electricBlue
+                            0 -> electricPrimary
                             1 -> electricGold
-                            2 -> PneumaIce
-                            else -> paleGold
+                            2 -> accentSpark
+                            else -> paleCore
                         }
-                        // Soft dust glow halo + bright fine speck core
                         drawCircle(
                             color = moteColor.copy(alpha = alpha * 0.42f),
                             radius = moteRadius * 2.4f,
@@ -1541,18 +1601,248 @@ private fun CursorScreenLightningOverlay(
     }
 }
 
+/**
+ * Epic full-screen Thunder Eyes Awakening animation ("đôi mắt sấm sét") played when toggling
+ * between Form I and VIP Form II: summons a towering pair of lightning eyes in the storm sky,
+ * firing twin judgment thunderbolts down into both the Cursor and Trackpad!
+ */
+@Composable
+private fun ThunderEyesTransformOverlay(
+    progress: Float,
+    toFormTwo: Boolean,
+    fxToken: Int,
+    padCenterPx: Offset,
+    cursorPosPx: Offset
+) {
+    val primaryGlow = if (toFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
+    val irisEdge = if (toFormTwo) Color(0xFFFF1744) else Color(0xFF00B8D4)
+    val irisGold = if (toFormTwo) Color(0xFFFFD740) else Color(0xFFFFEA00)
+    val deepVeil = if (toFormTwo) Color(0xFF0D021A) else Color(0xFF020B1C)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = progress.coerceIn(0f, 1f)
+        val tick = (p * 32f).toInt() + fxToken * 89
+
+        val masterAlpha = when {
+            p < 0.14f -> (p / 0.14f).coerceIn(0f, 1f)
+            p > 0.80f -> (1f - (p - 0.80f) / 0.20f).coerceIn(0f, 1f)
+            else -> 1f
+        }
+
+        val skyCenter = Offset(size.width * 0.5f, size.height * 0.25f)
+
+        // 1. Imperial Storm Veil & Radial Lightning Glow
+        drawRect(color = deepVeil.copy(alpha = masterAlpha * 0.56f))
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    primaryGlow.copy(alpha = masterAlpha * 0.34f),
+                    irisGold.copy(alpha = masterAlpha * 0.18f),
+                    irisEdge.copy(alpha = masterAlpha * 0.10f),
+                    Color.Transparent
+                ),
+                center = skyCenter,
+                radius = maxOf(size.width, size.height) * 0.58f
+            ),
+            radius = maxOf(size.width, size.height) * 0.58f,
+            center = skyCenter
+        )
+
+        // Slit-opening animation: 0..0.28 opens from thin slit to full fierce gaze, holds, then narrows on vanish
+        val rawOpen = when {
+            p < 0.05f -> 0.06f
+            p < 0.28f -> 0.06f + 0.94f * ((p - 0.05f) / 0.23f).let { 1f - (1f - it) * (1f - it) }
+            p > 0.82f -> (1f - (p - 0.82f) / 0.18f).coerceAtLeast(0.05f)
+            else -> 1f
+        }
+
+        val eyeSpacing = (size.width * 0.125f).coerceIn(48.dp.toPx(), 108.dp.toPx())
+        val eyeHalfW = (size.width * 0.072f).coerceIn(28.dp.toPx(), 60.dp.toPx())
+        val eyeHalfH = eyeHalfW * 0.44f * rawOpen
+        val leftEyeCenter = Offset(skyCenter.x - eyeSpacing, skyCenter.y)
+        val rightEyeCenter = Offset(skyCenter.x + eyeSpacing, skyCenter.y)
+
+        // Horizontal lightning aura arcs streaking away from the outer corners of both eyes
+        listOf(-1f to leftEyeCenter, 1f to rightEyeCenter).forEachIndexed { idx, (dirSign, eyePos) ->
+            val tiltDeg = if (dirSign < 0f) 7.5f else -7.5f
+            rotate(degrees = tiltDeg, pivot = eyePos) {
+                val outerCorner = Offset(eyePos.x + dirSign * eyeHalfW * 1.04f, eyePos.y - 3.dp.toPx())
+                val innerCorner = Offset(eyePos.x - dirSign * eyeHalfW * 0.98f, eyePos.y + 4.dp.toPx())
+                val topApex = Offset(eyePos.x, eyePos.y - eyeHalfH)
+                val botApex = Offset(eyePos.x, eyePos.y + eyeHalfH)
+
+                val eyePath = Path().apply {
+                    moveTo(innerCorner.x, innerCorner.y)
+                    quadraticTo(topApex.x, topApex.y - eyeHalfH * 0.55f, outerCorner.x, outerCorner.y)
+                    quadraticTo(botApex.x, botApex.y + eyeHalfH * 0.45f, innerCorner.x, innerCorner.y)
+                    close()
+                }
+
+                // Luminous Sclera Outline Aura
+                drawPath(
+                    path = eyePath,
+                    color = primaryGlow.copy(alpha = masterAlpha * 0.48f),
+                    style = Stroke(width = 9.dp.toPx(), join = StrokeJoin.Round)
+                )
+                drawPath(
+                    path = eyePath,
+                    color = Color(0xFF070210).copy(alpha = masterAlpha * 0.94f)
+                )
+
+                // Clipped Glowing Iris, Electro-Star Pupil Crest & Glint inside Eye Aperture
+                clipPath(path = eyePath) {
+                    val irisR = (eyeHalfW * 0.48f).coerceAtLeast(8.dp.toPx())
+                    // Outer iris plasma halo
+                    drawCircle(
+                        brush = Brush.radialGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = masterAlpha),
+                                irisGold.copy(alpha = masterAlpha * 0.96f),
+                                irisEdge.copy(alpha = masterAlpha * 0.90f),
+                                primaryGlow.copy(alpha = masterAlpha * 0.78f),
+                                Color.Transparent
+                            ),
+                            center = eyePos,
+                            radius = irisR * 1.35f
+                        ),
+                        radius = irisR * 1.35f,
+                        center = eyePos
+                    )
+                    // Crisp inner iris rings
+                    drawCircle(
+                        color = Color.White.copy(alpha = masterAlpha * 0.95f),
+                        radius = irisR * 0.78f,
+                        center = eyePos,
+                        style = Stroke(width = 1.8.dp.toPx())
+                    )
+                    drawCircle(
+                        color = irisGold.copy(alpha = masterAlpha * 0.92f),
+                        radius = irisR * 0.56f,
+                        center = eyePos,
+                        style = Stroke(width = 1.4.dp.toPx())
+                    )
+
+                    // Spinning 4-Point Sovereign Electro-Star Crest Pupil
+                    val crestR = irisR * 0.46f
+                    val innerCrest = crestR * 0.24f
+                    rotate(degrees = p * 260f * dirSign, pivot = eyePos) {
+                        val crest = Path().apply {
+                            moveTo(eyePos.x, eyePos.y - crestR)
+                            lineTo(eyePos.x + innerCrest, eyePos.y - innerCrest)
+                            lineTo(eyePos.x + crestR, eyePos.y)
+                            lineTo(eyePos.x + innerCrest, eyePos.y + innerCrest)
+                            lineTo(eyePos.x, eyePos.y + crestR)
+                            lineTo(eyePos.x - innerCrest, eyePos.y + innerCrest)
+                            lineTo(eyePos.x - crestR, eyePos.y)
+                            lineTo(eyePos.x - innerCrest, eyePos.y - innerCrest)
+                            close()
+                        }
+                        drawPath(crest, color = Color(0xFF0A0216).copy(alpha = masterAlpha * 0.92f))
+                        drawPath(crest, color = irisGold.copy(alpha = masterAlpha * 0.95f), style = Stroke(width = 1.3.dp.toPx()))
+                    }
+                    // Specular white highlight dot
+                    drawCircle(
+                        color = Color.White.copy(alpha = masterAlpha * 0.98f),
+                        radius = irisR * 0.16f,
+                        center = Offset(eyePos.x - irisR * 0.30f, eyePos.y - irisR * 0.26f)
+                    )
+                }
+
+                // Razor-sharp glowing eyeliner border
+                drawPath(
+                    path = eyePath,
+                    brush = Brush.horizontalGradient(listOf(irisGold, Color.White, primaryGlow)),
+                    alpha = masterAlpha,
+                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                )
+
+                // Crackling lightning ribbons streaming horizontally off the outer eye corners
+                if (rawOpen > 0.25f) {
+                    val tailEnd = Offset(outerCorner.x + dirSign * (88.dp.toPx() + p * 46.dp.toPx()), outerCorner.y - 12.dp.toPx())
+                    drawBranchedSkyBolt(
+                        start = outerCorner,
+                        end = tailEnd,
+                        boltColor = if (toFormTwo) irisEdge else primaryGlow,
+                        coreColor = Color.White,
+                        strokePx = 2.0.dp.toPx(),
+                        jitterAmpPx = 11.dp.toPx(),
+                        alpha = masterAlpha * 0.90f,
+                        seed = tick * 17 + idx * 97,
+                        spawnForks = true
+                    )
+                }
+            }
+        }
+
+        // 2. Converging Judgment Awakening Bolts striking Cursor & Trackpad (p = 0.20..0.85)
+        if (p in 0.20f..0.86f) {
+            val strikeT = ((p - 0.20f) / 0.66f).coerceIn(0f, 1f)
+            val reach = (strikeT / 0.25f).coerceIn(0f, 1f)
+            val beamAlpha = sin(strikeT * PI).toFloat() * 0.96f
+
+            listOf(
+                leftEyeCenter to cursorPosPx,
+                rightEyeCenter to padCenterPx
+            ).forEachIndexed { idx, (originEye, destPt) ->
+                val curDest = Offset(
+                    originEye.x + (destPt.x - originEye.x) * reach,
+                    originEye.y + (destPt.y - originEye.y) * reach
+                )
+                drawBranchedSkyBolt(
+                    start = originEye,
+                    end = curDest,
+                    boltColor = if (idx == 0) primaryGlow else irisGold,
+                    coreColor = Color.White,
+                    strokePx = 3.0.dp.toPx(),
+                    jitterAmpPx = 22.dp.toPx(),
+                    alpha = beamAlpha,
+                    seed = tick * 23 + idx * 131,
+                    spawnForks = true
+                )
+                if (reach > 0.85f) {
+                    val runeR = 26.dp.toPx() + 92.dp.toPx() * strikeT
+                    drawRuneCircle(
+                        center = destPt,
+                        radius = runeR,
+                        rotationDeg = strikeT * (if (idx == 0) 240f else -240f),
+                        primaryColor = primaryGlow,
+                        secondaryColor = irisGold,
+                        alpha = beamAlpha * 0.88f,
+                        strokePx = 1.6.dp.toPx()
+                    )
+                }
+            }
+        }
+
+        // 3. Swirling Awakening Starlight & Plasma Motes across the screen
+        val sparkCount = 26
+        for (i in 0 until sparkCount) {
+            val ang = (i * (360.0 / sparkCount) + p * 95.0) * PI / 180.0
+            val dist = 36.dp.toPx() + (i % 5) * 44.dp.toPx() + p * 145.dp.toPx()
+            val sx = skyCenter.x + cos(ang).toFloat() * dist
+            val sy = skyCenter.y + sin(ang).toFloat() * (dist * 0.56f)
+            val col = when (i % 3) {
+                0 -> primaryGlow
+                1 -> irisGold
+                else -> irisEdge
+            }
+            val r = (2.6f + (i % 3) * 1.1f).dp.toPx() * masterAlpha
+            drawCircle(color = col.copy(alpha = masterAlpha * 0.55f), radius = r * 1.9f, center = Offset(sx, sy))
+            drawCircle(color = Color.White.copy(alpha = masterAlpha * 0.94f), radius = r * 0.55f, center = Offset(sx, sy))
+        }
+    }
+}
+
 @Composable
 private fun CursorShockwaveOverlay(
     progress: Float,
     fxToken: Int,
     originPx: Offset,
-    powerLevel: Float = 1f
+    powerLevel: Float = 1f,
+    isFormTwo: Boolean = false
 ) {
     val power = powerLevel.coerceIn(1f, 3f)
-    val palette = shockwavePaletteForCharge(power)
-    val fireRed = Color(0xFFFF3D00)
-    val fireOrange = Color(0xFFFF9100)
-    val fireGold = Color(0xFFFFEA00)
+    val palette = shockwavePaletteForCharge(power, isFormTwo)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
@@ -1564,7 +1854,7 @@ private fun CursorShockwaveOverlay(
         val screenDiag = hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
         val maxWaveRadius = screenDiag * 1.15f
 
-        // 1. Intense Atmospheric Discharge Flash around Origin + Screen Tint when Overcharged
+        // 1. Pure Atmospheric Lightning Flash around Origin
         val flashAlpha = exp(-p * (6.2f - power * 0.7f)).coerceIn(0f, 1f)
         if (flashAlpha > 0.02f) {
             if (power >= 1.5f) {
@@ -1575,9 +1865,9 @@ private fun CursorShockwaveOverlay(
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (flashAlpha * 0.78f * powerBoost).coerceAtMost(0.95f)),
-                        palette.secondary.copy(alpha = (flashAlpha * 0.50f * powerBoost).coerceAtMost(0.85f)),
-                        palette.primary.copy(alpha = (flashAlpha * 0.34f * powerBoost).coerceAtMost(0.75f)),
+                        Color.White.copy(alpha = (flashAlpha * 0.80f * powerBoost).coerceAtMost(0.95f)),
+                        palette.secondary.copy(alpha = (flashAlpha * 0.52f * powerBoost).coerceAtMost(0.86f)),
+                        palette.primary.copy(alpha = (flashAlpha * 0.36f * powerBoost).coerceAtMost(0.78f)),
                         Color.Transparent
                     ),
                     center = origin,
@@ -1588,19 +1878,17 @@ private fun CursorShockwaveOverlay(
             )
         }
 
-        // 2. Massive Expanding Triple Shockwave Rings (Lightning Plasma + Blazing Fire Ring!)
+        // 2. Massive Expanding Pure Plasma & Lightning Shockwave Rings
         val leadRadius = (p * maxWaveRadius).coerceAtLeast(6.dp.toPx())
         val waveAlpha = (1f - p * 0.86f).coerceIn(0f, 1f)
 
-        // Outer heat/plasma pressure corona
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.Transparent,
-                    palette.primary.copy(alpha = waveAlpha * 0.18f),
-                    fireOrange.copy(alpha = waveAlpha * 0.22f * powerBoost.coerceAtMost(1.5f)),
+                    palette.primary.copy(alpha = waveAlpha * 0.20f),
                     Color.White.copy(alpha = waveAlpha * 0.42f),
-                    palette.secondary.copy(alpha = waveAlpha * 0.26f),
+                    palette.secondary.copy(alpha = waveAlpha * 0.28f),
                     Color.Transparent
                 ),
                 center = origin,
@@ -1644,10 +1932,10 @@ private fun CursorShockwaveOverlay(
             )
         }
 
-        // Trailing Blazing Fire & Plasma Ignition Wave (igniting apps & battery bar in its wake!)
+        // Trailing Secondary Ion Pulse Ring + Spinning Celestial Rune Crest
         if (p > 0.045f) {
             val p2 = ((p - 0.045f) / 0.955f).coerceIn(0f, 1f)
-            val r2 = (p2 * maxWaveRadius * 0.93f).coerceAtLeast(4.dp.toPx())
+            val r2 = (p2 * maxWaveRadius * 0.92f).coerceAtLeast(4.dp.toPx())
             val alpha2 = (1f - p2).coerceIn(0f, 1f) * 0.90f
             drawCircle(
                 color = palette.secondary.copy(alpha = alpha2),
@@ -1655,20 +1943,20 @@ private fun CursorShockwaveOverlay(
                 center = origin,
                 style = Stroke(width = (3.8f * powerBoost * (1f - p2 * 0.38f)).dp.toPx())
             )
-            // Scorching fire-wake inner ring
-            val rFire = (r2 * 0.89f).coerceAtLeast(2.dp.toPx())
-            drawCircle(
-                brush = Brush.sweepGradient(
-                    colors = listOf(fireRed.copy(alpha = alpha2 * 0.75f), fireOrange.copy(alpha = alpha2 * 0.85f), fireGold.copy(alpha = alpha2 * 0.75f), fireRed.copy(alpha = alpha2 * 0.75f)),
-                    center = origin
-                ),
-                radius = rFire,
-                center = origin,
-                style = Stroke(width = (3.0f * powerBoost * (1f - p2 * 0.4f)).dp.toPx())
-            )
+            if (p2 < 0.7f) {
+                drawRuneCircle(
+                    center = origin,
+                    radius = (r2 * 0.45f).coerceAtLeast(10.dp.toPx()),
+                    rotationDeg = p * 220f,
+                    primaryColor = palette.primary,
+                    secondaryColor = palette.secondary,
+                    alpha = alpha2 * 0.75f,
+                    strokePx = (1.6f * powerBoost).dp.toPx()
+                )
+            }
         }
 
-        // 3. Scaled Radial Branched Lightning Bolts radiating across the screen (14 -> 26 bolts!)
+        // 3. Scaled Radial Branched Lightning Bolts radiating across the screen
         if (p < 0.78f) {
             val boltP = (p / 0.78f).coerceIn(0f, 1f)
             val boltLen = (26.dp.toPx() + maxWaveRadius * (0.58f + (power - 1f) * 0.14f) * (1f - (1f - boltP) * (1f - boltP)))
@@ -1695,7 +1983,7 @@ private fun CursorShockwaveOverlay(
             }
         }
 
-        // 4. High-Velocity Electric & Fiery Ember Sparks blasted outward with the wavefront
+        // 4. High-Velocity Plasma & Starlight Sparks blasted outward with the wavefront
         val sparkAlpha = (1f - p).coerceIn(0f, 1f)
         val sparkCount = 32 + ((power - 1f) * 16f).toInt()
         for (i in 0 until sparkCount) {
@@ -1706,7 +1994,7 @@ private fun CursorShockwaveOverlay(
             val col = when (i % 3) {
                 0 -> palette.primary
                 1 -> palette.secondary
-                else -> fireOrange
+                else -> palette.core
             }
             val r = (if (i % 3 == 0) 4.8.dp.toPx() else 3.0.dp.toPx()) * powerBoost.coerceAtMost(1.4f) * (1f - p * 0.42f)
             drawCircle(color = col.copy(alpha = sparkAlpha * 0.50f), radius = r * 2.1f, center = Offset(sx, sy))
@@ -1734,6 +2022,7 @@ private fun VirtualTrackpadOverlay(
     animationsEnabled: Boolean,
     cursorShape: CursorShape,
     sensitivity: Float,
+    isFormTwo: Boolean = false,
     onMovePad: (Float, Float, Float, Float) -> Unit,
     onResizePad: (Float, Float) -> Unit,
     onMoveCursor: (dxPx: Float, dyPx: Float, activeDragDownTime: Long) -> Unit,
@@ -1747,8 +2036,8 @@ private fun VirtualTrackpadOverlay(
     onScrollEnd: (Long, Float) -> Unit,
     onHoldingChanged: (Boolean) -> Unit,
     onHideTrackpad: () -> Unit,
+    onToggleFormTwo: () -> Unit = {},
     onSkillChargeChanged: (Float) -> Unit,
-    onSkillChargingAudio: (Boolean, Float) -> Unit,
     onSkillTierReached: (Int) -> Unit,
     onReleaseShockwaveSkill: (Float) -> Unit
 ) {
@@ -1767,7 +2056,6 @@ private fun VirtualTrackpadOverlay(
     var isSkillCharging by remember { mutableStateOf(false) }
     var skillCharge by remember { mutableFloatStateOf(0f) }
 
-    // Smooth drag-tilt physics when moving the floating trackpad window
     var padDragVelX by remember { mutableFloatStateOf(0f) }
     var isDraggingPad by remember { mutableStateOf(false) }
     val padDragTilt by animateFloatAsState(
@@ -1783,9 +2071,10 @@ private fun VirtualTrackpadOverlay(
     )
 
     val isHoldingNow = isDragClickHeld || isTouchpadHolding
-    val electricBlue = Color(0xFF00E5FF)
-    val electricGold = Color(0xFFFFD54F)
-    val paleGold = Color(0xFFFFF8D6)
+    val accentPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
+    val accentGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
+    val accentSpark = if (isFormTwo) Color(0xFFFF1744) else PneumaIce
+    val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
 
     val padInfinite = rememberInfiniteTransition(label = "trackpad_lightning")
     val padCycle by padInfinite.animateFloat(
@@ -1807,7 +2096,6 @@ private fun VirtualTrackpadOverlay(
         label = "pad_lightning_pulse"
     )
 
-    // Decay touchpad finger wake sparks smoothly at 60fps
     LaunchedEffect(surfaceSparks.size, animationsEnabled) {
         if (!animationsEnabled) {
             surfaceSparks.clear()
@@ -1834,19 +2122,18 @@ private fun VirtualTrackpadOverlay(
             }
             onHoldingChanged(false)
             onSkillChargeChanged(0f)
-            onSkillChargingAudio(false, 0f)
         }
     }
 
-    val chargePalette = shockwavePaletteForCharge(skillCharge)
+    val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo)
     val shapeLabel = when {
-        isSkillCharging && skillCharge >= 2.95f -> "MAX 300% 🔥 Release!"
-        isSkillCharging && skillCharge >= 2.0f -> "INFERNO ${(skillCharge * 100).toInt()}% 🔥"
+        isSkillCharging && skillCharge >= 2.95f -> "MAX 300% ⚡ Release!"
+        isSkillCharging && skillCharge >= 2.0f -> "SUPERCHARGE ${(skillCharge * 100).toInt()}% ⚡"
         isSkillCharging && skillCharge >= 1.0f -> "OVERCHARGE ${(skillCharge * 100).toInt()}% ⚡"
         isSkillCharging -> "Charging ⚡ ${(skillCharge * 100).toInt()}%"
-        isHoldingNow -> "Thunder Hold • Dragging"
+        isHoldingNow -> if (isFormTwo) "Sovereign Hold • Drag" else "Thunder Hold • Drag"
         else -> when (cursorShape) {
-            CursorShape.ARROW -> "Thunder Pad"
+            CursorShape.ARROW -> if (isFormTwo) "Sovereign Pad II" else "Thunder Pad"
             CursorShape.HAND -> "Link / Click"
             CursorShape.TEXT -> "Text Input"
             CursorShape.MOVE -> "Move Window"
@@ -1882,24 +2169,34 @@ private fun VirtualTrackpadOverlay(
                 }
             }
             .size(width = liveWidthDp.dp, height = liveHeightDp.dp)
-            .shadow(18.dp, RoundedCornerShape(14.dp), ambientColor = electricBlue, spotColor = electricGold)
+            .shadow(if (isFormTwo) 22.dp else 18.dp, RoundedCornerShape(14.dp), ambientColor = accentPrimary, spotColor = accentGold)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
-                    colors = listOf(
-                        Color(0xFF061126).copy(alpha = 0.92f),
-                        Color(0xFF0B1A34).copy(alpha = 0.90f),
-                        Color(0xFF17182B).copy(alpha = 0.92f)
-                    )
+                    colors = if (isFormTwo) {
+                        listOf(
+                            Color(0xFF0D041A).copy(alpha = 0.94f),
+                            Color(0xFF19082E).copy(alpha = 0.92f),
+                            Color(0xFF230A1E).copy(alpha = 0.94f)
+                        )
+                    } else {
+                        listOf(
+                            Color(0xFF061126).copy(alpha = 0.92f),
+                            Color(0xFF0B1A34).copy(alpha = 0.90f),
+                            Color(0xFF17182B).copy(alpha = 0.92f)
+                        )
+                    }
                 )
             )
             .border(
-                width = 1.5.dp,
+                width = if (isFormTwo) 1.7.dp else 1.5.dp,
                 brush = Brush.linearGradient(
                     colors = if (isHoldingNow) {
-                        listOf(electricGold, electricBlue, electricGold)
+                        listOf(accentGold, accentPrimary, accentGold)
+                    } else if (isFormTwo) {
+                        listOf(accentPrimary, accentGold, Color(0xFFFF1744), accentGold)
                     } else {
-                        listOf(electricBlue, electricGold, electricBlue)
+                        listOf(accentPrimary, accentGold, accentPrimary)
                     }
                 ),
                 shape = RoundedCornerShape(14.dp)
@@ -1907,20 +2204,28 @@ private fun VirtualTrackpadOverlay(
             .testTag("virtual_trackpad")
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Draggable Blue & Gold Thunder Header Bar with - / + Size Controls + Close
+            // Draggable Header Bar with Form I/II Awakening Pill + - / + Size Controls + Close
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(30.dp)
+                    .height(31.dp)
                     .background(
                         Brush.horizontalGradient(
-                            colors = listOf(
-                                Color(0xFF07162E).copy(alpha = 0.96f),
-                                Color(0xFF111C38).copy(alpha = 0.94f),
-                                Color(0xFF1B1928).copy(alpha = 0.96f)
-                            )
+                            colors = if (isFormTwo) {
+                                listOf(
+                                    Color(0xFF140526).copy(alpha = 0.97f),
+                                    Color(0xFF230B38).copy(alpha = 0.95f),
+                                    Color(0xFF2B0E22).copy(alpha = 0.97f)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF07162E).copy(alpha = 0.96f),
+                                    Color(0xFF111C38).copy(alpha = 0.94f),
+                                    Color(0xFF1B1928).copy(alpha = 0.96f)
+                                )
+                            }
                         )
                     )
                     .pointerInput(density.density) {
@@ -1946,33 +2251,77 @@ private fun VirtualTrackpadOverlay(
                             }
                         )
                     }
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 7.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        Icons.Rounded.Mouse,
+                        imageVector = if (isFormTwo) Icons.Rounded.AutoAwesome else Icons.Rounded.Mouse,
                         contentDescription = null,
-                        tint = if (isHoldingNow) electricGold else electricBlue,
+                        tint = if (isHoldingNow) accentGold else accentPrimary,
                         modifier = Modifier.size(13.dp)
                     )
-                    Spacer(modifier = Modifier.width(5.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = shapeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isHoldingNow) electricGold else if (cursorShape == CursorShape.ARROW) PneumaIce else electricBlue,
-                        fontWeight = FontWeight.SemiBold
+                        color = if (isHoldingNow) accentGold else if (cursorShape == CursorShape.ARROW) paleCore else accentPrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
                     )
                 }
 
-                // Minus (-) / Plus (+) Trackpad Size Controls
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                // Controls: Form Toggle Pill (I / II), Minus (-), Plus (+), Close
+                Row(horizontalArrangement = Arrangement.spacedBy(3.5.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // VIP Form I / Form II Awakening Toggle Button
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(width = 22.dp, height = 20.dp)
+                            .height(21.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    colors = if (isFormTwo) {
+                                        listOf(Color(0xFF3E0E66), Color(0xFF591032))
+                                    } else {
+                                        listOf(Color(0xFF0E294D), Color(0xFF282210))
+                                    }
+                                )
+                            )
+                            .border(
+                                width = 1.dp,
+                                brush = Brush.horizontalGradient(listOf(accentPrimary, accentGold)),
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable(onClick = onToggleFormTwo)
+                            .padding(horizontal = 6.dp)
+                            .testTag("trackpad_form_toggle")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = if (isFormTwo) "Switch to Form I" else "Awaken Form II",
+                                tint = accentGold,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = if (isFormTwo) "II" else "I",
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = Color.White
+                            )
+                        }
+                    }
+
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF0E2142))
-                            .border(0.8.dp, electricBlue.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
+                            .background(if (isFormTwo) Color(0xFF220A38) else Color(0xFF0E2142))
+                            .border(0.8.dp, accentPrimary.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
                                 val newH = (liveHeightDp - 20f).coerceIn(120f, 350f)
@@ -1985,17 +2334,17 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = "Shrink Trackpad",
-                            tint = electricBlue,
-                            modifier = Modifier.size(13.dp)
+                            tint = accentPrimary,
+                            modifier = Modifier.size(12.dp)
                         )
                     }
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
-                            .size(width = 22.dp, height = 20.dp)
+                            .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF231D12))
-                            .border(0.8.dp, electricGold.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                            .background(Color(0xFF261C0E))
+                            .border(0.8.dp, accentGold.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
                                 val newH = (liveHeightDp + 20f).coerceIn(120f, 350f)
@@ -2008,32 +2357,32 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Enlarge Trackpad",
-                            tint = electricGold,
-                            modifier = Modifier.size(13.dp)
+                            tint = accentGold,
+                            modifier = Modifier.size(12.dp)
                         )
                     }
-                    Spacer(modifier = Modifier.width(2.dp))
+                    Spacer(modifier = Modifier.width(1.dp))
                     Box(
                         contentAlignment = Alignment.Center,
                         modifier = Modifier
                             .size(20.dp)
                             .clip(RoundedCornerShape(4.dp))
                             .background(Color.White.copy(alpha = 0.10f))
-                            .border(0.7.dp, electricGold.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .border(0.7.dp, accentGold.copy(alpha = 0.40f), RoundedCornerShape(4.dp))
                             .clickable(onClick = onHideTrackpad)
                             .testTag("trackpad_hide_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = paleGold, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = paleCore, modifier = Modifier.size(12.dp))
                     }
                 }
             }
 
-            // Thin Blue-Gold divider bar under header
+            // Thin Accent Divider Bar under Header
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(1.dp)
-                    .background(Brush.horizontalGradient(listOf(electricBlue.copy(alpha = 0.7f), electricGold.copy(alpha = 0.85f), electricBlue.copy(alpha = 0.7f))))
+                    .background(Brush.horizontalGradient(listOf(accentPrimary.copy(alpha = 0.78f), accentGold.copy(alpha = 0.90f), accentPrimary.copy(alpha = 0.78f))))
             )
 
             // Middle Touch Surface + Right Scroll Strip
@@ -2044,7 +2393,7 @@ private fun VirtualTrackpadOverlay(
                     .padding(horizontal = 6.dp, vertical = 5.dp),
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                // Touchpad Surface (Slide = move cursor, Tap = click, Press & Hold = HOLD/DRAG state, 2-finger tap = Right click)
+                // Touchpad Surface
                 Box(
                     modifier = Modifier
                         .weight(1f)
@@ -2052,16 +2401,11 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(10.dp))
                         .background(
                             Brush.radialGradient(
-                                colors = if (isHoldingNow) {
-                                    listOf(
-                                        Color(0xFF3A2A0E).copy(alpha = 0.90f),
-                                        Color(0xFF0A162C).copy(alpha = 0.95f)
-                                    )
-                                } else {
-                                    listOf(
-                                        Color(0xFF0D2850).copy(alpha = 0.86f),
-                                        Color(0xFF050D1E).copy(alpha = 0.94f)
-                                    )
+                                colors = when {
+                                    isHoldingNow && isFormTwo -> listOf(Color(0xFF471636).copy(alpha = 0.92f), Color(0xFF100420).copy(alpha = 0.96f))
+                                    isHoldingNow -> listOf(Color(0xFF3A2A0E).copy(alpha = 0.90f), Color(0xFF0A162C).copy(alpha = 0.95f))
+                                    isFormTwo -> listOf(Color(0xFF280C4A).copy(alpha = 0.88f), Color(0xFF0A0316).copy(alpha = 0.95f))
+                                    else -> listOf(Color(0xFF0D2850).copy(alpha = 0.86f), Color(0xFF050D1E).copy(alpha = 0.94f))
                                 }
                             )
                         )
@@ -2069,9 +2413,9 @@ private fun VirtualTrackpadOverlay(
                             width = if (isHoldingNow) 1.5.dp else 1.dp,
                             brush = Brush.linearGradient(
                                 colors = if (isHoldingNow) {
-                                    listOf(electricGold, electricBlue, electricGold)
+                                    listOf(accentGold, accentPrimary, accentGold)
                                 } else {
-                                    listOf(electricBlue.copy(alpha = 0.65f), electricGold.copy(alpha = 0.55f))
+                                    listOf(accentPrimary.copy(alpha = 0.70f), accentGold.copy(alpha = 0.60f))
                                 }
                             ),
                             shape = RoundedCornerShape(10.dp)
@@ -2177,7 +2521,6 @@ private fun VirtualTrackpadOverlay(
                         }
                         .testTag("trackpad_touch_surface")
                 ) {
-                    // Blue & Gold matrix dots + fluid finger wake ripples & crackling surface bolts
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val step = 18.dp.toPx()
                         var row = 0
@@ -2188,7 +2531,7 @@ private fun VirtualTrackpadOverlay(
                             while (x < size.width - 6f) {
                                 val useGold = ((row + col) % 2 == 1) || isHoldingNow
                                 drawCircle(
-                                    color = (if (useGold) electricGold else electricBlue).copy(
+                                    color = (if (useGold) accentGold else accentPrimary).copy(
                                         alpha = if (isHoldingNow) 0.28f else 0.16f
                                     ),
                                     radius = 1.25.dp.toPx(),
@@ -2201,13 +2544,42 @@ private fun VirtualTrackpadOverlay(
                             row++
                         }
 
+                        // VIP Form II Center Sovereign Imperial Emblem Watermark
+                        if (isFormTwo) {
+                            val c = Offset(size.width * 0.5f, size.height * 0.5f)
+                            val r = minOf(size.width, size.height) * 0.28f
+                            drawRuneCircle(
+                                center = c,
+                                radius = r,
+                                rotationDeg = padCycle * 3.6f,
+                                primaryColor = accentPrimary,
+                                secondaryColor = accentGold,
+                                alpha = 0.30f * padPulse,
+                                strokePx = 1.15.dp.toPx()
+                            )
+                            val starR = r * 0.48f
+                            val starInner = starR * 0.26f
+                            val crest = Path().apply {
+                                moveTo(c.x, c.y - starR)
+                                lineTo(c.x + starInner, c.y - starInner)
+                                lineTo(c.x + starR, c.y)
+                                lineTo(c.x + starInner, c.y + starInner)
+                                lineTo(c.x, c.y + starR)
+                                lineTo(c.x - starInner, c.y + starInner)
+                                lineTo(c.x - starR, c.y)
+                                lineTo(c.x - starInner, c.y - starInner)
+                                close()
+                            }
+                            drawPath(crest, color = accentGold.copy(alpha = 0.24f * padPulse))
+                        }
+
                         // Liquid electric finger wake ripples on the pad surface
                         if (animationsEnabled && surfaceSparks.isNotEmpty()) {
                             val nowMs = surfaceFrameMs
                             surfaceSparks.forEach { sp ->
                                 val t = ((nowMs - sp.bornAtMs).toFloat() / 380f).coerceIn(0f, 1f)
                                 val a = (1f - t) * 0.72f
-                                val col = if (sp.isBlue) electricBlue else electricGold
+                                val col = if (sp.isBlue) accentPrimary else accentGold
                                 drawCircle(
                                     color = col.copy(alpha = a),
                                     radius = (sp.radius * (0.4f + t * 1.4f)).dp.toPx(),
@@ -2224,8 +2596,8 @@ private fun VirtualTrackpadOverlay(
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
-                                        electricBlue.copy(alpha = 0.36f),
-                                        electricGold.copy(alpha = 0.20f),
+                                        accentPrimary.copy(alpha = 0.36f),
+                                        accentGold.copy(alpha = 0.20f),
                                         Color.Transparent
                                     ),
                                     center = touchPt,
@@ -2241,8 +2613,8 @@ private fun VirtualTrackpadOverlay(
                                     angleRad = ang,
                                     length = 20.dp.toPx(),
                                     jitterAmpPx = 2.8.dp.toPx(),
-                                    boltColor = if (a % 2 == 0) electricBlue else electricGold,
-                                    coreColor = if (a % 2 == 0) PneumaIce else paleGold,
+                                    boltColor = if (a % 2 == 0) accentPrimary else accentGold,
+                                    coreColor = if (a % 2 == 0) accentSpark else paleCore,
                                     strokePx = 1.15.dp.toPx(),
                                     alpha = 0.92f,
                                     seed = padTick * 11 + a * 43
@@ -2254,22 +2626,22 @@ private fun VirtualTrackpadOverlay(
                         text = if (isHoldingNow) "HOLD ACTIVE • Slide to drag" else "Slide • Tap click • Hold drag",
                         fontSize = 9.sp,
                         fontWeight = if (isHoldingNow) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isHoldingNow) electricGold else PneumaIce.copy(alpha = 0.58f),
+                        color = if (isHoldingNow) accentGold else paleCore.copy(alpha = 0.58f),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     )
                 }
 
-                // Vertical Scroll Strip (Blue & Gold Lightning Accent)
+                // Vertical Scroll Strip
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .width(24.dp)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF0A1C3A).copy(alpha = 0.85f))
+                        .background(if (isFormTwo) Color(0xFF1E0836).copy(alpha = 0.88f) else Color(0xFF0A1C3A).copy(alpha = 0.85f))
                         .border(
                             width = 1.dp,
-                            brush = Brush.verticalGradient(listOf(electricBlue.copy(alpha = 0.65f), electricGold.copy(alpha = 0.65f))),
+                            brush = Brush.verticalGradient(listOf(accentPrimary.copy(alpha = 0.68f), accentGold.copy(alpha = 0.68f))),
                             shape = RoundedCornerShape(8.dp)
                         )
                         .pointerInput(Unit) {
@@ -2296,11 +2668,11 @@ private fun VirtualTrackpadOverlay(
                             )
                         }
                 ) {
-                    Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = electricGold, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = accentGold, modifier = Modifier.size(15.dp))
                 }
             }
 
-            // Bottom Left / Thunder Skill / Drag-Lock / Right Click Buttons + Resize Handle (Blue & Gold Theme)
+            // Bottom Left / Thunder Skill / Drag-Lock / Right Click Buttons + Resize Handle
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -2309,7 +2681,7 @@ private fun VirtualTrackpadOverlay(
                     .height(36.dp)
                     .padding(start = 6.dp, end = 4.dp, bottom = 5.dp)
             ) {
-                // Left Click (Electric Blue pill with spring press animation)
+                // Left Click
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -2322,10 +2694,14 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF0B2447).copy(alpha = 0.94f), Color(0xFF0E2C56).copy(alpha = 0.92f))
+                                if (isFormTwo) {
+                                    listOf(Color(0xFF230A3D).copy(alpha = 0.94f), Color(0xFF330C4F).copy(alpha = 0.92f))
+                                } else {
+                                    listOf(Color(0xFF0B2447).copy(alpha = 0.94f), Color(0xFF0E2C56).copy(alpha = 0.92f))
+                                }
                             )
                         )
-                        .border(1.dp, if (leftBtnPressed) electricGold else electricBlue.copy(alpha = 0.62f), RoundedCornerShape(8.dp))
+                        .border(1.dp, if (leftBtnPressed) accentGold else accentPrimary.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
@@ -2347,10 +2723,10 @@ private fun VirtualTrackpadOverlay(
                         }
                         .testTag("trackpad_left_click")
                 ) {
-                    Text("Left", style = MaterialTheme.typography.labelSmall, color = electricBlue, fontWeight = FontWeight.SemiBold)
+                    Text("Left", style = MaterialTheme.typography.labelSmall, color = accentPrimary, fontWeight = FontWeight.SemiBold)
                 }
 
-                // Thunder Shockwave Skill Button (Hold 0..100%..300% Overcharge & Release!)
+                // Thunder Shockwave Skill Button (Silent charge 0..100%..300% + release blast!)
                 val isSkillReady = isSkillCharging && skillCharge >= 0.995f
                 val isSupernovaMax = isSkillCharging && skillCharge >= 2.95f
                 Box(
@@ -2371,14 +2747,14 @@ private fun VirtualTrackpadOverlay(
                             }
                         }
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF09162D).copy(alpha = 0.95f))
+                        .background((if (isFormTwo) Color(0xFF1A072E) else Color(0xFF09162D)).copy(alpha = 0.95f))
                         .border(
                             width = if (isSkillReady) 1.7.dp else 1.dp,
                             brush = Brush.horizontalGradient(
                                 colors = if (isSkillCharging) {
                                     listOf(chargePalette.primary, chargePalette.core, chargePalette.secondary)
                                 } else {
-                                    listOf(electricBlue, electricGold)
+                                    listOf(accentPrimary, accentGold)
                                 }
                             ),
                             shape = RoundedCornerShape(8.dp)
@@ -2389,13 +2765,11 @@ private fun VirtualTrackpadOverlay(
                                 isSkillCharging = true
                                 skillCharge = 0f
                                 onSkillChargeChanged(0f)
-                                onSkillChargingAudio(true, 0f)
                                 val startMs = SystemClock.uptimeMillis()
                                 var highestTier = 0
                                 val job = trackpadScope.launch {
                                     while (true) {
                                         val elapsed = (SystemClock.uptimeMillis() - startMs).toFloat()
-                                        // 0..950ms -> 0..1.0 (100%); 950..3150ms -> 1.0..3.0 (300% Overcharge!)
                                         val p = if (elapsed <= 950f) {
                                             (elapsed / 950f).coerceIn(0f, 1f)
                                         } else {
@@ -2403,7 +2777,6 @@ private fun VirtualTrackpadOverlay(
                                         }
                                         skillCharge = p
                                         onSkillChargeChanged(p)
-                                        onSkillChargingAudio(true, p)
                                         if (p >= 1.0f && highestTier < 1) {
                                             highestTier = 1
                                             onSkillTierReached(1)
@@ -2423,7 +2796,6 @@ private fun VirtualTrackpadOverlay(
                                     } while (event.changes.any { it.pressed })
                                 } finally {
                                     job.cancel()
-                                    onSkillChargingAudio(false, 0f)
                                     val finalCharge = skillCharge
                                     isSkillCharging = false
                                     skillCharge = 0f
@@ -2436,14 +2808,8 @@ private fun VirtualTrackpadOverlay(
                         }
                         .testTag("trackpad_skill_button")
                 ) {
-                    // Live Electric & Overcharge Progress Fill Bar
                     if (isSkillCharging && skillCharge > 0f) {
-                        val barFraction = if (skillCharge <= 1f) {
-                            skillCharge.coerceIn(0.05f, 1f)
-                        } else {
-                            // Fill whole bar & surge across overcharge tiers
-                            1f
-                        }
+                        val barFraction = if (skillCharge <= 1f) skillCharge.coerceIn(0.05f, 1f) else 1f
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
@@ -2467,7 +2833,7 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = "Thunder Shockwave Skill",
-                            tint = if (isSkillCharging) chargePalette.core else electricBlue,
+                            tint = if (isSkillCharging) chargePalette.core else accentPrimary,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
@@ -2478,23 +2844,26 @@ private fun VirtualTrackpadOverlay(
                             },
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isSkillCharging) Color.White else electricGold,
+                            color = if (isSkillCharging) Color.White else accentGold,
                             maxLines = 1
                         )
                     }
                 }
 
-                // Toggle Drag-Lock button (Dual Blue / Gold switch)
+                // Toggle Drag-Lock button
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(0.68f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(if (isDragClickHeld) electricGold.copy(alpha = 0.25f) else Color(0xFF0D1B35).copy(alpha = 0.85f))
+                        .background(
+                            if (isDragClickHeld) accentGold.copy(alpha = 0.25f)
+                            else (if (isFormTwo) Color(0xFF1F0A33) else Color(0xFF0D1B35)).copy(alpha = 0.85f)
+                        )
                         .border(
                             width = 1.dp,
-                            color = if (isDragClickHeld) electricGold else electricBlue.copy(alpha = 0.35f),
+                            color = if (isDragClickHeld) accentGold else accentPrimary.copy(alpha = 0.35f),
                             shape = RoundedCornerShape(8.dp)
                         )
                         .clickable {
@@ -2511,12 +2880,12 @@ private fun VirtualTrackpadOverlay(
                     Icon(
                         imageVector = Icons.Rounded.OpenWith,
                         contentDescription = "Drag Lock",
-                        tint = if (isDragClickHeld) electricGold else PneumaIce,
+                        tint = if (isDragClickHeld) accentGold else paleCore,
                         modifier = Modifier.size(13.dp)
                     )
                 }
 
-                // Right Click (Lightning Gold pill)
+                // Right Click
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
@@ -2525,14 +2894,18 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF241D0F).copy(alpha = 0.94f), Color(0xFF2D2310).copy(alpha = 0.92f))
+                                if (isFormTwo) {
+                                    listOf(Color(0xFF360B22).copy(alpha = 0.94f), Color(0xFF33210D).copy(alpha = 0.92f))
+                                } else {
+                                    listOf(Color(0xFF241D0F).copy(alpha = 0.94f), Color(0xFF2D2310).copy(alpha = 0.92f))
+                                }
                             )
                         )
-                        .border(1.dp, electricGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                        .border(1.dp, accentGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                         .clickable(onClick = onRightClick)
                         .testTag("trackpad_right_click")
                 ) {
-                    Text("Right", style = MaterialTheme.typography.labelSmall, color = electricGold, fontWeight = FontWeight.SemiBold)
+                    Text("Right", style = MaterialTheme.typography.labelSmall, color = accentGold, fontWeight = FontWeight.SemiBold)
                 }
 
                 // Corner Resize Handle for Trackpad
@@ -2556,17 +2929,17 @@ private fun VirtualTrackpadOverlay(
                         .testTag("trackpad_resize_handle")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricBlue.copy(alpha = 0.85f)))
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(accentPrimary.copy(alpha = 0.85f)))
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricBlue.copy(alpha = 0.85f)))
-                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricGold))
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(accentPrimary.copy(alpha = 0.85f)))
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(accentGold))
                         }
                     }
                 }
             }
         }
 
-        // Animated Blue & Gold Perimeter Lightning Arcs + Diagonal Materialize Sweep on the Trackpad
+        // Animated Perimeter Lightning Arcs + Diagonal Materialize Sweep on Trackpad
         if (animationsEnabled) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val tick = (padCycle * 13f).toInt()
@@ -2585,13 +2958,12 @@ private fun VirtualTrackpadOverlay(
                     }
                 }
 
-                // Materializing & dissolving electric diagonal light sheen strictly inside the trackpad bounds
                 if (presence in 0.08f..0.98f) {
                     val norm = ((presence - 0.08f) / 0.90f).coerceIn(0f, 1f)
                     val sweepX = if (isAppearing) w * norm else w * (1f - norm)
                     drawLine(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, electricBlue.copy(alpha = 0.35f), paleGold.copy(alpha = 0.45f), Color.Transparent),
+                            colors = listOf(Color.Transparent, accentPrimary.copy(alpha = 0.35f), paleCore.copy(alpha = 0.45f), Color.Transparent),
                             start = Offset(sweepX - 36.dp.toPx(), 0f),
                             end = Offset(sweepX + 36.dp.toPx(), h)
                         ),
@@ -2601,10 +2973,9 @@ private fun VirtualTrackpadOverlay(
                     )
                 }
 
-                // 2 travelling Blue & 2 travelling Gold lightning arcs sliding along the trackpad border
                 for (arcIdx in 0 until 4) {
-                    val isBlue = arcIdx % 2 == 0
-                    val dir = if (isBlue) 1f else -1f
+                    val isPrimary = arcIdx % 2 == 0
+                    val dir = if (isPrimary) 1f else -1f
                     val baseOffset = (padCycle / 100f) * perimeter * dir + arcIdx * (perimeter * 0.25f)
                     val path = Path()
                     val segs = 6
@@ -2617,11 +2988,13 @@ private fun VirtualTrackpadOverlay(
                         if (s == 0) path.moveTo(pt.x + jx, pt.y + jy) else path.lineTo(pt.x + jx, pt.y + jy)
                     }
                     val boltColor = if (isSkillCharging) {
-                        if (isBlue) chargePalette.primary else chargePalette.secondary
+                        if (isPrimary) chargePalette.primary else chargePalette.secondary
+                    } else if (isFormTwo && arcIdx == 3) {
+                        Color(0xFFFF1744)
                     } else {
-                        if (isBlue) electricBlue else electricGold
+                        if (isPrimary) accentPrimary else accentGold
                     }
-                    val coreColor = if (isSkillCharging) chargePalette.core else if (isBlue) PneumaIce else paleGold
+                    val coreColor = if (isSkillCharging) chargePalette.core else if (isPrimary) accentSpark else paleCore
                     val alpha = (0.72f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.30f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.92f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -2809,7 +3182,8 @@ private fun PcCursorOverlay(
     animationsEnabled: Boolean,
     presence: Float = 1f,
     isAppearing: Boolean = true,
-    skillCharge: Float = 0f
+    skillCharge: Float = 0f,
+    isFormTwo: Boolean = false
 ) {
     val rippleProgress = remember { Animatable(1f) }
     val particles = remember { mutableStateListOf<HydroTrailParticle>() }
@@ -2843,7 +3217,6 @@ private fun PcCursorOverlay(
     )
 
     val speedNow = hypot(velX.toDouble(), velY.toDouble()).toFloat()
-    // Apply smooth velocity-based kinetic tilt to both primary cursor appearances (ARROW & HAND) as well as MOVE
     val rawTilt = if (animationsEnabled && isActivelyMoving && (shape == CursorShape.ARROW || shape == CursorShape.HAND || shape == CursorShape.MOVE)) {
         (velX * 0.55f).coerceIn(-16f, 16f)
     } else 0f
@@ -2891,8 +3264,8 @@ private fun PcCursorOverlay(
         label = "lightning_cycle"
     )
 
-    // Track active movement smoothly across ALL cursor shapes (ARROW, HAND, TEXT, MOVE, RESIZE)
-    LaunchedEffect(xPx, yPx, animationsEnabled) {
+    // Track active movement smoothly across ALL cursor shapes
+    LaunchedEffect(xPx, yPx, animationsEnabled, isFormTwo) {
         if (!animationsEnabled) {
             isActivelyMoving = false
             particles.clear()
@@ -2904,23 +3277,25 @@ private fun PcCursorOverlay(
         val dist = hypot((xPx - lastEmitX).toDouble(), (yPx - lastEmitY).toDouble()).toFloat()
         if (dist >= 3.5f) {
             wakePoints.add(WakeRibbonPoint(xPx + 2f, yPx + 3f, now))
-            if (wakePoints.size > 24) wakePoints.removeAt(0)
+            if (wakePoints.size > 26) wakePoints.removeAt(0)
         }
-        if (dist >= 8.5f) {
+        if (dist >= 8.0f) {
             lastEmitX = xPx
             lastEmitY = yPx
-            val electricBlue = Color(0xFF00E5FF)
-            val electricGold = Color(0xFFFFD54F)
-            val palette = listOf(electricBlue, RoyalGold, HydroCyan, electricGold, PneumaIce)
+            val palette = if (isFormTwo) {
+                listOf(Color(0xFFD500F9), Color(0xFFFFD740), Color(0xFFFF1744), Color(0xFFFFF5E1), Color(0xFFE040FB))
+            } else {
+                listOf(Color(0xFF00E5FF), RoyalGold, HydroCyan, Color(0xFFFFD54F), PneumaIce)
+            }
             val color = palette[particles.size % palette.size]
             val kind = when (particles.size % 4) {
                 0 -> ParticleKind.LIGHTNING_ARC
                 1 -> ParticleKind.FOUR_POINT_STAR
-                2 -> ParticleKind.HYDRO_DROPLET
+                2 -> if (isFormTwo) ParticleKind.RING_SPARK else ParticleKind.HYDRO_DROPLET
                 else -> ParticleKind.RING_SPARK
             }
             val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.44
-            val driftSpeed = (0.42f + (speedNow * 0.04f)).coerceAtMost(1.65f)
+            val driftSpeed = (0.42f + (speedNow * 0.04f)).coerceAtMost(1.75f)
             particles.add(
                 HydroTrailParticle(
                     x = xPx + 3f,
@@ -2928,51 +3303,61 @@ private fun PcCursorOverlay(
                     vx = cos(driftAngle).toFloat() * driftSpeed,
                     vy = sin(driftAngle).toFloat() * driftSpeed - 0.10f,
                     radius = when (kind) {
-                        ParticleKind.LIGHTNING_ARC -> 5.2f
-                        ParticleKind.FOUR_POINT_STAR -> 4.6f
-                        else -> 3.5f
+                        ParticleKind.LIGHTNING_ARC -> if (isFormTwo) 5.6f else 5.2f
+                        ParticleKind.FOUR_POINT_STAR -> if (isFormTwo) 5.1f else 4.6f
+                        else -> 3.6f
                     },
                     color = color,
                     bornAtMs = now,
-                    lifeMs = 540L,
+                    lifeMs = if (isFormTwo) 590L else 540L,
                     kind = kind,
                     spinDeg = (particles.size * 47) % 360f
                 )
             )
-            if (particles.size > 36) particles.removeAt(0)
+            if (particles.size > 40) particles.removeAt(0)
         }
         delay(135L)
         isActivelyMoving = false
     }
 
-    // Thunder strike click burst: dual Blue & Gold shockwaves + electric spark shower
-    LaunchedEffect(rippleToken) {
+    // Thunder strike click burst: Form I (Blue-Gold) or Form II (Imperial Violet-Crimson-Gold)
+    LaunchedEffect(rippleToken, isFormTwo) {
         if (rippleToken > 0) {
             if (animationsEnabled) {
                 val now = SystemClock.uptimeMillis()
-                for (i in 0 until 16) {
-                    val angle = (i * (360.0 / 16.0)) * PI / 180.0
-                    val burstSpeed = if (i % 2 == 0) 2.4f else 1.5f
+                val sparkCount = if (isFormTwo) 20 else 16
+                for (i in 0 until sparkCount) {
+                    val angle = (i * (360.0 / sparkCount.toDouble())) * PI / 180.0
+                    val burstSpeed = if (i % 2 == 0) 2.5f else 1.55f
+                    val sparkColor = if (isFormTwo) {
+                        when (i % 3) {
+                            0 -> Color(0xFFD500F9)
+                            1 -> Color(0xFFFFD740)
+                            else -> Color(0xFFFF1744)
+                        }
+                    } else {
+                        if (i % 2 == 0) Color(0xFF00E5FF) else Color(0xFFFFD54F)
+                    }
                     particles.add(
                         HydroTrailParticle(
                             x = xPx,
                             y = yPx,
                             vx = cos(angle).toFloat() * burstSpeed,
                             vy = sin(angle).toFloat() * burstSpeed,
-                            radius = if (i % 2 == 0) 5.0f else 3.6f,
-                            color = if (i % 2 == 0) Color(0xFF00E5FF) else Color(0xFFFFD54F),
+                            radius = if (i % 2 == 0) 5.2f else 3.8f,
+                            color = sparkColor,
                             bornAtMs = now,
-                            lifeMs = 500L,
+                            lifeMs = 520L,
                             kind = when (i % 3) {
                                 0 -> ParticleKind.LIGHTNING_ARC
                                 1 -> ParticleKind.FOUR_POINT_STAR
-                                else -> ParticleKind.HYDRO_DROPLET
+                                else -> ParticleKind.RING_SPARK
                             },
-                            spinDeg = (i * 22.5f)
+                            spinDeg = (i * (360f / sparkCount))
                         )
                     )
                 }
-                while (particles.size > 48) particles.removeAt(0)
+                while (particles.size > 52) particles.removeAt(0)
             }
             rippleProgress.snapTo(0f)
             rippleProgress.animateTo(1f, animationSpec = tween(durationMillis = 450))
@@ -2987,53 +3372,64 @@ private fun PcCursorOverlay(
                 val now = SystemClock.uptimeMillis()
                 frameClockMs = now
                 particles.removeAll { now - it.bornAtMs >= it.lifeMs }
-                wakePoints.removeAll { now - it.bornAtMs >= 300L }
+                wakePoints.removeAll { now - it.bornAtMs >= 320L }
             }
         }
     }
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val now = frameClockMs
-        val electricBlue = Color(0xFF00E5FF)
-        val electricGold = Color(0xFFFFD54F)
-        val paleGold = Color(0xFFFFF8D6)
+        val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
+        val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
+        val accentEdge = if (isFormTwo) Color(0xFFFF1744) else HydroCyan
+        val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
+        val primaryCore = if (isFormTwo) Color(0xFFF3E5F5) else PneumaIce
         val boltTick = (lightningCycle * 15f).toInt()
 
-        // Localized cursor appear/disappear transition parameters (zero full-screen flash)
         val pClamped = presence.coerceIn(0f, 1.15f)
         val pUnit = presence.coerceIn(0f, 1f)
         val cursorAnimAlpha = if (isAppearing) (pUnit / 0.45f).coerceIn(0f, 1f) else pUnit
         val cursorAnimScale = if (isAppearing) (0.20f + 0.80f * pClamped) else (0.14f + 0.86f * pUnit)
         val cursorAnimTwistDeg = if (isAppearing) (1f - pUnit) * -28f else (1f - pUnit) * 40f
 
-        // Aura center aligned seamlessly behind each cursor appearance
         val auraCenter = when (shape) {
-            CursorShape.ARROW -> Offset(xPx + 4.5f * density, yPx + 7.5f * density)
+            CursorShape.ARROW -> if (isFormTwo) Offset(xPx + 4.8f * density, yPx + 8.5f * density) else Offset(xPx + 4.5f * density, yPx + 7.5f * density)
             CursorShape.HAND -> Offset(xPx + 2.0f * density, yPx + 8.5f * density)
             else -> Offset(xPx, yPx)
         }
 
-        // 0. Localized Cursor Appear & Disappear Electric Vortex Burst (compact around cursor only)
+        // 0. Localized Cursor Appear & Disappear Electric Vortex Burst (+ Form II Rune Ring)
         if (animationsEnabled && pUnit in 0.02f..0.98f) {
             val transTick = (pUnit * 18f).toInt() + boltTick
             if (isAppearing) {
-                val convergeR = 40.dp.toPx() * (1f - pUnit * 0.65f)
+                val convergeR = (if (isFormTwo) 46.dp.toPx() else 40.dp.toPx()) * (1f - pUnit * 0.65f)
                 val fxAlpha = sin(pUnit * PI).toFloat() * 0.94f
-                for (k in 0 until 3) {
-                    val isBlue = k % 2 == 0
+                if (isFormTwo) {
+                    drawRuneCircle(
+                        center = auraCenter,
+                        radius = convergeR * 0.90f,
+                        rotationDeg = pUnit * 220f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = electricGold,
+                        alpha = fxAlpha * 0.85f,
+                        strokePx = 1.2.dp.toPx()
+                    )
+                }
+                for (k in 0 until (if (isFormTwo) 4 else 3)) {
+                    val isPrimary = k % 2 == 0
                     drawJaggedLightningArc(
                         center = auraCenter,
-                        radius = convergeR * (0.85f + k * 0.12f),
-                        startAngleDeg = pUnit * 280f * (if (isBlue) 1f else -1f) + k * 120f,
+                        radius = convergeR * (0.85f + k * 0.11f),
+                        startAngleDeg = pUnit * 280f * (if (isPrimary) 1f else -1f) + k * 90f,
                         sweepAngleDeg = 76f,
                         segments = 6,
                         jitterAmpPx = 3.2.dp.toPx() * (1f - pUnit * 0.5f),
-                        boltColor = if (isBlue) electricBlue else electricGold,
-                        coreColor = if (isBlue) PneumaIce else paleGold,
+                        boltColor = if (isPrimary) electricPrimary else electricGold,
+                        coreColor = if (isPrimary) primaryCore else paleCore,
                         strokePx = 1.45.dp.toPx(),
                         alpha = fxAlpha,
                         seed = transTick * 17 + k * 61,
-                        addBranch = false
+                        addBranch = isFormTwo
                     )
                 }
                 for (s in 0 until 6) {
@@ -3043,8 +3439,8 @@ private fun PcCursorOverlay(
                         angleRad = ang,
                         length = (10.dp.toPx() + 18.dp.toPx() * pUnit),
                         jitterAmpPx = 2.6.dp.toPx(),
-                        boltColor = if (s % 2 == 0) electricBlue else electricGold,
-                        coreColor = if (s % 2 == 0) PneumaIce else paleGold,
+                        boltColor = if (s % 2 == 0) electricPrimary else electricGold,
+                        coreColor = if (s % 2 == 0) primaryCore else paleCore,
                         strokePx = 1.15.dp.toPx(),
                         alpha = (1f - pUnit) * 0.92f,
                         seed = transTick * 23 + s * 43
@@ -3054,8 +3450,19 @@ private fun PcCursorOverlay(
                 val vanishT = 1f - pUnit
                 val easedV = 1f - (1f - vanishT) * (1f - vanishT)
                 val vanishAlpha = (1f - vanishT) * 0.95f
+                if (isFormTwo) {
+                    drawRuneCircle(
+                        center = auraCenter,
+                        radius = 8.dp.toPx() + 28.dp.toPx() * easedV,
+                        rotationDeg = -vanishT * 240f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = accentEdge,
+                        alpha = vanishAlpha * 0.85f,
+                        strokePx = 1.15.dp.toPx()
+                    )
+                }
                 drawCircle(
-                    color = electricBlue.copy(alpha = vanishAlpha * 0.80f),
+                    color = electricPrimary.copy(alpha = vanishAlpha * 0.80f),
                     radius = 6.dp.toPx() + 30.dp.toPx() * easedV,
                     center = auraCenter,
                     style = Stroke(width = 1.8.dp.toPx() * (1f - vanishT * 0.5f))
@@ -3071,66 +3478,77 @@ private fun PcCursorOverlay(
                     val dist = 6.dp.toPx() + 28.dp.toPx() * easedV
                     val sx = auraCenter.x + cos(ang).toFloat() * dist
                     val sy = auraCenter.y + sin(ang).toFloat() * dist
-                    val col = if (s % 2 == 0) electricBlue else electricGold
+                    val col = if (s % 2 == 0) electricPrimary else electricGold
                     drawCircle(color = col.copy(alpha = vanishAlpha * 0.55f), radius = 3.0.dp.toPx() * (1f - vanishT * 0.4f), center = Offset(sx, sy))
                     drawCircle(color = Color.White.copy(alpha = vanishAlpha), radius = 1.2.dp.toPx(), center = Offset(sx, sy))
                 }
             }
         }
 
-        // 1. Twin Intertwined Lightning Aura (shifts color smoothly while holding Thunder Skill!)
+        // 1. Twin Intertwined Lightning Aura (+ Rotating Sovereign Rune Halo in Form II)
         if (animationsEnabled && cursorAnimAlpha > 0.02f) {
-            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge) else null
-            val auraPrimary = activeChargePalette?.primary ?: electricBlue
+            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge, isFormTwo) else null
+            val auraPrimary = activeChargePalette?.primary ?: electricPrimary
             val auraSecondary = activeChargePalette?.secondary ?: electricGold
-            val auraCore1 = activeChargePalette?.core ?: PneumaIce
-            val auraCore2 = activeChargePalette?.core ?: paleGold
+            val auraCore1 = activeChargePalette?.core ?: primaryCore
+            val auraCore2 = activeChargePalette?.core ?: paleCore
 
             val baseAuraRadius = when {
                 skillCharge > 0.01f -> 15.5.dp.toPx() + skillCharge.coerceAtMost(3f) * 3.0.dp.toPx()
-                isHolding -> 18.5.dp.toPx()
-                isHoverInteractive -> 16.5.dp.toPx()
-                else -> 14.5.dp.toPx()
+                isHolding -> 19.0.dp.toPx()
+                isHoverInteractive -> if (isFormTwo) 18.0.dp.toPx() else 16.5.dp.toPx()
+                else -> if (isFormTwo) 16.5.dp.toPx() else 14.5.dp.toPx()
             }
-            val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.5.dp.toPx())) * cursorAnimScale
-            val auraIntensity = (if (isHolding || skillCharge > 0.01f) 1.0f else if (isHoverInteractive) 0.92f else (0.76f + moveEnergy * 0.24f)) * cursorAnimAlpha
+            val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.8.dp.toPx())) * cursorAnimScale
+            val auraIntensity = (if (isHolding || skillCharge > 0.01f) 1.0f else if (isHoverInteractive) 0.94f else (0.78f + moveEnergy * 0.22f)) * cursorAnimAlpha
 
-            // Soft plasma atmospheric halo
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        auraPrimary.copy(alpha = 0.24f * auraIntensity),
-                        auraSecondary.copy(alpha = 0.16f * auraIntensity),
+                        auraPrimary.copy(alpha = (if (isFormTwo) 0.28f else 0.24f) * auraIntensity),
+                        auraSecondary.copy(alpha = 0.17f * auraIntensity),
                         Color.Transparent
                     ),
                     center = auraCenter,
-                    radius = (dynamicRadius * 1.45f).coerceAtLeast(1f)
+                    radius = (dynamicRadius * 1.52f).coerceAtLeast(1f)
                 ),
-                radius = (dynamicRadius * 1.45f).coerceAtLeast(1f),
+                radius = (dynamicRadius * 1.52f).coerceAtLeast(1f),
                 center = auraCenter
             )
 
-            // Subtle energy containment rings
-            drawCircle(
-                color = auraPrimary.copy(alpha = (0.20f + moveEnergy * 0.16f) * cursorAnimAlpha),
-                radius = dynamicRadius * 0.92f,
-                center = auraCenter,
-                style = Stroke(width = 0.9.dp.toPx())
-            )
-            drawCircle(
-                color = auraSecondary.copy(alpha = (0.18f + moveEnergy * 0.14f) * cursorAnimAlpha),
-                radius = dynamicRadius * 1.05f,
-                center = auraCenter,
-                style = Stroke(width = 0.85.dp.toPx())
-            )
+            if (isFormTwo) {
+                // VIP Form II Spinning Sovereign Octagram Rune Halo
+                drawRuneCircle(
+                    center = auraCenter,
+                    radius = dynamicRadius * 1.12f,
+                    rotationDeg = auraRotation * 0.7f + cursorAnimTwistDeg,
+                    primaryColor = auraPrimary,
+                    secondaryColor = accentEdge,
+                    alpha = (0.36f + moveEnergy * 0.26f) * cursorAnimAlpha,
+                    strokePx = 0.95.dp.toPx()
+                )
+            } else {
+                drawCircle(
+                    color = auraPrimary.copy(alpha = (0.20f + moveEnergy * 0.16f) * cursorAnimAlpha),
+                    radius = dynamicRadius * 0.92f,
+                    center = auraCenter,
+                    style = Stroke(width = 0.9.dp.toPx())
+                )
+                drawCircle(
+                    color = auraSecondary.copy(alpha = (0.18f + moveEnergy * 0.14f) * cursorAnimAlpha),
+                    radius = dynamicRadius * 1.05f,
+                    center = auraCenter,
+                    style = Stroke(width = 0.85.dp.toPx())
+                )
+            }
 
-            // 3 Primary Lightning Arcs orbiting clockwise around the cursor
-            for (b in 0 until 3) {
+            val arcCount = if (isFormTwo) 4 else 3
+            for (b in 0 until arcCount) {
                 val arcSeed = boltTick * 19 + b * 137
                 drawJaggedLightningArc(
                     center = auraCenter,
-                    radius = dynamicRadius * (0.94f + (b % 2) * 0.08f),
-                    startAngleDeg = auraRotation + b * 120f + cursorAnimTwistDeg,
+                    radius = dynamicRadius * (0.94f + (b % 2) * 0.09f),
+                    startAngleDeg = auraRotation + b * (360f / arcCount) + cursorAnimTwistDeg,
                     sweepAngleDeg = 64f + moveEnergy * 18f,
                     segments = 7,
                     jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
@@ -3139,11 +3557,10 @@ private fun PcCursorOverlay(
                     strokePx = (1.35f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity,
                     seed = arcSeed,
-                    addBranch = b == 0 || isHoverInteractive || moveEnergy > 0.35f || skillCharge > 0.5f
+                    addBranch = b == 0 || isFormTwo || isHoverInteractive || moveEnergy > 0.35f || skillCharge > 0.5f
                 )
             }
 
-            // 3 Secondary Lightning Arcs orbiting counter-clockwise, interwoven with primary arcs
             for (g in 0 until 3) {
                 val arcSeed = boltTick * 23 + g * 193 + 500
                 drawJaggedLightningArc(
@@ -3153,7 +3570,7 @@ private fun PcCursorOverlay(
                     sweepAngleDeg = 58f + moveEnergy * 18f,
                     segments = 7,
                     jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
-                    boltColor = auraSecondary,
+                    boltColor = if (isFormTwo && g == 2) accentEdge else auraSecondary,
                     coreColor = auraCore2,
                     strokePx = (1.30f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity * 0.96f,
@@ -3162,22 +3579,29 @@ private fun PcCursorOverlay(
                 )
             }
 
-            // Orbiting electric charge nodes (Blue & Gold pairs)
-            val nodeCount = if (isHoverInteractive || moveEnergy > 0.3f) 4 else 2
+            val nodeCount = if (isFormTwo) 4 else if (isHoverInteractive || moveEnergy > 0.3f) 4 else 2
             for (n in 0 until nodeCount) {
                 val angleRad = (auraRotation * 1.5f + cursorAnimTwistDeg + n * (360f / nodeCount)) * PI / 180.0
-                val nr = dynamicRadius * 1.02f
+                val nr = dynamicRadius * 1.04f
                 val nx = auraCenter.x + cos(angleRad).toFloat() * nr
                 val ny = auraCenter.y + sin(angleRad).toFloat() * nr
-                val nodeColor = if (n % 2 == 0) electricBlue else electricGold
-                drawCircle(color = nodeColor.copy(alpha = 0.35f * cursorAnimAlpha), radius = 3.2.dp.toPx(), center = Offset(nx, ny))
-                drawCircle(color = Color.White.copy(alpha = 0.92f * cursorAnimAlpha), radius = 1.2.dp.toPx(), center = Offset(nx, ny))
+                val nodeColor = if (isFormTwo) {
+                    when (n % 3) {
+                        0 -> electricPrimary
+                        1 -> electricGold
+                        else -> accentEdge
+                    }
+                } else {
+                    if (n % 2 == 0) electricPrimary else electricGold
+                }
+                drawCircle(color = nodeColor.copy(alpha = 0.38f * cursorAnimAlpha), radius = 3.4.dp.toPx(), center = Offset(nx, ny))
+                drawCircle(color = Color.White.copy(alpha = 0.94f * cursorAnimAlpha), radius = 1.25.dp.toPx(), center = Offset(nx, ny))
             }
         }
 
-        // 2. Dual Intertwined Blue & Gold Lightning Wake behind Cursor Movement (active for ALL shapes!)
+        // 2. Dual Intertwined Lightning Wake behind Cursor Movement
         if (animationsEnabled && wakePoints.size >= 2 && cursorAnimAlpha > 0.05f) {
-            val blueWake = Path()
+            val primaryWake = Path()
             val goldWake = Path()
             val coreWake = Path()
             for (i in wakePoints.indices) {
@@ -3189,34 +3613,31 @@ private fun PcCursorOverlay(
                 val nx = -dy / segLen
                 val ny = dx / segLen
                 val progress = i.toFloat() / (wakePoints.size - 1).coerceAtLeast(1).toFloat()
-                val zigzag = lightningJitter(boltTick * 7 + i * 29) * (2.6f * density * (1f - progress * 0.4f))
-                val wave = sin(i * 1.35f + lightningCycle * 0.45f) * (2.4f * density)
+                val zigzag = lightningJitter(boltTick * 7 + i * 29) * (2.8f * density * (1f - progress * 0.4f))
+                val wave = sin(i * 1.35f + lightningCycle * 0.45f) * (2.5f * density)
 
                 val bx = pt.x + nx * (wave + zigzag)
                 val by = pt.y + ny * (wave + zigzag)
                 val gx = pt.x - nx * (wave - zigzag * 0.85f)
                 val gy = pt.y - ny * (wave - zigzag * 0.85f)
                 if (i == 0) {
-                    blueWake.moveTo(bx, by)
+                    primaryWake.moveTo(bx, by)
                     goldWake.moveTo(gx, gy)
                     coreWake.moveTo(pt.x, pt.y)
                 } else {
-                    blueWake.lineTo(bx, by)
+                    primaryWake.lineTo(bx, by)
                     goldWake.lineTo(gx, gy)
                     coreWake.lineTo(pt.x, pt.y)
                 }
             }
-            val tailAge = ((now - wakePoints.last().bornAtMs).toFloat() / 300f).coerceIn(0f, 1f)
-            val wakeAlpha = (1f - tailAge) * 0.88f * cursorAnimAlpha
+            val tailAge = ((now - wakePoints.last().bornAtMs).toFloat() / 320f).coerceIn(0f, 1f)
+            val wakeAlpha = (1f - tailAge) * 0.90f * cursorAnimAlpha
             if (wakeAlpha > 0.03f) {
-                // Blue lightning wake glow + core
-                drawPath(blueWake, color = electricBlue.copy(alpha = wakeAlpha * 0.30f), style = Stroke(width = 5.2f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(blueWake, color = electricBlue.copy(alpha = wakeAlpha * 0.88f), style = Stroke(width = 1.65f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                // Gold lightning wake glow + core
-                drawPath(goldWake, color = electricGold.copy(alpha = wakeAlpha * 0.28f), style = Stroke(width = 4.8f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(goldWake, color = RoyalGold.copy(alpha = wakeAlpha * 0.86f), style = Stroke(width = 1.55f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                // White electric spine
-                drawPath(coreWake, color = Color.White.copy(alpha = wakeAlpha * 0.65f), style = Stroke(width = 0.85f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(primaryWake, color = electricPrimary.copy(alpha = wakeAlpha * 0.32f), style = Stroke(width = 5.5f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(primaryWake, color = electricPrimary.copy(alpha = wakeAlpha * 0.90f), style = Stroke(width = 1.75f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(goldWake, color = electricGold.copy(alpha = wakeAlpha * 0.30f), style = Stroke(width = 5.0f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(goldWake, color = (if (isFormTwo) accentEdge else RoyalGold).copy(alpha = wakeAlpha * 0.86f), style = Stroke(width = 1.6f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(coreWake, color = Color.White.copy(alpha = wakeAlpha * 0.70f), style = Stroke(width = 0.9f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
             }
         }
 
@@ -3280,13 +3701,12 @@ private fun PcCursorOverlay(
 
         // 4. Interactive Hover / Holding Charge Ring & Thunder Skill Overcharge Vortex (0%..300%)
         if (skillCharge > 0.01f && cursorAnimAlpha > 0.02f) {
-            val chargePalette = shockwavePaletteForCharge(skillCharge)
+            val chargePalette = shockwavePaletteForCharge(skillCharge, isFormTwo)
             val isReady = skillCharge >= 0.995f
             val overchargeFraction = (skillCharge - 1f).coerceIn(0f, 2f)
             val chargeRadius = (26.dp.toPx() - skillCharge.coerceAtMost(1f) * 5.dp.toPx() + overchargeFraction * 3.5.dp.toPx()) * cursorAnimScale
             val spinBoost = lightningCycle * (16f + skillCharge * 18f)
 
-            // Outer gathering plasma glow shifting colors with hold time!
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
@@ -3302,7 +3722,6 @@ private fun PcCursorOverlay(
                 center = auraCenter
             )
 
-            // Base circular charge meter track
             drawArc(
                 color = chargePalette.primary.copy(alpha = 0.28f),
                 startAngle = -90f,
@@ -3312,7 +3731,6 @@ private fun PcCursorOverlay(
                 size = Size(chargeRadius * 2f, chargeRadius * 2f),
                 style = Stroke(width = 2.4.dp.toPx())
             )
-            // First 100% progress sweep
             drawArc(
                 brush = Brush.sweepGradient(
                     colors = listOf(chargePalette.primary, chargePalette.secondary, chargePalette.core, chargePalette.primary),
@@ -3325,7 +3743,6 @@ private fun PcCursorOverlay(
                 size = Size(chargeRadius * 2f, chargeRadius * 2f),
                 style = Stroke(width = (2.4f + skillCharge.coerceAtMost(2.5f) * 1.1f).dp.toPx(), cap = StrokeCap.Round)
             )
-            // Outer Overcharge ring (100% -> 300%)
             if (isReady && overchargeFraction > 0.02f) {
                 val outerR = chargeRadius + 5.5.dp.toPx()
                 drawArc(
@@ -3342,7 +3759,6 @@ private fun PcCursorOverlay(
                 )
             }
 
-            // Accelerating lightning arcs gathering inward in current charge color
             val gatherCount = when {
                 skillCharge >= 2.2f -> 7
                 isReady -> 5
@@ -3366,7 +3782,6 @@ private fun PcCursorOverlay(
                 )
             }
 
-            // Converging inward plasma sparks sucked into the cursor
             val sparkPullCount = if (isReady) 10 else 6
             for (s in 0 until sparkPullCount) {
                 val phase = ((lightningCycle * (0.045f + overchargeFraction * 0.02f) + s / sparkPullCount.toFloat()) % 1f)
@@ -3384,20 +3799,20 @@ private fun PcCursorOverlay(
             val chargeR = (if (isHolding) 13.5.dp.toPx() else 12.0.dp.toPx()) * hoverHaloExpand * cursorAnimScale
             if (isHolding) {
                 drawCircle(
-                    color = RoyalGold.copy(alpha = 0.92f * cursorAnimAlpha),
+                    color = electricGold.copy(alpha = 0.92f * cursorAnimAlpha),
                     radius = chargeR,
                     center = auraCenter,
                     style = Stroke(width = 1.9.dp.toPx())
                 )
                 drawCircle(
-                    color = electricBlue.copy(alpha = 0.85f * cursorAnimAlpha),
+                    color = electricPrimary.copy(alpha = 0.85f * cursorAnimAlpha),
                     radius = chargeR * 0.76f,
                     center = auraCenter,
                     style = Stroke(width = 1.2.dp.toPx())
                 )
             } else {
                 drawArc(
-                    color = electricBlue.copy(alpha = 0.78f * hoverHaloExpand * cursorAnimAlpha),
+                    color = electricPrimary.copy(alpha = 0.78f * hoverHaloExpand * cursorAnimAlpha),
                     startAngle = auraRotation,
                     sweepAngle = 100f,
                     useCenter = false,
@@ -3417,12 +3832,12 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 5. Electric Thunder & Plasma Shockwaves on Click (Blue & Gold Lightning Strikes!)
+        // 5. Electric Thunder & Plasma Shockwaves on Click
         if (rippleProgress.value < 1f) {
             val p = rippleProgress.value
             val r1 = (4.dp.toPx() + 26.dp.toPx() * p)
             drawCircle(
-                color = electricBlue.copy(alpha = (1f - p) * 0.90f),
+                color = electricPrimary.copy(alpha = (1f - p) * 0.90f),
                 radius = r1,
                 center = Offset(xPx, yPx),
                 style = Stroke(width = 2.3.dp.toPx() * (1f - p * 0.5f))
@@ -3440,16 +3855,17 @@ private fun PcCursorOverlay(
             if (animationsEnabled) {
                 val boltLen = (8.dp.toPx() + 24.dp.toPx() * p)
                 val boltAlpha = (1f - p)
-                for (k in 0 until 8) {
-                    val strikeAngle = (k * 45.0 + rippleToken * 19.0) * PI / 180.0
-                    val isBlueBolt = k % 2 == 0
+                val strikeCount = if (isFormTwo) 10 else 8
+                for (k in 0 until strikeCount) {
+                    val strikeAngle = (k * (360.0 / strikeCount) + rippleToken * 19.0) * PI / 180.0
+                    val isPrimaryBolt = k % 2 == 0
                     drawRadialStrikeBolt(
                         origin = Offset(xPx, yPx),
                         angleRad = strikeAngle,
                         length = boltLen,
                         jitterAmpPx = 3.2.dp.toPx(),
-                        boltColor = if (isBlueBolt) electricBlue else electricGold,
-                        coreColor = if (isBlueBolt) PneumaIce else paleGold,
+                        boltColor = if (isPrimaryBolt) electricPrimary else if (isFormTwo && k % 3 == 0) accentEdge else electricGold,
+                        coreColor = if (isPrimaryBolt) primaryCore else paleCore,
                         strokePx = 1.35.dp.toPx(),
                         alpha = boltAlpha,
                         seed = boltTick * 13 + k * 71 + rippleToken * 37
@@ -3458,126 +3874,307 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 6. Foreground Crystal Cursor Shapes with Appear/Disappear Elastic Scale + Twist
+        // 6. Foreground Crystal / VIP Form II Sovereign Spear & Electro-Gauntlet Cursor Shapes
         if (cursorAnimAlpha > 0.02f) {
             val moveScaleBoost = 1f + moveEnergy * 0.07f
             val scaleFactor = 1.15f * density * hoverScale * moveScaleBoost
-            val outlineColor = (if (isHolding) RoyalGold else Color(0xFF030A18)).copy(alpha = cursorAnimAlpha)
+            val outlineColor = when {
+                isHolding -> electricGold
+                isFormTwo -> Color(0xFF14072B)
+                else -> Color(0xFF030A18)
+            }.copy(alpha = cursorAnimAlpha)
             scale(scale = cursorAnimScale, pivot = Offset(xPx, yPx)) {
                 rotate(degrees = cursorAnimTwistDeg, pivot = Offset(xPx, yPx)) {
                     when (shape) {
                         CursorShape.ARROW -> {
                             rotate(degrees = cursorTilt, pivot = Offset(xPx, yPx)) {
-                                val arrow = Path().apply {
-                                    moveTo(xPx, yPx)
-                                    lineTo(xPx, yPx + 18.5f * scaleFactor)
-                                    lineTo(xPx + 4.7f * scaleFactor, yPx + 14.0f * scaleFactor)
-                                    lineTo(xPx + 8.3f * scaleFactor, yPx + 21.2f * scaleFactor)
-                                    lineTo(xPx + 11.1f * scaleFactor, yPx + 19.7f * scaleFactor)
-                                    lineTo(xPx + 7.5f * scaleFactor, yPx + 12.8f * scaleFactor)
-                                    lineTo(xPx + 13.6f * scaleFactor, yPx + 12.3f * scaleFactor)
-                                    close()
-                                }
-                                if (animationsEnabled) {
+                                if (isFormTwo) {
+                                    // VIP Form II: Imperial Winged Lightning Spear (Obsidian-Platinum + Gold Spine + Detached Cyber-Winglets)
+                                    val spear = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx + 0.6f * scaleFactor, yPx + 20.5f * scaleFactor)
+                                        lineTo(xPx + 4.9f * scaleFactor, yPx + 14.8f * scaleFactor)
+                                        lineTo(xPx + 8.6f * scaleFactor, yPx + 22.8f * scaleFactor)
+                                        lineTo(xPx + 11.4f * scaleFactor, yPx + 21.1f * scaleFactor)
+                                        lineTo(xPx + 7.9f * scaleFactor, yPx + 13.5f * scaleFactor)
+                                        lineTo(xPx + 15.0f * scaleFactor, yPx + 12.2f * scaleFactor)
+                                        close()
+                                    }
+                                    val wingSpread = (1f + (auraPulse - 1f) * 0.45f + moveEnergy * 0.12f)
+                                    val leftWing = Path().apply {
+                                        moveTo(xPx - 1.4f * scaleFactor * wingSpread, yPx + 6.4f * scaleFactor)
+                                        lineTo(xPx - 4.2f * scaleFactor * wingSpread, yPx + 13.2f * scaleFactor)
+                                        lineTo(xPx - 1.2f * scaleFactor * wingSpread, yPx + 16.4f * scaleFactor)
+                                        close()
+                                    }
+                                    val rightWing = Path().apply {
+                                        moveTo(xPx + 6.6f * scaleFactor * wingSpread, yPx + 3.2f * scaleFactor)
+                                        lineTo(xPx + 14.4f * scaleFactor * wingSpread, yPx + 7.2f * scaleFactor)
+                                        lineTo(xPx + 11.8f * scaleFactor * wingSpread, yPx + 10.0f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            spear,
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.45f + moveEnergy * 0.45f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.0f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                        drawPath(leftWing, color = electricPrimary.copy(alpha = 0.45f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(rightWing, color = accentEdge.copy(alpha = 0.45f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                    }
+                                    // Floating cyber-winglets
+                                    drawPath(leftWing, color = outlineColor, style = Stroke(width = 1.6f * scaleFactor, join = StrokeJoin.Round))
                                     drawPath(
-                                        arrow,
-                                        color = (if (isHolding) electricGold else electricBlue).copy(alpha = (0.35f + moveEnergy * 0.45f) * cursorAnimAlpha),
-                                        style = Stroke(width = 4.6f * scaleFactor, join = StrokeJoin.Round)
+                                        path = leftWing,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(electricPrimary, Color(0xFF4A148C)),
+                                            start = Offset(xPx - 4f * scaleFactor, yPx + 6f * scaleFactor),
+                                            end = Offset(xPx, yPx + 16f * scaleFactor)
+                                        )
+                                    )
+                                    drawPath(rightWing, color = outlineColor, style = Stroke(width = 1.6f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = rightWing,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(electricGold, accentEdge),
+                                            start = Offset(xPx + 6f * scaleFactor, yPx + 3f * scaleFactor),
+                                            end = Offset(xPx + 14f * scaleFactor, yPx + 10f * scaleFactor)
+                                        )
+                                    )
+
+                                    // Main Obsidian-Platinum Spear Body
+                                    drawPath(spear, color = outlineColor, style = Stroke(width = 2.8f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = spear,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, electricPrimary)
+                                            } else {
+                                                listOf(Color.White, Color(0xFF2B124C), Color(0xFF100720))
+                                            },
+                                            start = Offset(xPx, yPx),
+                                            end = Offset(xPx + 14f * scaleFactor, yPx + 21f * scaleFactor)
+                                        )
+                                    )
+                                    // Sovereign Gold & Crimson Inner Spine Bevel
+                                    val spine = Path().apply {
+                                        moveTo(xPx + 1.1f * scaleFactor, yPx + 2.4f * scaleFactor)
+                                        lineTo(xPx + 1.6f * scaleFactor, yPx + 14.5f * scaleFactor)
+                                        lineTo(xPx + 4.8f * scaleFactor, yPx + 11.4f * scaleFactor)
+                                        lineTo(xPx + 10.6f * scaleFactor, yPx + 10.5f * scaleFactor)
+                                        close()
+                                    }
+                                    drawPath(
+                                        path = spine,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(electricGold.copy(alpha = 0.92f), electricPrimary.copy(alpha = 0.55f), accentEdge.copy(alpha = 0.35f)),
+                                            start = Offset(xPx, yPx + 2f * scaleFactor),
+                                            end = Offset(xPx + 10f * scaleFactor, yPx + 12f * scaleFactor)
+                                        )
+                                    )
+                                    // Plasma hilt core strip along tail
+                                    drawLine(
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.92f),
+                                        start = Offset(xPx + 5.6f * scaleFactor, yPx + 14.0f * scaleFactor),
+                                        end = Offset(xPx + 9.8f * scaleFactor, yPx + 21.4f * scaleFactor),
+                                        strokeWidth = 1.55f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    // Blazing 4-point Sovereign Star Gem near spearhead
+                                    val gemCenter = Offset(xPx + 3.0f * scaleFactor, yPx + 6.2f * scaleFactor)
+                                    val gemR = 2.4f * scaleFactor
+                                    val gemStar = Path().apply {
+                                        val inner = gemR * 0.32f
+                                        moveTo(gemCenter.x, gemCenter.y - gemR)
+                                        lineTo(gemCenter.x + inner, gemCenter.y - inner)
+                                        lineTo(gemCenter.x + gemR, gemCenter.y)
+                                        lineTo(gemCenter.x + inner, gemCenter.y + inner)
+                                        lineTo(gemCenter.x, gemCenter.y + gemR)
+                                        lineTo(gemCenter.x - inner, gemCenter.y + inner)
+                                        lineTo(gemCenter.x - gemR, gemCenter.y)
+                                        lineTo(gemCenter.x - inner, gemCenter.y - inner)
+                                        close()
+                                    }
+                                    drawPath(gemStar, color = electricGold.copy(alpha = cursorAnimAlpha))
+                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.85f * scaleFactor, center = gemCenter)
+                                } else {
+                                    // Form I: Classic Blue-Gold Crystal Arrow
+                                    val arrow = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx, yPx + 18.5f * scaleFactor)
+                                        lineTo(xPx + 4.7f * scaleFactor, yPx + 14.0f * scaleFactor)
+                                        lineTo(xPx + 8.3f * scaleFactor, yPx + 21.2f * scaleFactor)
+                                        lineTo(xPx + 11.1f * scaleFactor, yPx + 19.7f * scaleFactor)
+                                        lineTo(xPx + 7.5f * scaleFactor, yPx + 12.8f * scaleFactor)
+                                        lineTo(xPx + 13.6f * scaleFactor, yPx + 12.3f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            arrow,
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.35f + moveEnergy * 0.45f) * cursorAnimAlpha),
+                                            style = Stroke(width = 4.6f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                    }
+                                    drawPath(arrow, color = outlineColor, style = Stroke(width = 2.8f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = arrow,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.linearGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, PneumaIce)
+                                            } else {
+                                                listOf(Color.White, PneumaIce, Color(0xFFBAE6FD))
+                                            },
+                                            start = Offset(xPx, yPx),
+                                            end = Offset(xPx + 13f * scaleFactor, yPx + 20f * scaleFactor)
+                                        )
+                                    )
+                                    val facet = Path().apply {
+                                        moveTo(xPx + 1.2f * scaleFactor, yPx + 2.4f * scaleFactor)
+                                        lineTo(xPx + 1.2f * scaleFactor, yPx + 13.6f * scaleFactor)
+                                        lineTo(xPx + 4.3f * scaleFactor, yPx + 10.7f * scaleFactor)
+                                        lineTo(xPx + 9.6f * scaleFactor, yPx + 10.3f * scaleFactor)
+                                        close()
+                                    }
+                                    drawPath(
+                                        path = facet,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.verticalGradient(
+                                            colors = listOf(Color.White.copy(alpha = 0.72f), electricPrimary.copy(alpha = 0.28f)),
+                                            startY = yPx,
+                                            endY = yPx + 14f * scaleFactor
+                                        )
+                                    )
+                                    drawCircle(
+                                        color = (if (isHolding) electricGold else electricPrimary).copy(alpha = cursorAnimAlpha),
+                                        radius = 1.95f * scaleFactor,
+                                        center = Offset(xPx + 2.4f * scaleFactor, yPx + 4.6f * scaleFactor)
+                                    )
+                                    drawCircle(
+                                        color = (if (isHolding) Color.White else RoyalGold).copy(alpha = cursorAnimAlpha),
+                                        radius = 0.95f * scaleFactor,
+                                        center = Offset(xPx + 2.4f * scaleFactor, yPx + 4.6f * scaleFactor)
                                     )
                                 }
-                                drawPath(arrow, color = outlineColor, style = Stroke(width = 2.8f * scaleFactor, join = StrokeJoin.Round))
-                                drawPath(
-                                    path = arrow,
-                                    alpha = cursorAnimAlpha,
-                                    brush = Brush.linearGradient(
-                                        colors = if (isHolding) {
-                                            listOf(paleGold, electricGold, PneumaIce)
-                                        } else {
-                                            listOf(Color.White, PneumaIce, Color(0xFFBAE6FD))
-                                        },
-                                        start = Offset(xPx, yPx),
-                                        end = Offset(xPx + 13f * scaleFactor, yPx + 20f * scaleFactor)
-                                    )
-                                )
-                                val facet = Path().apply {
-                                    moveTo(xPx + 1.2f * scaleFactor, yPx + 2.4f * scaleFactor)
-                                    lineTo(xPx + 1.2f * scaleFactor, yPx + 13.6f * scaleFactor)
-                                    lineTo(xPx + 4.3f * scaleFactor, yPx + 10.7f * scaleFactor)
-                                    lineTo(xPx + 9.6f * scaleFactor, yPx + 10.3f * scaleFactor)
-                                    close()
-                                }
-                                drawPath(
-                                    path = facet,
-                                    alpha = cursorAnimAlpha,
-                                    brush = Brush.verticalGradient(
-                                        colors = listOf(Color.White.copy(alpha = 0.72f), electricBlue.copy(alpha = 0.28f)),
-                                        startY = yPx,
-                                        endY = yPx + 14f * scaleFactor
-                                    )
-                                )
-                                drawCircle(
-                                    color = (if (isHolding) electricGold else electricBlue).copy(alpha = cursorAnimAlpha),
-                                    radius = 1.95f * scaleFactor,
-                                    center = Offset(xPx + 2.4f * scaleFactor, yPx + 4.6f * scaleFactor)
-                                )
-                                drawCircle(
-                                    color = (if (isHolding) Color.White else RoyalGold).copy(alpha = cursorAnimAlpha),
-                                    radius = 0.95f * scaleFactor,
-                                    center = Offset(xPx + 2.4f * scaleFactor, yPx + 4.6f * scaleFactor)
-                                )
                             }
                         }
 
                         CursorShape.HAND -> {
                             rotate(degrees = cursorTilt * 0.88f, pivot = Offset(xPx, yPx)) {
-                                val hand = Path().apply {
-                                    moveTo(xPx, yPx)
-                                    lineTo(xPx - 1.5f * scaleFactor, yPx + 1.2f * scaleFactor)
-                                    lineTo(xPx - 1.5f * scaleFactor, yPx + 9.5f * scaleFactor)
-                                    lineTo(xPx - 4.8f * scaleFactor, yPx + 7.2f * scaleFactor)
-                                    lineTo(xPx - 6.4f * scaleFactor, yPx + 8.8f * scaleFactor)
-                                    lineTo(xPx - 2.2f * scaleFactor, yPx + 15.5f * scaleFactor)
-                                    lineTo(xPx - 0.5f * scaleFactor, yPx + 19.2f * scaleFactor)
-                                    lineTo(xPx + 8.2f * scaleFactor, yPx + 19.2f * scaleFactor)
-                                    lineTo(xPx + 9.8f * scaleFactor, yPx + 14.2f * scaleFactor)
-                                    lineTo(xPx + 9.8f * scaleFactor, yPx + 8.0f * scaleFactor)
-                                    lineTo(xPx + 7.5f * scaleFactor, yPx + 7.2f * scaleFactor)
-                                    lineTo(xPx + 5.2f * scaleFactor, yPx + 6.5f * scaleFactor)
-                                    lineTo(xPx + 2.2f * scaleFactor, yPx + 6.2f * scaleFactor)
-                                    lineTo(xPx + 2.2f * scaleFactor, yPx + 1.2f * scaleFactor)
-                                    close()
-                                }
-                                if (animationsEnabled) {
+                                if (isFormTwo) {
+                                    // VIP Form II: Armored Sovereign Electro-Gauntlet Pointer
+                                    val gauntlet = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx - 1.8f * scaleFactor, yPx + 1.4f * scaleFactor)
+                                        lineTo(xPx - 1.8f * scaleFactor, yPx + 9.8f * scaleFactor)
+                                        lineTo(xPx - 5.2f * scaleFactor, yPx + 6.9f * scaleFactor)
+                                        lineTo(xPx - 7.0f * scaleFactor, yPx + 8.8f * scaleFactor)
+                                        lineTo(xPx - 2.6f * scaleFactor, yPx + 16.0f * scaleFactor)
+                                        lineTo(xPx - 0.8f * scaleFactor, yPx + 20.4f * scaleFactor)
+                                        lineTo(xPx + 8.8f * scaleFactor, yPx + 20.4f * scaleFactor)
+                                        lineTo(xPx + 10.6f * scaleFactor, yPx + 14.5f * scaleFactor)
+                                        lineTo(xPx + 10.6f * scaleFactor, yPx + 7.8f * scaleFactor)
+                                        lineTo(xPx + 7.8f * scaleFactor, yPx + 6.8f * scaleFactor)
+                                        lineTo(xPx + 5.3f * scaleFactor, yPx + 6.1f * scaleFactor)
+                                        lineTo(xPx + 2.4f * scaleFactor, yPx + 5.8f * scaleFactor)
+                                        lineTo(xPx + 2.4f * scaleFactor, yPx + 1.4f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            gauntlet,
+                                            color = (if (moveEnergy > 0.25f) electricGold else electricPrimary).copy(alpha = (0.46f + moveEnergy * 0.40f) * cursorAnimAlpha),
+                                            style = Stroke(width = 4.8f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                    }
+                                    drawPath(gauntlet, color = outlineColor, style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
                                     drawPath(
-                                        hand,
-                                        color = (if (moveEnergy > 0.25f) electricGold else electricBlue).copy(alpha = (0.42f + moveEnergy * 0.40f) * cursorAnimAlpha),
-                                        style = Stroke(width = 4.4f * scaleFactor, join = StrokeJoin.Round)
+                                        path = gauntlet,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.verticalGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, electricPrimary)
+                                            } else {
+                                                listOf(Color.White, Color(0xFF31105A), Color(0xFF130624))
+                                            },
+                                            startY = yPx,
+                                            endY = yPx + 20f * scaleFactor
+                                        )
+                                    )
+                                    // Sovereign Gold knuckle plate & Violet-Crimson energy wrist cuff
+                                    drawLine(
+                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.92f),
+                                        start = Offset(xPx + 0.5f * scaleFactor, yPx + 9.2f * scaleFactor),
+                                        end = Offset(xPx + 8.6f * scaleFactor, yPx + 9.6f * scaleFactor),
+                                        strokeWidth = 1.6f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    drawLine(
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.90f),
+                                        start = Offset(xPx - 0.2f * scaleFactor, yPx + 17.8f * scaleFactor),
+                                        end = Offset(xPx + 8.2f * scaleFactor, yPx + 17.8f * scaleFactor),
+                                        strokeWidth = 1.7f * scaleFactor,
+                                        cap = StrokeCap.Round
+                                    )
+                                    val tipGem = Offset(xPx + 0.35f * scaleFactor, yPx + 1.4f * scaleFactor)
+                                    drawCircle(color = electricPrimary.copy(alpha = cursorAnimAlpha), radius = 2.3f * scaleFactor, center = tipGem)
+                                    drawCircle(color = electricGold.copy(alpha = cursorAnimAlpha), radius = 1.15f * scaleFactor, center = tipGem)
+                                } else {
+                                    // Form I: Classic Blue-Gold Hand Pointer
+                                    val hand = Path().apply {
+                                        moveTo(xPx, yPx)
+                                        lineTo(xPx - 1.5f * scaleFactor, yPx + 1.2f * scaleFactor)
+                                        lineTo(xPx - 1.5f * scaleFactor, yPx + 9.5f * scaleFactor)
+                                        lineTo(xPx - 4.8f * scaleFactor, yPx + 7.2f * scaleFactor)
+                                        lineTo(xPx - 6.4f * scaleFactor, yPx + 8.8f * scaleFactor)
+                                        lineTo(xPx - 2.2f * scaleFactor, yPx + 15.5f * scaleFactor)
+                                        lineTo(xPx - 0.5f * scaleFactor, yPx + 19.2f * scaleFactor)
+                                        lineTo(xPx + 8.2f * scaleFactor, yPx + 19.2f * scaleFactor)
+                                        lineTo(xPx + 9.8f * scaleFactor, yPx + 14.2f * scaleFactor)
+                                        lineTo(xPx + 9.8f * scaleFactor, yPx + 8.0f * scaleFactor)
+                                        lineTo(xPx + 7.5f * scaleFactor, yPx + 7.2f * scaleFactor)
+                                        lineTo(xPx + 5.2f * scaleFactor, yPx + 6.5f * scaleFactor)
+                                        lineTo(xPx + 2.2f * scaleFactor, yPx + 6.2f * scaleFactor)
+                                        lineTo(xPx + 2.2f * scaleFactor, yPx + 1.2f * scaleFactor)
+                                        close()
+                                    }
+                                    if (animationsEnabled) {
+                                        drawPath(
+                                            hand,
+                                            color = (if (moveEnergy > 0.25f) electricGold else electricPrimary).copy(alpha = (0.42f + moveEnergy * 0.40f) * cursorAnimAlpha),
+                                            style = Stroke(width = 4.4f * scaleFactor, join = StrokeJoin.Round)
+                                        )
+                                    }
+                                    drawPath(hand, color = outlineColor, style = Stroke(width = 2.5f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = hand,
+                                        alpha = cursorAnimAlpha,
+                                        brush = Brush.verticalGradient(
+                                            colors = if (isHolding) {
+                                                listOf(paleCore, electricGold, PneumaIce)
+                                            } else {
+                                                listOf(Color.White, PneumaIce, Color(0xFFBAE6FD))
+                                            },
+                                            startY = yPx,
+                                            endY = yPx + 19f * scaleFactor
+                                        )
+                                    )
+                                    drawCircle(
+                                        color = electricPrimary.copy(alpha = cursorAnimAlpha),
+                                        radius = 1.9f * scaleFactor,
+                                        center = Offset(xPx + 0.35f * scaleFactor, yPx + 1.2f * scaleFactor)
+                                    )
+                                    drawCircle(
+                                        color = RoyalGold.copy(alpha = cursorAnimAlpha),
+                                        radius = 0.9f * scaleFactor,
+                                        center = Offset(xPx + 0.35f * scaleFactor, yPx + 1.2f * scaleFactor)
                                     )
                                 }
-                                drawPath(hand, color = outlineColor, style = Stroke(width = 2.5f * scaleFactor, join = StrokeJoin.Round))
-                                drawPath(
-                                    path = hand,
-                                    alpha = cursorAnimAlpha,
-                                    brush = Brush.verticalGradient(
-                                        colors = if (isHolding) {
-                                            listOf(paleGold, electricGold, PneumaIce)
-                                        } else {
-                                            listOf(Color.White, PneumaIce, Color(0xFFBAE6FD))
-                                        },
-                                        startY = yPx,
-                                        endY = yPx + 19f * scaleFactor
-                                    )
-                                )
-                                drawCircle(
-                                    color = electricBlue.copy(alpha = cursorAnimAlpha),
-                                    radius = 1.9f * scaleFactor,
-                                    center = Offset(xPx + 0.35f * scaleFactor, yPx + 1.2f * scaleFactor)
-                                )
-                                drawCircle(
-                                    color = RoyalGold.copy(alpha = cursorAnimAlpha),
-                                    radius = 0.9f * scaleFactor,
-                                    center = Offset(xPx + 0.35f * scaleFactor, yPx + 1.2f * scaleFactor)
-                                )
                             }
                         }
 
@@ -3588,7 +4185,7 @@ private fun PcCursorOverlay(
                             drawLine(outlineColor, Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(outlineColor, Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(Color.White.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 1.6f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(electricBlue.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine(electricPrimary.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
                         }
 
@@ -3597,9 +4194,9 @@ private fun PcCursorOverlay(
                                 val arm = 8.5f * scaleFactor
                                 drawLine(outlineColor, Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
                                 drawLine(outlineColor, Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
-                                drawLine(electricBlue.copy(alpha = cursorAnimAlpha), Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
+                                drawLine(electricPrimary.copy(alpha = cursorAnimAlpha), Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
                                 drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                                drawCircle(Color.White.copy(alpha = cursorAnimAlpha), radius = 2.0f * scaleFactor, center = Offset(xPx, yPx))
+                                drawCircle((if (isFormTwo) accentEdge else Color.White).copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx, yPx))
                             }
                         }
 
@@ -3607,7 +4204,7 @@ private fun PcCursorOverlay(
                             val d = 7.5f * scaleFactor
                             drawLine(outlineColor, Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 3.6f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(electricGold.copy(alpha = cursorAnimAlpha), Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                            drawCircle(electricBlue.copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx - d, yPx - d))
+                            drawCircle(electricPrimary.copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx - d, yPx - d))
                             drawCircle(electricGold.copy(alpha = cursorAnimAlpha), radius = 2.1f * scaleFactor, center = Offset(xPx + d, yPx + d))
                         }
                     }

@@ -105,12 +105,14 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     val shockwaveEvent: StateFlow<ThunderShockwaveEvent> = _shockwaveEvent.asStateFlow()
 
     fun triggerCursorShockwave(originXpx: Float, originYpx: Float, powerLevel: Float = 1f) {
+        val formTwo = settings.value.isCursorFormTwo
         _shockwaveEvent.update { current ->
             ThunderShockwaveEvent(
                 token = current.token + 1,
                 originXpx = originXpx,
                 originYpx = originYpx,
                 powerLevel = powerLevel.coerceIn(1f, 3f),
+                isFormTwo = formTwo,
                 triggeredAtMs = SystemClock.uptimeMillis()
             )
         }
@@ -597,6 +599,10 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
 
     fun setCursorVisible(visible: Boolean) {
         viewModelScope.launch { preferences.setCursorVisible(visible) }
+    }
+
+    fun setCursorFormTwo(enabled: Boolean) {
+        viewModelScope.launch { preferences.setCursorFormTwo(enabled) }
     }
 
     fun setCursorAnimationEnabled(enabled: Boolean) {

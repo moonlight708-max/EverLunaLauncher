@@ -146,23 +146,22 @@ fun DesktopScreen(
         if (shockwaveEvent.token <= 0) return@LaunchedEffect
         val power = shockwaveEvent.powerLevel.coerceIn(1f, 3f)
         val waveDurationMs = 1180f + (power - 1f) * 240f
-        val burnDurationMs = 4600f + (power - 1f) * 1300f
+        val settleTailMs = 560f
         val maxRadius = (rootDiagPx * 1.15f).coerceAtLeast(1200f)
         val startMs = SystemClock.uptimeMillis()
 
         shockwaveHost.originXpx = shockwaveEvent.originXpx
         shockwaveHost.originYpx = shockwaveEvent.originYpx
         shockwaveHost.powerLevel = power
-        shockwaveHost.burnDurationMs = burnDurationMs
+        shockwaveHost.isFormTwo = shockwaveEvent.isFormTwo
         shockwaveHost.waveSpeedPxPerMs = maxRadius / waveDurationMs
         shockwaveHost.waveStartUptimeMs = startMs
         shockwaveHost.frameUptimeMs = startMs
         shockwaveHost.currentRadiusPx = 0f
         shockwaveHost.normalizedProgress = 0f
-        shockwaveHost.isWaveActive = true
-        shockwaveHost.isBurnActive = true
+        shockwaveHost.isActive = true
 
-        val totalLifetimeMs = waveDurationMs + burnDurationMs
+        val totalLifetimeMs = waveDurationMs + settleTailMs
         while (true) {
             var done = false
             withFrameNanos {
@@ -172,17 +171,13 @@ fun DesktopScreen(
                 val waveP = (elapsed / waveDurationMs).coerceIn(0f, 1f)
                 shockwaveHost.normalizedProgress = waveP
                 shockwaveHost.currentRadiusPx = waveP * maxRadius
-                if (waveP >= 1f) {
-                    shockwaveHost.isWaveActive = false
-                }
                 if (elapsed >= totalLifetimeMs) {
                     done = true
                 }
             }
             if (done) break
         }
-        shockwaveHost.isWaveActive = false
-        shockwaveHost.isBurnActive = false
+        shockwaveHost.isActive = false
         shockwaveHost.currentRadiusPx = 0f
         shockwaveHost.normalizedProgress = 0f
     }

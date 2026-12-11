@@ -419,7 +419,7 @@ fun Windows11Taskbar(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .thunderShockwaveReactive(intensity = 1.25f, cornerRadiusDp = 6.dp, isBatteryBar = true)
+                        .thunderShockwaveReactive(intensity = 1.18f, cornerRadiusDp = 6.dp)
                         .padding(horizontal = 3.dp, vertical = 2.dp)
                 ) {
                     Icon(

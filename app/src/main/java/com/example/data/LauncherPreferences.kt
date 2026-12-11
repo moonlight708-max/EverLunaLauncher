@@ -34,6 +34,7 @@ data class LauncherSettingsState(
     val desktopAndroidPackages: Set<String> = emptySet(),
     val isTrackpadEnabled: Boolean = true,
     val isCursorVisible: Boolean = true,
+    val isCursorFormTwo: Boolean = false,
     val cursorAnimationEnabled: Boolean = true,
     val cursorSoundEnabled: Boolean = true,
     val showDesktopWidget: Boolean = true,
@@ -60,6 +61,7 @@ class LauncherPreferences(private val context: Context) {
         val DESKTOP_PACKAGES = stringSetPreferencesKey("desktop_packages")
         val TRACKPAD_ENABLED = booleanPreferencesKey("trackpad_enabled")
         val CURSOR_VISIBLE = booleanPreferencesKey("cursor_visible")
+        val CURSOR_FORM_TWO = booleanPreferencesKey("cursor_form_two")
         val CURSOR_ANIMATION = booleanPreferencesKey("cursor_animation_enabled")
         val CURSOR_SOUND_ENABLED = booleanPreferencesKey("cursor_sound_enabled")
         val SHOW_DESKTOP_WIDGET = booleanPreferencesKey("show_desktop_widget")
@@ -97,6 +99,7 @@ class LauncherPreferences(private val context: Context) {
             desktopAndroidPackages = prefs[Keys.DESKTOP_PACKAGES] ?: emptySet(),
             isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
             isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
+            isCursorFormTwo = prefs[Keys.CURSOR_FORM_TWO] ?: false,
             cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
             cursorSoundEnabled = prefs[Keys.CURSOR_SOUND_ENABLED] ?: true,
             showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
@@ -174,6 +177,10 @@ class LauncherPreferences(private val context: Context) {
 
     suspend fun setCursorVisible(visible: Boolean) {
         context.launcherDataStore.edit { it[Keys.CURSOR_VISIBLE] = visible }
+    }
+
+    suspend fun setCursorFormTwo(enabled: Boolean) {
+        context.launcherDataStore.edit { it[Keys.CURSOR_FORM_TWO] = enabled }
     }
 
     suspend fun setCursorAnimationEnabled(enabled: Boolean) {
