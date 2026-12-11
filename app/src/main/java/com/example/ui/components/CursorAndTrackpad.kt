@@ -11,6 +11,7 @@ import android.view.ViewConfiguration
 import android.view.ViewGroup
 import java.util.concurrent.Executors
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
@@ -70,7 +71,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -78,6 +81,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.node.RootForTest
 import androidx.compose.ui.platform.LocalDensity
@@ -117,49 +121,165 @@ import kotlin.math.sin
 private object CursorClickAudioEngine {
     private const val SAMPLE_RATE = 22050
     private val executor = Executors.newSingleThreadExecutor()
+    private var leftSlot = 0
 
-    private val leftTrack: AudioTrack? by lazy {
-        createStaticTrack(
-            buildClickSamples(
-                durationMs = 22,
-                fStart = 1650.0,
-                fEnd = 820.0,
-                snapWeight = 0.55,
-                amplitude = 0.42
+    // Two round-robin static thunder-snap tracks so rapid double clicks never truncate each other
+    private val leftTracks: List<AudioTrack?> by lazy {
+        listOf(101, 277).map { seedOffset ->
+            createStaticTrack(
+                buildThunderClickSamples(
+                    durationMs = 105,
+                    bassStartHz = 215.0,
+                    bassEndHz = 46.0,
+                    crackStartHz = 2850.0,
+                    doubleCrack = false,
+                    amplitude = 0.56,
+                    seedOffset = seedOffset
+                )
             )
-        )
+        }
     }
 
     private val rightTrack: AudioTrack? by lazy {
         createStaticTrack(
-            buildClickSamples(
-                durationMs = 28,
-                fStart = 1180.0,
-                fEnd = 640.0,
-                snapWeight = 0.42,
-                amplitude = 0.40
+            buildThunderClickSamples(
+                durationMs = 135,
+                bassStartHz = 175.0,
+                bassEndHz = 40.0,
+                crackStartHz = 2250.0,
+                doubleCrack = true,
+                amplitude = 0.56,
+                seedOffset = 509
             )
         )
     }
 
-    private fun buildClickSamples(
+    private val summonTrack: AudioTrack? by lazy {
+        createStaticTrack(
+            buildThunderTransitionSamples(
+                durationMs = 430,
+                isAppear = true,
+                amplitude = 0.58
+            )
+        )
+    }
+
+    private val dismissTrack: AudioTrack? by lazy {
+        createStaticTrack(
+            buildThunderTransitionSamples(
+                durationMs = 290,
+                isAppear = false,
+                amplitude = 0.50
+            )
+        )
+    }
+
+    private fun deterministicNoise(index: Int, seedOffset: Int): Double {
+        var x = (index + seedOffset) * 747796405 + 289133645
+        x = ((x ushr ((x ushr 28) + 4)) xor x) * 277803737
+        x = (x ushr 22) xor x
+        return ((x and 0xFFFF) / 32767.5) - 1.0
+    }
+
+    private fun buildThunderClickSamples(
         durationMs: Int,
-        fStart: Double,
-        fEnd: Double,
-        snapWeight: Double,
+        bassStartHz: Double,
+        bassEndHz: Double,
+        crackStartHz: Double,
+        doubleCrack: Boolean,
+        amplitude: Double,
+        seedOffset: Int
+    ): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        var bassPhase = 0.0
+        var crackPhase = 0.0
+        var lowPassRumble = 0.0
+        for (i in 0 until count) {
+            val norm = i.toDouble() / count.toDouble()
+            val tMs = norm * durationMs
+            val bassFreq = bassStartHz + (bassEndHz - bassStartHz) * (norm * (2.0 - norm))
+            bassPhase += 2.0 * PI * bassFreq / SAMPLE_RATE.toDouble()
+
+            val crackFreq = crackStartHz * exp(-norm * 4.5) + 420.0
+            crackPhase += 2.0 * PI * crackFreq / SAMPLE_RATE.toDouble()
+
+            val rawNoise = deterministicNoise(i, seedOffset)
+            lowPassRumble += 0.075 * (rawNoise - lowPassRumble)
+
+            // Crisp lightning crack transient in first 22ms + optional secondary arc at 24ms
+            val crackEnv1 = exp(-tMs / 6.5)
+            val crackEnv2 = if (doubleCrack && tMs >= 24.0) exp(-(tMs - 24.0) / 7.5) * 0.72 else 0.0
+            val crackSignal = (rawNoise * 0.65 + sin(crackPhase) * 0.35) * (crackEnv1 + crackEnv2)
+
+            // Low thunder body punch + rumble tail
+            val bodyEnv = exp(-norm * 4.4)
+            val thunderBody = (sin(bassPhase) * 0.58 + lowPassRumble * 0.95) * bodyEnv
+
+            // Smooth tail fade on last 15% to avoid click artifacts
+            val endFade = if (norm > 0.85) ((1.0 - norm) / 0.15).coerceIn(0.0, 1.0) else 1.0
+            val attack = (tMs / 1.5).coerceIn(0.0, 1.0)
+            val mixed = (crackSignal * 0.55 + thunderBody * 0.75) * attack * endFade
+            val sample = (mixed * amplitude * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun buildThunderTransitionSamples(
+        durationMs: Int,
+        isAppear: Boolean,
         amplitude: Double
     ): ShortArray {
         val count = (SAMPLE_RATE * durationMs) / 1000
         val out = ShortArray(count)
-        var phase = 0.0
+        var bassPhase = 0.0
+        var arcPhase = 0.0
+        var lpRumble = 0.0
+        val seed = if (isAppear) 911 else 433
         for (i in 0 until count) {
             val norm = i.toDouble() / count.toDouble()
-            val freq = fStart + (fEnd - fStart) * norm
-            phase += 2.0 * PI * freq / SAMPLE_RATE.toDouble()
-            val bodyEnv = exp(-norm * 6.5)
-            val snapEnv = exp(-norm * 28.0)
-            val wave = sin(phase) * bodyEnv + (sin(phase * 2.35) * snapWeight * snapEnv)
-            val sample = (wave * amplitude * Short.MAX_VALUE).toInt()
+            val tMs = norm * durationMs
+            val rawNoise = deterministicNoise(i, seed)
+            lpRumble += 0.055 * (rawNoise - lpRumble)
+
+            val bassFreq = if (isAppear) {
+                235.0 * exp(-norm * 2.8) + 42.0
+            } else {
+                160.0 * exp(-norm * 3.5) + 36.0
+            }
+            bassPhase += 2.0 * PI * bassFreq / SAMPLE_RATE.toDouble()
+
+            val arcFreq = if (isAppear) {
+                680.0 + 1150.0 * (1.0 - exp(-norm * 4.2))
+            } else {
+                1480.0 * exp(-norm * 3.8) + 210.0
+            }
+            arcPhase += 2.0 * PI * arcFreq / SAMPLE_RATE.toDouble()
+
+            // Thunder strike peak right around 28ms on appear (after swift electric charge), or 0ms snap on dismiss
+            val boltCrack = if (isAppear) {
+                val preCharge = if (tMs < 28.0) (tMs / 28.0) * 0.35 else 0.0
+                val mainStrike = if (tMs >= 26.0) exp(-(tMs - 26.0) / 15.0) else 0.0
+                val afterShock = if (tMs >= 88.0) exp(-(tMs - 88.0) / 18.0) * 0.45 else 0.0
+                (rawNoise * 0.65 + sin(arcPhase) * 0.35) * (preCharge + mainStrike + afterShock)
+            } else {
+                val snap = exp(-tMs / 13.0)
+                (rawNoise * 0.55 + sin(arcPhase) * 0.45) * snap
+            }
+
+            val rumbleEnv = if (isAppear) {
+                val build = (tMs / 32.0).coerceIn(0.0, 1.0)
+                build * exp(-norm * 2.9)
+            } else {
+                exp(-norm * 3.8)
+            }
+            val rumble = (sin(bassPhase) * 0.48 + lpRumble * 1.15) * rumbleEnv
+
+            val tailFade = if (norm > 0.84) ((1.0 - norm) / 0.16).coerceIn(0.0, 1.0) else 1.0
+            val mixed = (boltCrack * 0.54 + rumble * 0.78) * tailFade
+            val sample = (mixed * amplitude * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
@@ -203,9 +323,18 @@ private object CursorClickAudioEngine {
         }
     }
 
-    fun playLeftClick() = triggerTrack(leftTrack)
+    fun playLeftClick() {
+        if (leftTracks.isEmpty()) return
+        val idx = leftSlot % leftTracks.size
+        leftSlot++
+        triggerTrack(leftTracks[idx])
+    }
 
     fun playRightClick() = triggerTrack(rightTrack)
+
+    fun playTrackpadSummon() = triggerTrack(summonTrack)
+
+    fun playTrackpadDismiss() = triggerTrack(dismissTrack)
 }
 
 /**
@@ -347,10 +476,67 @@ fun CursorAndTrackpadLayer(
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
         var padYDp by remember { mutableFloatStateOf((screenHeightDp - settings.trackpadHeightDp - 56f).coerceAtLeast(0f)) }
 
+        // Trackpad appear/disappear transition + screen-wide lightning burst state
+        var hasInitializedToggle by remember { mutableStateOf(false) }
+        var lastKnownTrackpadEnabled by remember { mutableStateOf(settings.isTrackpadEnabled) }
+        val trackpadPresence = remember { Animatable(if (settings.isTrackpadEnabled) 1f else 0f) }
+        val screenFxProgress = remember { Animatable(1f) }
+        var screenFxIsAppear by remember { mutableStateOf(settings.isTrackpadEnabled) }
+        var screenFxToken by remember { mutableIntStateOf(0) }
+
         // Keep pad inside screen bounds (all 4 edges 0..max, allowing placement right down to the taskbar/Wi-Fi/Battery edge)
         LaunchedEffect(screenWidthDp, screenHeightDp, settings.trackpadWidthDp, settings.trackpadHeightDp) {
             padXDp = padXDp.coerceIn(0f, (screenWidthDp - settings.trackpadWidthDp).coerceAtLeast(0f))
             padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
+        }
+
+        // Orchestrate trackpad appear/vanish animation, screen-wide lightning FX, and summon/dismiss thunder audio
+        LaunchedEffect(settings.isTrackpadEnabled) {
+            if (!hasInitializedToggle) {
+                hasInitializedToggle = true
+                lastKnownTrackpadEnabled = settings.isTrackpadEnabled
+                trackpadPresence.snapTo(if (settings.isTrackpadEnabled) 1f else 0f)
+                return@LaunchedEffect
+            }
+            if (lastKnownTrackpadEnabled == settings.isTrackpadEnabled) return@LaunchedEffect
+            lastKnownTrackpadEnabled = settings.isTrackpadEnabled
+
+            val appearing = settings.isTrackpadEnabled
+            screenFxIsAppear = appearing
+            screenFxToken++
+
+            if (settings.cursorSoundEnabled) {
+                if (appearing) {
+                    CursorClickAudioEngine.playTrackpadSummon()
+                } else {
+                    CursorClickAudioEngine.playTrackpadDismiss()
+                }
+            }
+
+            if (settings.cursorAnimationEnabled) {
+                launch {
+                    screenFxProgress.snapTo(0f)
+                    screenFxProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = if (appearing) 580 else 460, easing = LinearEasing)
+                    )
+                }
+            } else {
+                screenFxProgress.snapTo(1f)
+            }
+
+            if (appearing) {
+                trackpadPresence.snapTo(0.02f)
+                trackpadPresence.animateTo(
+                    targetValue = 1f,
+                    animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f)
+                )
+            } else {
+                trackpadPresence.animateTo(
+                    targetValue = 0f,
+                    animationSpec = tween(durationMillis = 320, easing = FastOutSlowInEasing)
+                )
+            }
         }
 
         // Continuously sample hover target shape while cursor is visible
@@ -362,12 +548,14 @@ fun CursorAndTrackpadLayer(
             }
         }
 
-        if (settings.isTrackpadEnabled) {
+        if (settings.isTrackpadEnabled || trackpadPresence.value > 0.015f) {
             VirtualTrackpadOverlay(
                 xDp = padXDp,
                 yDp = padYDp,
                 widthDp = settings.trackpadWidthDp,
                 heightDp = settings.trackpadHeightDp,
+                presence = trackpadPresence.value,
+                animationsEnabled = settings.cursorAnimationEnabled,
                 cursorShape = cursorShape,
                 sensitivity = settings.cursorSensitivity,
                 onMovePad = { dxDp, dyDp, currentW, currentH ->
@@ -427,6 +615,20 @@ fun CursorAndTrackpadLayer(
             LaunchedEffect(Unit) { isCursorHolding = false }
         }
 
+        // Screen-wide Blue & Gold lightning transition overlay on Trackpad Appear / Disappear
+        if (settings.cursorAnimationEnabled && screenFxProgress.value < 1f) {
+            val padCenterPx = Offset(
+                x = (padXDp + settings.trackpadWidthDp * 0.5f) * density.density,
+                y = (padYDp + settings.trackpadHeightDp * 0.5f) * density.density
+            )
+            TrackpadScreenLightningOverlay(
+                progress = screenFxProgress.value,
+                isAppear = screenFxIsAppear,
+                fxToken = screenFxToken,
+                padCenterPx = padCenterPx
+            )
+        }
+
         if (settings.isCursorVisible && settings.isTrackpadEnabled) {
             PcCursorOverlay(
                 xPx = cursorXpx,
@@ -444,11 +646,155 @@ fun CursorAndTrackpadLayer(
 }
 
 @Composable
+private fun TrackpadScreenLightningOverlay(
+    progress: Float,
+    isAppear: Boolean,
+    fxToken: Int,
+    padCenterPx: Offset
+) {
+    val electricBlue = Color(0xFF00E5FF)
+    val electricGold = Color(0xFFFFD54F)
+    val paleGold = Color(0xFFFFF8D6)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = progress.coerceIn(0f, 1f)
+        val env = sin(p * PI).toFloat()
+        val fadeOut = (1f - p).coerceIn(0f, 1f)
+        val tick = (p * 14f).toInt() + fxToken * 31
+        val cx = padCenterPx.x.coerceIn(24f, size.width - 24f)
+        val cy = padCenterPx.y.coerceIn(24f, size.height - 24f)
+        val target = Offset(cx, cy)
+
+        // 1. Subtle screen-wide storm vignette & luminous electric perimeter frame
+        val edgeGlowAlpha = env * (if (isAppear) 0.42f else 0.34f)
+        drawRect(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.Transparent,
+                    (if (isAppear) electricBlue else electricGold).copy(alpha = edgeGlowAlpha * 0.30f),
+                    (if (isAppear) electricGold else electricBlue).copy(alpha = edgeGlowAlpha * 0.48f)
+                ),
+                center = target,
+                radius = maxOf(size.width, size.height) * 0.85f
+            )
+        )
+        drawRoundRect(
+            brush = Brush.linearGradient(
+                colors = listOf(
+                    electricBlue.copy(alpha = edgeGlowAlpha),
+                    electricGold.copy(alpha = edgeGlowAlpha),
+                    electricBlue.copy(alpha = edgeGlowAlpha)
+                )
+            ),
+            topLeft = Offset(2.dp.toPx(), 2.dp.toPx()),
+            size = Size(size.width - 4.dp.toPx(), size.height - 4.dp.toPx()),
+            cornerRadius = CornerRadius(10.dp.toPx(), 10.dp.toPx()),
+            style = Stroke(width = 3.2.dp.toPx())
+        )
+
+        // 2. Screen-wide Blue & Gold lightning bolts converging to (Appear) or dispersing from (Disappear) the trackpad
+        val perimeterAnchors = listOf(
+            Offset(0f, 0f),
+            Offset(size.width * 0.33f, 0f),
+            Offset(size.width * 0.68f, 0f),
+            Offset(size.width, 0f),
+            Offset(size.width, size.height * 0.48f),
+            Offset(size.width, size.height),
+            Offset(size.width * 0.55f, size.height),
+            Offset(0f, size.height),
+            Offset(0f, size.height * 0.52f)
+        )
+
+        perimeterAnchors.forEachIndexed { idx, edgeAnchor ->
+            val isBlue = idx % 2 == 0
+            val boltColor = if (isBlue) electricBlue else electricGold
+            val coreColor = if (isBlue) PneumaIce else paleGold
+            val dx = target.x - edgeAnchor.x
+            val dy = target.y - edgeAnchor.y
+            val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(10f)
+            val ux = dx / dist
+            val uy = dy / dist
+            val perpX = -uy
+            val perpY = ux
+
+            val startPt: Offset
+            val endPt: Offset
+            val segAlpha: Float
+            if (isAppear) {
+                val reach = (p * 1.45f).coerceIn(0f, 1f)
+                startPt = edgeAnchor
+                endPt = Offset(edgeAnchor.x + dx * reach, edgeAnchor.y + dy * reach)
+                segAlpha = fadeOut * 0.92f
+            } else {
+                val depart = (p * 1.25f).coerceIn(0f, 1f)
+                startPt = Offset(target.x - dx * (depart * 0.35f), target.y - dy * (depart * 0.35f))
+                endPt = Offset(target.x - dx * depart, target.y - dy * depart)
+                segAlpha = fadeOut * 0.88f
+            }
+
+            if (segAlpha > 0.03f) {
+                val boltPath = Path()
+                val steps = 8
+                for (s in 0..steps) {
+                    val f = s.toFloat() / steps.toFloat()
+                    val bx = startPt.x + (endPt.x - startPt.x) * f
+                    val by = startPt.y + (endPt.y - startPt.y) * f
+                    val jitterEnv = sin(f * PI).toFloat()
+                    val j = if (s == 0 || s == steps) 0f else lightningJitter(tick * 17 + idx * 41 + s * 13) * 26.dp.toPx() * jitterEnv
+                    val px = bx + perpX * j
+                    val py = by + perpY * j
+                    if (s == 0) boltPath.moveTo(px, py) else boltPath.lineTo(px, py)
+                }
+                drawPath(boltPath, color = boltColor.copy(alpha = segAlpha * 0.28f), style = Stroke(width = 6.5.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(boltPath, color = boltColor.copy(alpha = segAlpha * 0.92f), style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                drawPath(boltPath, color = coreColor.copy(alpha = segAlpha * 0.95f), style = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+            }
+        }
+
+        // 3. Expanding (Appear) or Imploding-to-Burst (Disappear) Dual Blue & Gold Shockwave Rings
+        val maxRingR = maxOf(size.width, size.height) * 0.55f
+        if (isAppear) {
+            val rBlue = 24.dp.toPx() + maxRingR * p
+            val rGold = 14.dp.toPx() + maxRingR * 0.78f * p
+            drawCircle(
+                color = electricBlue.copy(alpha = fadeOut * 0.72f),
+                radius = rBlue,
+                center = target,
+                style = Stroke(width = (3.4f * (1f - p * 0.6f)).dp.toPx())
+            )
+            drawCircle(
+                color = electricGold.copy(alpha = fadeOut * 0.68f),
+                radius = rGold,
+                center = target,
+                style = Stroke(width = (2.6f * (1f - p * 0.6f)).dp.toPx())
+            )
+        } else {
+            val shrinkR = (130.dp.toPx() * (1f - p * 0.82f)).coerceAtLeast(8.dp.toPx())
+            val disperseR = 24.dp.toPx() + maxRingR * 0.65f * p
+            drawCircle(
+                color = electricGold.copy(alpha = fadeOut * 0.82f),
+                radius = shrinkR,
+                center = target,
+                style = Stroke(width = 2.8.dp.toPx())
+            )
+            drawCircle(
+                color = electricBlue.copy(alpha = fadeOut * 0.60f),
+                radius = disperseR,
+                center = target,
+                style = Stroke(width = 2.0.dp.toPx())
+            )
+        }
+    }
+}
+
+@Composable
 private fun VirtualTrackpadOverlay(
     xDp: Float,
     yDp: Float,
     widthDp: Float,
     heightDp: Float,
+    presence: Float,
+    animationsEnabled: Boolean,
     cursorShape: CursorShape,
     sensitivity: Float,
     onMovePad: (Float, Float, Float, Float) -> Unit,
@@ -473,8 +819,32 @@ private fun VirtualTrackpadOverlay(
     var isTouchpadHolding by remember { mutableStateOf(false) }
     var heldDownTime by remember { mutableLongStateOf(0L) }
     var lastTapUpTimeMs by remember { mutableLongStateOf(0L) }
+    var activeTouchPos by remember { mutableStateOf<Offset?>(null) }
 
     val isHoldingNow = isDragClickHeld || isTouchpadHolding
+    val electricBlue = Color(0xFF00E5FF)
+    val electricGold = Color(0xFFFFD54F)
+    val paleGold = Color(0xFFFFF8D6)
+
+    val padInfinite = rememberInfiniteTransition(label = "trackpad_lightning")
+    val padCycle by padInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 100f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "pad_lightning_cycle"
+    )
+    val padPulse by padInfinite.animateFloat(
+        initialValue = 0.85f,
+        targetValue = 1.0f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 900, easing = LinearEasing),
+            repeatMode = RepeatMode.Reverse
+        ),
+        label = "pad_lightning_pulse"
+    )
 
     LaunchedEffect(isHoldingNow) {
         onHoldingChanged(isHoldingNow)
@@ -491,10 +861,10 @@ private fun VirtualTrackpadOverlay(
     }
 
     val shapeLabel = if (isHoldingNow) {
-        "Holding • Dragging"
+        "Thunder Hold • Dragging"
     } else {
         when (cursorShape) {
-            CursorShape.ARROW -> "Pointer"
+            CursorShape.ARROW -> "Thunder Pad"
             CursorShape.HAND -> "Link / Click"
             CursorShape.TEXT -> "Text Input"
             CursorShape.MOVE -> "Move Window"
@@ -502,396 +872,553 @@ private fun VirtualTrackpadOverlay(
         }
     }
 
-    Column(
+    Box(
         modifier = Modifier
             .offset {
                 with(density) {
                     IntOffset(xDp.dp.toPx().roundToInt(), yDp.dp.toPx().roundToInt())
                 }
             }
+            .graphicsLayer {
+                alpha = presence.coerceIn(0f, 1f)
+                val s = 0.72f + 0.28f * presence
+                scaleX = s
+                scaleY = 0.68f + 0.32f * presence
+                translationY = (1f - presence) * with(density) { 26.dp.toPx() }
+            }
             .size(width = liveWidthDp.dp, height = liveHeightDp.dp)
-            .shadow(16.dp, RoundedCornerShape(14.dp))
+            .shadow(18.dp, RoundedCornerShape(14.dp), ambientColor = electricBlue, spotColor = electricGold)
             .clip(RoundedCornerShape(14.dp))
-            .background(FontaineNavy.copy(alpha = 0.88f))
-            .border(1.2.dp, HydroCyan.copy(alpha = 0.55f), RoundedCornerShape(14.dp))
+            .background(
+                Brush.linearGradient(
+                    colors = listOf(
+                        Color(0xFF061126).copy(alpha = 0.92f),
+                        Color(0xFF0B1A34).copy(alpha = 0.90f),
+                        Color(0xFF17182B).copy(alpha = 0.92f)
+                    )
+                )
+            )
+            .border(
+                width = 1.5.dp,
+                brush = Brush.linearGradient(
+                    colors = if (isHoldingNow) {
+                        listOf(electricGold, electricBlue, electricGold)
+                    } else {
+                        listOf(electricBlue, electricGold, electricBlue)
+                    }
+                ),
+                shape = RoundedCornerShape(14.dp)
+            )
             .testTag("virtual_trackpad")
     ) {
-        // Draggable Header Bar with - / + Size Controls + Close
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(30.dp)
-                .background(HydroGlassDark.copy(alpha = 0.94f))
-                .pointerInput(density.density) {
-                    detectDragGestures { change, dragAmount ->
-                        change.consume()
-                        onMovePad(
-                            dragAmount.x / density.density,
-                            dragAmount.y / density.density,
-                            liveWidthDp,
-                            liveHeightDp
+        Column(modifier = Modifier.fillMaxSize()) {
+            // Draggable Blue & Gold Thunder Header Bar with - / + Size Controls + Close
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(30.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            colors = listOf(
+                                Color(0xFF07162E).copy(alpha = 0.96f),
+                                Color(0xFF111C38).copy(alpha = 0.94f),
+                                Color(0xFF1B1928).copy(alpha = 0.96f)
+                            )
+                        )
+                    )
+                    .pointerInput(density.density) {
+                        detectDragGestures { change, dragAmount ->
+                            change.consume()
+                            onMovePad(
+                                dragAmount.x / density.density,
+                                dragAmount.y / density.density,
+                                liveWidthDp,
+                                liveHeightDp
+                            )
+                        }
+                    }
+                    .padding(horizontal = 8.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                    Icon(
+                        Icons.Rounded.Mouse,
+                        contentDescription = null,
+                        tint = if (isHoldingNow) electricGold else electricBlue,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(5.dp))
+                    Text(
+                        text = shapeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (isHoldingNow) electricGold else if (cursorShape == CursorShape.ARROW) PneumaIce else electricBlue,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+
+                // Minus (-) / Plus (+) Trackpad Size Controls
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(width = 22.dp, height = 20.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFF0E2142))
+                            .border(0.8.dp, electricBlue.copy(alpha = 0.55f), RoundedCornerShape(5.dp))
+                            .clickable {
+                                val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
+                                val newH = (liveHeightDp - 20f).coerceIn(120f, 350f)
+                                liveWidthDp = newW
+                                liveHeightDp = newH
+                                onResizePad(newW, newH)
+                            }
+                            .testTag("trackpad_size_minus")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Remove,
+                            contentDescription = "Shrink Trackpad",
+                            tint = electricBlue,
+                            modifier = Modifier.size(13.dp)
                         )
                     }
-                }
-                .padding(horizontal = 8.dp)
-        ) {
-            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                Icon(Icons.Rounded.Mouse, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(13.dp))
-                Spacer(modifier = Modifier.width(5.dp))
-                Text(
-                    text = shapeLabel,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = if (cursorShape == CursorShape.ARROW) PneumaIce else HydroCyan,
-                    fontWeight = FontWeight.Medium
-                )
-            }
-
-            // Minus (-) / Plus (+) Trackpad Size Controls
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(width = 22.dp, height = 20.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(HydroSurfaceElevated)
-                        .border(0.8.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
-                        .clickable {
-                            val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
-                            val newH = (liveHeightDp - 20f).coerceIn(120f, 350f)
-                            liveWidthDp = newW
-                            liveHeightDp = newH
-                            onResizePad(newW, newH)
-                        }
-                        .testTag("trackpad_size_minus")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Remove,
-                        contentDescription = "Shrink Trackpad",
-                        tint = PneumaIce,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(width = 22.dp, height = 20.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(HydroSurfaceElevated)
-                        .border(0.8.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(5.dp))
-                        .clickable {
-                            val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
-                            val newH = (liveHeightDp + 20f).coerceIn(120f, 350f)
-                            liveWidthDp = newW
-                            liveHeightDp = newH
-                            onResizePad(newW, newH)
-                        }
-                        .testTag("trackpad_size_plus")
-                ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Add,
-                        contentDescription = "Enlarge Trackpad",
-                        tint = HydroCyan,
-                        modifier = Modifier.size(13.dp)
-                    )
-                }
-                Spacer(modifier = Modifier.width(2.dp))
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(4.dp))
-                        .background(Color.White.copy(alpha = 0.08f))
-                        .clickable(onClick = onHideTrackpad)
-                        .testTag("trackpad_hide_button")
-                ) {
-                    Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = TextPrimary, modifier = Modifier.size(12.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(width = 22.dp, height = 20.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .background(Color(0xFF231D12))
+                            .border(0.8.dp, electricGold.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
+                            .clickable {
+                                val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
+                                val newH = (liveHeightDp + 20f).coerceIn(120f, 350f)
+                                liveWidthDp = newW
+                                liveHeightDp = newH
+                                onResizePad(newW, newH)
+                            }
+                            .testTag("trackpad_size_plus")
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Add,
+                            contentDescription = "Enlarge Trackpad",
+                            tint = electricGold,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
+                    Spacer(modifier = Modifier.width(2.dp))
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(20.dp)
+                            .clip(RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.10f))
+                            .border(0.7.dp, electricGold.copy(alpha = 0.35f), RoundedCornerShape(4.dp))
+                            .clickable(onClick = onHideTrackpad)
+                            .testTag("trackpad_hide_button")
+                    ) {
+                        Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = paleGold, modifier = Modifier.size(12.dp))
+                    }
                 }
             }
-        }
 
-        // Middle Touch Surface + Right Scroll Strip
-        Row(
-            modifier = Modifier
-                .weight(1f)
-                .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 5.dp),
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            // Touchpad Surface (Slide = move cursor, Tap = click, Press & Hold = HOLD/DRAG state, 2-finger tap = Right click)
+            // Thin Blue-Gold divider bar under header
             Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.dp)
+                    .background(Brush.horizontalGradient(listOf(electricBlue.copy(alpha = 0.7f), electricGold.copy(alpha = 0.85f), electricBlue.copy(alpha = 0.7f))))
+            )
+
+            // Middle Touch Surface + Right Scroll Strip
+            Row(
                 modifier = Modifier
                     .weight(1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(
-                        Brush.radialGradient(
-                            colors = if (isHoldingNow) {
-                                listOf(
-                                    Color(0xFF342812).copy(alpha = 0.88f),
-                                    AbyssalMidnight.copy(alpha = 0.94f)
-                                )
-                            } else {
-                                listOf(
-                                    Color(0xFF0E254B).copy(alpha = 0.85f),
-                                    AbyssalMidnight.copy(alpha = 0.92f)
-                                )
-                            }
+                    .fillMaxWidth()
+                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                // Touchpad Surface (Slide = move cursor, Tap = click, Press & Hold = HOLD/DRAG state, 2-finger tap = Right click)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(10.dp))
+                        .background(
+                            Brush.radialGradient(
+                                colors = if (isHoldingNow) {
+                                    listOf(
+                                        Color(0xFF3A2A0E).copy(alpha = 0.90f),
+                                        Color(0xFF0A162C).copy(alpha = 0.95f)
+                                    )
+                                } else {
+                                    listOf(
+                                        Color(0xFF0D2850).copy(alpha = 0.86f),
+                                        Color(0xFF050D1E).copy(alpha = 0.94f)
+                                    )
+                                }
+                            )
                         )
-                    )
-                    .border(
-                        width = if (isHoldingNow) 1.6.dp else 1.dp,
-                        color = if (isHoldingNow) RoyalGold else HydroCardBorder.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .pointerInput(sensitivity) {
-                        val slop = viewConfiguration.touchSlop * 1.35f
-                        awaitEachGesture {
-                            val down = awaitFirstDown(requireUnconsumed = false)
-                            val downTimeMs = SystemClock.uptimeMillis()
-                            var totalMoveDist = 0f
-                            var lastPos = down.position
-                            var isHoldingThisGesture = false
-                            var hadSecondFinger = false
-
-                            // Hold-to-Drag: press & hold ~230ms (or tap-then-hold ~75ms) enters cursor hold state
-                            val sinceLastTap = downTimeMs - lastTapUpTimeMs
-                            val holdThresholdMs = if (sinceLastTap in 1L..260L) 75L else 230L
-
-                            val holdJob = trackpadScope.launch {
-                                delay(holdThresholdMs)
-                                if (!hadSecondFinger && !isHoldingThisGesture && !isDragClickHeld && totalMoveDist <= slop) {
-                                    isHoldingThisGesture = true
-                                    isTouchpadHolding = true
-                                    heldDownTime = onLeftButtonDown()
+                        .border(
+                            width = if (isHoldingNow) 1.5.dp else 1.dp,
+                            brush = Brush.linearGradient(
+                                colors = if (isHoldingNow) {
+                                    listOf(electricGold, electricBlue, electricGold)
+                                } else {
+                                    listOf(electricBlue.copy(alpha = 0.65f), electricGold.copy(alpha = 0.55f))
                                 }
-                            }
+                            ),
+                            shape = RoundedCornerShape(10.dp)
+                        )
+                        .pointerInput(sensitivity) {
+                            val slop = viewConfiguration.touchSlop * 1.35f
+                            awaitEachGesture {
+                                val down = awaitFirstDown(requireUnconsumed = false)
+                                val downTimeMs = SystemClock.uptimeMillis()
+                                var totalMoveDist = 0f
+                                var lastPos = down.position
+                                activeTouchPos = down.position
+                                var isHoldingThisGesture = false
+                                var hadSecondFinger = false
 
-                            try {
-                                while (true) {
-                                    val event = awaitPointerEvent()
-                                    val pressed = event.changes.filter { it.pressed }
-                                    if (pressed.size >= 2) {
-                                        hadSecondFinger = true
-                                        holdJob.cancel()
-                                    }
-                                    if (pressed.isEmpty()) break
+                                val sinceLastTap = downTimeMs - lastTapUpTimeMs
+                                val holdThresholdMs = if (sinceLastTap in 1L..260L) 75L else 230L
 
-                                    val primary = event.changes.firstOrNull { it.id == down.id } ?: pressed.first()
-                                    val delta = primary.position - lastPos
-                                    lastPos = primary.position
-                                    val stepDist = hypot(delta.x.toDouble(), delta.y.toDouble()).toFloat()
-                                    totalMoveDist += stepDist
-
-                                    if (totalMoveDist > slop && !isHoldingThisGesture) {
-                                        holdJob.cancel()
-                                    }
-
-                                    if (delta != Offset.Zero) {
-                                        primary.consume()
-                                        val activeDt = if (isHoldingThisGesture || isDragClickHeld) heldDownTime else 0L
-                                        onMoveCursor(delta.x * sensitivity, delta.y * sensitivity, activeDt)
+                                val holdJob = trackpadScope.launch {
+                                    delay(holdThresholdMs)
+                                    if (!hadSecondFinger && !isHoldingThisGesture && !isDragClickHeld && totalMoveDist <= slop) {
+                                        isHoldingThisGesture = true
+                                        isTouchpadHolding = true
+                                        heldDownTime = onLeftButtonDown()
                                     }
                                 }
-                            } finally {
-                                holdJob.cancel()
-                            }
 
-                            val upTimeMs = SystemClock.uptimeMillis()
-                            when {
-                                isHoldingThisGesture -> {
-                                    isTouchpadHolding = false
-                                    onLeftButtonUp(heldDownTime)
-                                    heldDownTime = 0L
+                                try {
+                                    while (true) {
+                                        val event = awaitPointerEvent()
+                                        val pressed = event.changes.filter { it.pressed }
+                                        if (pressed.size >= 2) {
+                                            hadSecondFinger = true
+                                            holdJob.cancel()
+                                        }
+                                        if (pressed.isEmpty()) break
+
+                                        val primary = event.changes.firstOrNull { it.id == down.id } ?: pressed.first()
+                                        activeTouchPos = primary.position
+                                        val delta = primary.position - lastPos
+                                        lastPos = primary.position
+                                        val stepDist = hypot(delta.x.toDouble(), delta.y.toDouble()).toFloat()
+                                        totalMoveDist += stepDist
+
+                                        if (totalMoveDist > slop && !isHoldingThisGesture) {
+                                            holdJob.cancel()
+                                        }
+
+                                        if (delta != Offset.Zero) {
+                                            primary.consume()
+                                            val activeDt = if (isHoldingThisGesture || isDragClickHeld) heldDownTime else 0L
+                                            onMoveCursor(delta.x * sensitivity, delta.y * sensitivity, activeDt)
+                                        }
+                                    }
+                                } finally {
+                                    holdJob.cancel()
+                                    activeTouchPos = null
                                 }
-                                hadSecondFinger && totalMoveDist <= slop * 2.5f && (upTimeMs - downTimeMs) < 380L -> {
-                                    onRightClick()
-                                }
-                                totalMoveDist <= slop && (upTimeMs - downTimeMs) < 260L -> {
-                                    if (isDragClickHeld) {
-                                        isDragClickHeld = false
+
+                                val upTimeMs = SystemClock.uptimeMillis()
+                                when {
+                                    isHoldingThisGesture -> {
+                                        isTouchpadHolding = false
                                         onLeftButtonUp(heldDownTime)
                                         heldDownTime = 0L
-                                    } else {
-                                        lastTapUpTimeMs = upTimeMs
-                                        onLeftClick()
+                                    }
+                                    hadSecondFinger && totalMoveDist <= slop * 2.5f && (upTimeMs - downTimeMs) < 380L -> {
+                                        onRightClick()
+                                    }
+                                    totalMoveDist <= slop && (upTimeMs - downTimeMs) < 260L -> {
+                                        if (isDragClickHeld) {
+                                            isDragClickHeld = false
+                                            onLeftButtonUp(heldDownTime)
+                                            heldDownTime = 0L
+                                        } else {
+                                            lastTapUpTimeMs = upTimeMs
+                                            onLeftClick()
+                                        }
                                     }
                                 }
                             }
                         }
-                    }
-                    .testTag("trackpad_touch_surface")
-            ) {
-                // Subtle Fontaine diamond dot matrix
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val step = 18.dp.toPx()
-                    var y = step
-                    while (y < size.height - 6f) {
-                        var x = step
-                        while (x < size.width - 6f) {
-                            drawCircle(
-                                color = (if (isHoldingNow) RoyalGold else HydroCyan).copy(alpha = if (isHoldingNow) 0.22f else 0.14f),
-                                radius = 1.2.dp.toPx(),
-                                center = Offset(x, y)
-                            )
-                            x += step
+                        .testTag("trackpad_touch_surface")
+                ) {
+                    // Blue & Gold matrix dots + interactive electric touch spark & crackling surface bolts
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val step = 18.dp.toPx()
+                        var row = 0
+                        var y = step
+                        while (y < size.height - 6f) {
+                            var col = 0
+                            var x = step
+                            while (x < size.width - 6f) {
+                                val useGold = ((row + col) % 2 == 1) || isHoldingNow
+                                drawCircle(
+                                    color = (if (useGold) electricGold else electricBlue).copy(
+                                        alpha = if (isHoldingNow) 0.28f else 0.16f
+                                    ),
+                                    radius = 1.25.dp.toPx(),
+                                    center = Offset(x, y)
+                                )
+                                x += step
+                                col++
+                            }
+                            y += step
+                            row++
                         }
-                        y += step
+
+                        // Active finger lightning aura inside the touchpad surface
+                        val touchPt = activeTouchPos
+                        if (animationsEnabled && touchPt != null) {
+                            val padTick = (padCycle * 15f).toInt()
+                            drawCircle(
+                                brush = Brush.radialGradient(
+                                    colors = listOf(
+                                        electricBlue.copy(alpha = 0.34f),
+                                        electricGold.copy(alpha = 0.18f),
+                                        Color.Transparent
+                                    ),
+                                    center = touchPt,
+                                    radius = 28.dp.toPx()
+                                ),
+                                radius = 28.dp.toPx(),
+                                center = touchPt
+                            )
+                            for (a in 0..3) {
+                                val ang = (padCycle * 7f + a * 90f) * PI / 180.0
+                                drawRadialStrikeBolt(
+                                    origin = touchPt,
+                                    angleRad = ang,
+                                    length = 19.dp.toPx(),
+                                    jitterAmpPx = 2.6.dp.toPx(),
+                                    boltColor = if (a % 2 == 0) electricBlue else electricGold,
+                                    coreColor = if (a % 2 == 0) PneumaIce else paleGold,
+                                    strokePx = 1.1.dp.toPx(),
+                                    alpha = 0.90f,
+                                    seed = padTick * 11 + a * 43
+                                )
+                            }
+                        }
                     }
+                    Text(
+                        text = if (isHoldingNow) "HOLD ACTIVE • Slide to drag" else "Slide • Tap click • Hold drag",
+                        fontSize = 9.sp,
+                        fontWeight = if (isHoldingNow) FontWeight.SemiBold else FontWeight.Normal,
+                        color = if (isHoldingNow) electricGold else PneumaIce.copy(alpha = 0.58f),
+                        modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
+                    )
                 }
-                Text(
-                    text = if (isHoldingNow) "HOLD ACTIVE • Slide to drag" else "Slide • Tap click • Hold drag",
-                    fontSize = 9.sp,
-                    fontWeight = if (isHoldingNow) FontWeight.SemiBold else FontWeight.Normal,
-                    color = if (isHoldingNow) RoyalGold else TextMuted,
-                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
-                )
+
+                // Vertical Scroll Strip (Blue & Gold Lightning Accent)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .width(24.dp)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Color(0xFF0A1C3A).copy(alpha = 0.85f))
+                        .border(
+                            width = 1.dp,
+                            brush = Brush.verticalGradient(listOf(electricBlue.copy(alpha = 0.65f), electricGold.copy(alpha = 0.65f))),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .pointerInput(Unit) {
+                            var scrollDownTime = 0L
+                            var accumulatedY = 0f
+                            detectDragGestures(
+                                onDragStart = {
+                                    accumulatedY = 0f
+                                    scrollDownTime = onScrollStart()
+                                },
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    accumulatedY += dragAmount.y
+                                    onScrollMove(scrollDownTime, accumulatedY)
+                                },
+                                onDragEnd = {
+                                    onScrollEnd(scrollDownTime, accumulatedY)
+                                    scrollDownTime = 0L
+                                },
+                                onDragCancel = {
+                                    onScrollEnd(scrollDownTime, accumulatedY)
+                                    scrollDownTime = 0L
+                                }
+                            )
+                        }
+                ) {
+                    Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = electricGold, modifier = Modifier.size(15.dp))
+                }
             }
 
-            // Vertical Scroll Strip
-            Box(
-                contentAlignment = Alignment.Center,
+            // Bottom Left / Drag-Lock / Right Click Buttons + Resize Handle (Blue & Gold Theme)
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
-                    .width(24.dp)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(HydroSurfaceElevated.copy(alpha = 0.72f))
-                    .border(1.dp, HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .pointerInput(Unit) {
-                        var scrollDownTime = 0L
-                        var accumulatedY = 0f
-                        detectDragGestures(
-                            onDragStart = {
-                                accumulatedY = 0f
-                                scrollDownTime = onScrollStart()
-                            },
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                accumulatedY += dragAmount.y
-                                onScrollMove(scrollDownTime, accumulatedY)
-                            },
-                            onDragEnd = {
-                                onScrollEnd(scrollDownTime, accumulatedY)
-                                scrollDownTime = 0L
-                            },
-                            onDragCancel = {
-                                onScrollEnd(scrollDownTime, accumulatedY)
-                                scrollDownTime = 0L
-                            }
-                        )
-                    }
+                    .fillMaxWidth()
+                    .height(34.dp)
+                    .padding(start = 6.dp, end = 4.dp, bottom = 5.dp)
             ) {
-                Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = HydroCyan, modifier = Modifier.size(15.dp))
+                // Left Click (Electric Blue pill)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1.3f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF0B2447).copy(alpha = 0.94f), Color(0xFF0E2C56).copy(alpha = 0.92f))
+                            )
+                        )
+                        .border(1.dp, electricBlue.copy(alpha = 0.62f), RoundedCornerShape(8.dp))
+                        .pointerInput(Unit) {
+                            awaitEachGesture {
+                                awaitFirstDown(requireUnconsumed = false)
+                                val dt = onLeftButtonDown()
+                                heldDownTime = dt
+                                isDragClickHeld = true
+                                do {
+                                    val event = awaitPointerEvent()
+                                } while (event.changes.any { it.pressed })
+                                isDragClickHeld = false
+                                onLeftButtonUp(dt)
+                                heldDownTime = 0L
+                            }
+                        }
+                        .testTag("trackpad_left_click")
+                ) {
+                    Text("Left", style = MaterialTheme.typography.labelSmall, color = electricBlue, fontWeight = FontWeight.SemiBold)
+                }
+
+                // Toggle Drag-Lock button (Dual Blue / Gold switch)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(0.75f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(if (isDragClickHeld) electricGold.copy(alpha = 0.25f) else Color(0xFF0D1B35).copy(alpha = 0.85f))
+                        .border(
+                            width = 1.dp,
+                            color = if (isDragClickHeld) electricGold else electricBlue.copy(alpha = 0.35f),
+                            shape = RoundedCornerShape(8.dp)
+                        )
+                        .clickable {
+                            if (isDragClickHeld) {
+                                isDragClickHeld = false
+                                onLeftButtonUp(heldDownTime)
+                                heldDownTime = 0L
+                            } else {
+                                heldDownTime = onLeftButtonDown()
+                                isDragClickHeld = true
+                            }
+                        }
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.OpenWith,
+                        contentDescription = "Drag Lock",
+                        tint = if (isDragClickHeld) electricGold else PneumaIce,
+                        modifier = Modifier.size(14.dp)
+                    )
+                }
+
+                // Right Click (Lightning Gold pill)
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .weight(1.1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(
+                            Brush.horizontalGradient(
+                                listOf(Color(0xFF241D0F).copy(alpha = 0.94f), Color(0xFF2D2310).copy(alpha = 0.92f))
+                            )
+                        )
+                        .border(1.dp, electricGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
+                        .clickable(onClick = onRightClick)
+                        .testTag("trackpad_right_click")
+                ) {
+                    Text("Right", style = MaterialTheme.typography.labelSmall, color = electricGold, fontWeight = FontWeight.SemiBold)
+                }
+
+                // Corner Resize Handle for Trackpad
+                Box(
+                    contentAlignment = Alignment.BottomEnd,
+                    modifier = Modifier
+                        .size(26.dp)
+                        .pointerInput(density.density) {
+                            detectDragGestures(
+                                onDrag = { change, dragAmount ->
+                                    change.consume()
+                                    liveWidthDp = (liveWidthDp + dragAmount.x / density.density).coerceIn(160f, 480f)
+                                    liveHeightDp = (liveHeightDp + dragAmount.y / density.density).coerceIn(120f, 350f)
+                                },
+                                onDragEnd = {
+                                    onResizePad(liveWidthDp, liveHeightDp)
+                                }
+                            )
+                        }
+                        .padding(3.dp)
+                        .testTag("trackpad_resize_handle")
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricBlue.copy(alpha = 0.85f)))
+                        Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricBlue.copy(alpha = 0.85f)))
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(electricGold))
+                        }
+                    }
+                }
             }
         }
 
-        // Bottom Left / Drag-Lock / Right Click Buttons + Resize Handle
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp),
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(34.dp)
-                .padding(start = 6.dp, end = 4.dp, bottom = 5.dp)
-        ) {
-            // Left Click (supports holding down to drag windows/sliders!)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1.3f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(HydroSurfaceElevated.copy(alpha = 0.9f))
-                    .border(1.dp, HydroCardBorder.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                    .pointerInput(Unit) {
-                        awaitEachGesture {
-                            awaitFirstDown(requireUnconsumed = false)
-                            val dt = onLeftButtonDown()
-                            heldDownTime = dt
-                            isDragClickHeld = true
-                            do {
-                                val event = awaitPointerEvent()
-                            } while (event.changes.any { it.pressed })
-                            isDragClickHeld = false
-                            onLeftButtonUp(dt)
-                            heldDownTime = 0L
-                        }
-                    }
-                    .testTag("trackpad_left_click")
-            ) {
-                Text("Left", style = MaterialTheme.typography.labelSmall, color = PneumaIce)
-            }
+        // Animated Blue & Gold Perimeter Lightning Arcs crackling around the Trackpad frame
+        if (animationsEnabled) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val tick = (padCycle * 13f).toInt()
+                val w = size.width
+                val h = size.height
+                val perimeter = 2f * (w + h)
+                val boltSpan = perimeter * 0.14f
 
-            // Toggle Drag-Lock button (for 1-handed window dragging)
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(0.75f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(if (isDragClickHeld) RoyalGold.copy(alpha = 0.25f) else HydroSurfaceElevated.copy(alpha = 0.65f))
-                    .border(1.dp, if (isDragClickHeld) RoyalGold else HydroCardBorder.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
-                    .clickable {
-                        if (isDragClickHeld) {
-                            isDragClickHeld = false
-                            onLeftButtonUp(heldDownTime)
-                            heldDownTime = 0L
-                        } else {
-                            heldDownTime = onLeftButtonDown()
-                            isDragClickHeld = true
-                        }
+                fun pointOnPerimeter(distAlong: Float): Offset {
+                    val d = ((distAlong % perimeter) + perimeter) % perimeter
+                    return when {
+                        d <= w -> Offset(d, 1.5.dp.toPx())
+                        d <= w + h -> Offset(w - 1.5.dp.toPx(), d - w)
+                        d <= 2f * w + h -> Offset(w - (d - w - h), h - 1.5.dp.toPx())
+                        else -> Offset(1.5.dp.toPx(), h - (d - 2f * w - h))
                     }
-            ) {
-                Icon(
-                    imageVector = Icons.Rounded.OpenWith,
-                    contentDescription = "Drag Lock",
-                    tint = if (isDragClickHeld) RoyalGold else TextSecondary,
-                    modifier = Modifier.size(14.dp)
-                )
-            }
+                }
 
-            // Right Click
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .weight(1.1f)
-                    .fillMaxHeight()
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(HydroSurfaceElevated.copy(alpha = 0.9f))
-                    .border(1.dp, HydroCardBorder.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
-                    .clickable(onClick = onRightClick)
-                    .testTag("trackpad_right_click")
-            ) {
-                Text("Right", style = MaterialTheme.typography.labelSmall, color = RoyalGold)
-            }
-
-            // Corner Resize Handle for Trackpad
-            Box(
-                contentAlignment = Alignment.BottomEnd,
-                modifier = Modifier
-                    .size(26.dp)
-                    .pointerInput(density.density) {
-                        detectDragGestures(
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                liveWidthDp = (liveWidthDp + dragAmount.x / density.density).coerceIn(160f, 480f)
-                                liveHeightDp = (liveHeightDp + dragAmount.y / density.density).coerceIn(120f, 350f)
-                            },
-                            onDragEnd = {
-                                onResizePad(liveWidthDp, liveHeightDp)
-                            }
-                        )
+                // 2 travelling Blue & 2 travelling Gold lightning arcs sliding along the trackpad border
+                for (arcIdx in 0 until 4) {
+                    val isBlue = arcIdx % 2 == 0
+                    val dir = if (isBlue) 1f else -1f
+                    val baseOffset = (padCycle / 100f) * perimeter * dir + arcIdx * (perimeter * 0.25f)
+                    val path = Path()
+                    val segs = 6
+                    for (s in 0..segs) {
+                        val f = s.toFloat() / segs.toFloat()
+                        val pt = pointOnPerimeter(baseOffset + boltSpan * f)
+                        val env = sin(f * PI).toFloat()
+                        val jx = if (s == 0 || s == segs) 0f else lightningJitter(tick * 13 + arcIdx * 53 + s * 17) * 3.0.dp.toPx() * env
+                        val jy = if (s == 0 || s == segs) 0f else lightningJitter(tick * 19 + arcIdx * 37 + s * 23) * 3.0.dp.toPx() * env
+                        if (s == 0) path.moveTo(pt.x + jx, pt.y + jy) else path.lineTo(pt.x + jx, pt.y + jy)
                     }
-                    .padding(3.dp)
-                    .testTag("trackpad_resize_handle")
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
-                    Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(HydroCyan.copy(alpha = 0.65f)))
-                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(HydroCyan.copy(alpha = 0.65f)))
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(RoyalGold))
-                    }
+                    val boltColor = if (isBlue) electricBlue else electricGold
+                    val coreColor = if (isBlue) PneumaIce else paleGold
+                    val alpha = (0.72f + if (isHoldingNow) 0.24f else 0f) * padPulse
+                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.30f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.92f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color = coreColor.copy(alpha = alpha * 0.95f), style = Stroke(width = 0.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }

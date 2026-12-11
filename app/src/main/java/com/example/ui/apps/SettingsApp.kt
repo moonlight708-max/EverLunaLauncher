@@ -455,7 +455,7 @@ fun SettingsApp(
                     item {
                         SettingsSectionCard(
                             title = "Virtual Trackpad",
-                            subtitle = "Show floating resizable touchpad with Left/Right click, drag lock, and scroll bar."
+                            subtitle = "Show floating resizable Blue & Gold lightning touchpad with summon/dismiss effects, drag lock, and scroll bar."
                         ) {
                             Switch(
                                 checked = settings.isTrackpadEnabled,
@@ -499,8 +499,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Cursor Click Sound",
-                            subtitle = "Play crisp Hydro click audio on left and right cursor clicks."
+                            title = "Thunder Click & Toggle Audio",
+                            subtitle = "Play crisp thunderbolt sound effects on cursor clicks and when summoning or dismissing the trackpad."
                         ) {
                             Switch(
                                 checked = settings.cursorSoundEnabled,
