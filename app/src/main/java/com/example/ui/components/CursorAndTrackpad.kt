@@ -499,17 +499,22 @@ fun CursorAndTrackpadLayer(
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
         var padYDp by remember { mutableFloatStateOf((screenHeightDp - settings.trackpadHeightDp - 56f).coerceAtLeast(0f)) }
 
-        // Trackpad & Cursor appear/disappear transition states (localized to each component only)
+        // Trackpad & Cursor appear/disappear transition + distinct screen-wide lightning FX states
         var hasInitializedToggle by remember { mutableStateOf(false) }
         var lastKnownTrackpadEnabled by remember { mutableStateOf(settings.isTrackpadEnabled) }
         val trackpadPresence = remember { Animatable(if (settings.isTrackpadEnabled) 1f else 0f) }
+        val trackpadScreenFxProgress = remember { Animatable(1f) }
         var trackpadIsAppearing by remember { mutableStateOf(settings.isTrackpadEnabled) }
+        var trackpadFxToken by remember { mutableIntStateOf(0) }
 
         val shouldShowCursor = settings.isCursorVisible && settings.isTrackpadEnabled
         var hasInitializedCursorToggle by remember { mutableStateOf(false) }
         var lastKnownCursorVisible by remember { mutableStateOf(shouldShowCursor) }
         val cursorPresence = remember { Animatable(if (shouldShowCursor) 1f else 0f) }
+        val cursorScreenFxProgress = remember { Animatable(1f) }
         var cursorIsAppearing by remember { mutableStateOf(shouldShowCursor) }
+        var cursorFxToken by remember { mutableIntStateOf(0) }
+        var cursorFxAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
 
         // Keep pad inside screen bounds (all 4 edges 0..max, allowing placement right down to the taskbar/Wi-Fi/Battery edge)
         LaunchedEffect(screenWidthDp, screenHeightDp, settings.trackpadWidthDp, settings.trackpadHeightDp) {
@@ -517,7 +522,7 @@ fun CursorAndTrackpadLayer(
             padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
         }
 
-        // Orchestrate localized trackpad appear/vanish animation and summon/dismiss thunder audio
+        // Orchestrate trackpad appear/vanish animation, screen-wide storm portal FX, and thunder audio
         LaunchedEffect(settings.isTrackpadEnabled) {
             if (!hasInitializedToggle) {
                 hasInitializedToggle = true
@@ -530,6 +535,7 @@ fun CursorAndTrackpadLayer(
 
             val appearing = settings.isTrackpadEnabled
             trackpadIsAppearing = appearing
+            trackpadFxToken++
 
             if (settings.cursorSoundEnabled) {
                 if (appearing) {
@@ -539,6 +545,18 @@ fun CursorAndTrackpadLayer(
                 }
             }
 
+            if (settings.cursorAnimationEnabled) {
+                launch {
+                    trackpadScreenFxProgress.snapTo(0f)
+                    trackpadScreenFxProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = if (appearing) 720 else 520, easing = LinearEasing)
+                    )
+                }
+            } else {
+                trackpadScreenFxProgress.snapTo(1f)
+            }
+
             if (!settings.cursorAnimationEnabled) {
                 trackpadPresence.snapTo(if (appearing) 1f else 0f)
                 return@LaunchedEffect
@@ -546,19 +564,20 @@ fun CursorAndTrackpadLayer(
 
             if (appearing) {
                 trackpadPresence.snapTo(0.01f)
+                delay(75L)
                 trackpadPresence.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 320f)
+                    animationSpec = spring(dampingRatio = 0.56f, stiffness = 310f)
                 )
             } else {
                 trackpadPresence.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 390, easing = FastOutSlowInEasing)
                 )
             }
         }
 
-        // Orchestrate localized cursor appear/vanish animation
+        // Orchestrate cursor appear (downward lightning strike) & vanish (upward lightning bolt + lingering dust)
         LaunchedEffect(shouldShowCursor) {
             if (!hasInitializedCursorToggle) {
                 hasInitializedCursorToggle = true
@@ -570,6 +589,21 @@ fun CursorAndTrackpadLayer(
             lastKnownCursorVisible = shouldShowCursor
 
             cursorIsAppearing = shouldShowCursor
+            cursorFxAnchorPx = Offset(cursorXpx, cursorYpx)
+            cursorFxToken++
+
+            if (settings.cursorAnimationEnabled) {
+                launch {
+                    cursorScreenFxProgress.snapTo(0f)
+                    cursorScreenFxProgress.animateTo(
+                        targetValue = 1f,
+                        animationSpec = tween(durationMillis = if (shouldShowCursor) 760 else 920, easing = LinearEasing)
+                    )
+                }
+            } else {
+                cursorScreenFxProgress.snapTo(1f)
+            }
+
             if (!settings.cursorAnimationEnabled) {
                 cursorPresence.snapTo(if (shouldShowCursor) 1f else 0f)
                 return@LaunchedEffect
@@ -577,14 +611,15 @@ fun CursorAndTrackpadLayer(
 
             if (shouldShowCursor) {
                 cursorPresence.snapTo(0.01f)
+                delay(85L)
                 cursorPresence.animateTo(
                     targetValue = 1f,
-                    animationSpec = spring(dampingRatio = 0.54f, stiffness = 330f)
+                    animationSpec = spring(dampingRatio = 0.50f, stiffness = 340f)
                 )
             } else {
                 cursorPresence.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 340, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 220, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -666,6 +701,30 @@ fun CursorAndTrackpadLayer(
             LaunchedEffect(Unit) { isCursorHolding = false }
         }
 
+        // Screen-wide Storm Portal & Branched Lightning Transition Overlay for Trackpad Appear / Disappear
+        if (settings.cursorAnimationEnabled && trackpadScreenFxProgress.value < 1f) {
+            val padCenterPx = Offset(
+                x = (padXDp + settings.trackpadWidthDp * 0.5f) * density.density,
+                y = (padYDp + settings.trackpadHeightDp * 0.5f) * density.density
+            )
+            TrackpadScreenLightningOverlay(
+                progress = trackpadScreenFxProgress.value,
+                isAppear = trackpadIsAppearing,
+                fxToken = trackpadFxToken,
+                padCenterPx = padCenterPx
+            )
+        }
+
+        // Distinct Screen-wide Downward Thunder Strike (Appear) & Upward Bolt + Lingering Dust (Disappear) for Cursor
+        if (settings.cursorAnimationEnabled && cursorScreenFxProgress.value < 1f) {
+            CursorScreenLightningOverlay(
+                progress = cursorScreenFxProgress.value,
+                isAppear = cursorIsAppearing,
+                fxToken = cursorFxToken,
+                cursorPosPx = cursorFxAnchorPx
+            )
+        }
+
         if (shouldShowCursor || cursorPresence.value > 0.015f) {
             PcCursorOverlay(
                 xPx = cursorXpx,
@@ -680,6 +739,529 @@ fun CursorAndTrackpadLayer(
                 presence = cursorPresence.value,
                 isAppearing = cursorIsAppearing
             )
+        }
+    }
+}
+
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBranchedSkyBolt(
+    start: Offset,
+    end: Offset,
+    boltColor: Color,
+    coreColor: Color,
+    strokePx: Float,
+    jitterAmpPx: Float,
+    alpha: Float,
+    seed: Int,
+    spawnForks: Boolean
+) {
+    if (alpha <= 0.02f) return
+    val dx = end.x - start.x
+    val dy = end.y - start.y
+    val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(10f)
+    val perpX = -dy / dist
+    val perpY = dx / dist
+    val steps = 9
+    val path = Path()
+    val forkPoints = mutableListOf<Pair<Offset, Double>>()
+    val baseAngle = atan2(dy.toDouble(), dx.toDouble())
+
+    for (s in 0..steps) {
+        val f = s.toFloat() / steps.toFloat()
+        val env = sin(f * PI).toFloat()
+        val j = if (s == 0 || s == steps) 0f else lightningJitter(seed + s * 29) * jitterAmpPx * env
+        val px = start.x + dx * f + perpX * j
+        val py = start.y + dy * f + perpY * j
+        if (s == 0) path.moveTo(px, py) else path.lineTo(px, py)
+        if (spawnForks && (s == 3 || s == 6)) {
+            val side = if (s == 3) 1.0 else -1.0
+            forkPoints.add(Offset(px, py) to (baseAngle + side * (0.48 + lightningJitter(seed + s * 11) * 0.22)))
+        }
+    }
+
+    drawPath(path, color = boltColor.copy(alpha = alpha * 0.26f), style = Stroke(width = strokePx * 3.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, color = boltColor.copy(alpha = alpha * 0.94f), style = Stroke(width = strokePx * 1.3f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    drawPath(path, color = coreColor.copy(alpha = alpha * 0.96f), style = Stroke(width = strokePx * 0.50f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+
+    forkPoints.forEachIndexed { idx, (origin, ang) ->
+        val forkLen = dist * (0.28f - idx * 0.05f)
+        val mid = Offset(
+            origin.x + cos(ang).toFloat() * (forkLen * 0.55f) + perpX * lightningJitter(seed + idx * 91) * (jitterAmpPx * 0.4f),
+            origin.y + sin(ang).toFloat() * (forkLen * 0.55f) + perpY * lightningJitter(seed + idx * 91) * (jitterAmpPx * 0.4f)
+        )
+        val tip = Offset(
+            mid.x + cos(ang + 0.22).toFloat() * (forkLen * 0.5f),
+            mid.y + sin(ang + 0.22).toFloat() * (forkLen * 0.5f)
+        )
+        val forkPath = Path().apply {
+            moveTo(origin.x, origin.y)
+            lineTo(mid.x, mid.y)
+            lineTo(tip.x, tip.y)
+        }
+        drawPath(forkPath, color = boltColor.copy(alpha = alpha * 0.20f), style = Stroke(width = strokePx * 2.2f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(forkPath, color = boltColor.copy(alpha = alpha * 0.78f), style = Stroke(width = strokePx * 0.8f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(forkPath, color = coreColor.copy(alpha = alpha * 0.85f), style = Stroke(width = strokePx * 0.30f, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+private fun TrackpadScreenLightningOverlay(
+    progress: Float,
+    isAppear: Boolean,
+    fxToken: Int,
+    padCenterPx: Offset
+) {
+    val electricBlue = Color(0xFF00E5FF)
+    val electricGold = Color(0xFFFFD54F)
+    val paleGold = Color(0xFFFFF8D6)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = progress.coerceIn(0f, 1f)
+        val fadeOut = (1f - p).coerceIn(0f, 1f)
+        val tick = (p * 16f).toInt() + fxToken * 37
+        val cx = padCenterPx.x.coerceIn(32f, size.width - 32f)
+        val cy = padCenterPx.y.coerceIn(32f, size.height - 32f)
+        val target = Offset(cx, cy)
+
+        val flashFlicker = if (isAppear) {
+            val f1 = exp(-p * 7.5f)
+            val f2 = if (p > 0.14f) exp(-(p - 0.14f) * 9.0f) * 0.75f else 0f
+            (f1 + f2).coerceIn(0f, 1f)
+        } else {
+            val f1 = exp(-((p - 0.32f).coerceAtLeast(0f)) * 7.5f) * sin(p * PI).toFloat()
+            f1.coerceIn(0f, 1f)
+        }
+
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    Color.White.copy(alpha = flashFlicker * 0.26f),
+                    electricBlue.copy(alpha = flashFlicker * 0.22f),
+                    electricGold.copy(alpha = flashFlicker * 0.14f),
+                    Color.Transparent
+                ),
+                center = target,
+                radius = maxOf(size.width, size.height) * 0.68f
+            ),
+            radius = maxOf(size.width, size.height) * 0.68f,
+            center = target
+        )
+
+        if (isAppear) {
+            val skyOrigins = listOf(
+                Offset(cx - size.width * 0.26f, -12f),
+                Offset(cx + size.width * 0.04f, -16f),
+                Offset(cx + size.width * 0.28f, -10f)
+            )
+            val strikeReach = (p / 0.28f).coerceIn(0f, 1f)
+            val strikeAlpha = ((1f - (p - 0.12f).coerceAtLeast(0f) / 0.62f)).coerceIn(0f, 1f)
+            skyOrigins.forEachIndexed { idx, skyStart ->
+                val isBlue = idx != 1
+                val curEnd = Offset(
+                    skyStart.x + (target.x - skyStart.x) * strikeReach,
+                    skyStart.y + (target.y - skyStart.y) * strikeReach
+                )
+                drawBranchedSkyBolt(
+                    start = skyStart,
+                    end = curEnd,
+                    boltColor = if (isBlue) electricBlue else electricGold,
+                    coreColor = if (isBlue) PneumaIce else paleGold,
+                    strokePx = if (idx == 1) 2.2.dp.toPx() else 1.7.dp.toPx(),
+                    jitterAmpPx = 22.dp.toPx(),
+                    alpha = strikeAlpha,
+                    seed = tick * 19 + idx * 107,
+                    spawnForks = true
+                )
+            }
+
+            val portalR = 26.dp.toPx() + 145.dp.toPx() * (1f - (1f - p) * (1f - p))
+            val portalAlpha = sin(p * PI).toFloat() * 0.92f
+            val spinBase = p * 270f
+            for (k in 0 until 4) {
+                val isBlue = k % 2 == 0
+                drawJaggedLightningArc(
+                    center = target,
+                    radius = portalR * (0.78f + (k % 2) * 0.18f),
+                    startAngleDeg = spinBase * (if (isBlue) 1f else -1f) + k * 90f,
+                    sweepAngleDeg = 68f,
+                    segments = 7,
+                    jitterAmpPx = 5.5.dp.toPx() * fadeOut,
+                    boltColor = if (isBlue) electricBlue else electricGold,
+                    coreColor = if (isBlue) PneumaIce else paleGold,
+                    strokePx = 1.6.dp.toPx(),
+                    alpha = portalAlpha,
+                    seed = tick * 13 + k * 67,
+                    addBranch = k < 2
+                )
+            }
+
+            if (p > 0.18f) {
+                val sp = ((p - 0.18f) / 0.82f).coerceIn(0f, 1f)
+                val easedSp = 1f - (1f - sp) * (1f - sp)
+                val sparkAlpha = (1f - sp) * 0.95f
+                for (i in 0 until 20) {
+                    val ang = (i * 18.0 + fxToken * 17.0) * PI / 180.0
+                    val dist = (28.dp.toPx() + (if (i % 2 == 0) 175.dp.toPx() else 120.dp.toPx()) * easedSp)
+                    val sx = target.x + cos(ang).toFloat() * dist
+                    val sy = target.y + sin(ang).toFloat() * dist
+                    val r = (if (i % 2 == 0) 4.4.dp.toPx() else 3.0.dp.toPx()) * (1f - sp * 0.55f)
+                    val col = if (i % 2 == 0) electricBlue else electricGold
+                    rotate(degrees = sp * 140f + i * 25f, pivot = Offset(sx, sy)) {
+                        val star = Path().apply {
+                            val inner = r * 0.28f
+                            moveTo(sx, sy - r * 1.5f)
+                            lineTo(sx + inner, sy - inner)
+                            lineTo(sx + r * 1.5f, sy)
+                            lineTo(sx + inner, sy + inner)
+                            lineTo(sx, sy + r * 1.5f)
+                            lineTo(sx - inner, sy + inner)
+                            lineTo(sx - r * 1.5f, sy)
+                            lineTo(sx - inner, sy - inner)
+                            close()
+                        }
+                        drawPath(star, color = col.copy(alpha = sparkAlpha))
+                        drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.85f), radius = r * 0.25f, center = Offset(sx, sy))
+                    }
+                }
+            }
+        } else {
+            val implodeP = (p / 0.45f).coerceIn(0f, 1f)
+            if (p < 0.52f) {
+                val implodeR = (135.dp.toPx() * (1f - implodeP * 0.86f)).coerceAtLeast(8.dp.toPx())
+                val implodeAlpha = (1f - (p / 0.52f)).coerceIn(0f, 1f)
+                for (k in 0 until 4) {
+                    val isBlue = k % 2 == 0
+                    drawJaggedLightningArc(
+                        center = target,
+                        radius = implodeR,
+                        startAngleDeg = -p * 420f + k * 90f,
+                        sweepAngleDeg = 72f,
+                        segments = 6,
+                        jitterAmpPx = 4.5.dp.toPx(),
+                        boltColor = if (isBlue) electricBlue else electricGold,
+                        coreColor = if (isBlue) PneumaIce else paleGold,
+                        strokePx = 1.6.dp.toPx(),
+                        alpha = implodeAlpha,
+                        seed = tick * 17 + k * 59,
+                        addBranch = false
+                    )
+                }
+            }
+
+            if (p > 0.28f) {
+                val burstP = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+                val easedB = 1f - (1f - burstP) * (1f - burstP)
+                val burstAlpha = (1f - burstP) * 0.94f
+
+                drawCircle(
+                    color = electricGold.copy(alpha = burstAlpha * 0.78f),
+                    radius = 12.dp.toPx() + 140.dp.toPx() * easedB,
+                    center = target,
+                    style = Stroke(width = (2.6f * (1f - burstP * 0.6f)).dp.toPx())
+                )
+                drawCircle(
+                    color = electricBlue.copy(alpha = burstAlpha * 0.68f),
+                    radius = 8.dp.toPx() + 190.dp.toPx() * easedB,
+                    center = target,
+                    style = Stroke(width = (2.0f * (1f - burstP * 0.6f)).dp.toPx())
+                )
+
+                for (i in 0 until 18) {
+                    val ang = (i * 20.0 + fxToken * 23.0) * PI / 180.0
+                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 155.dp.toPx() else 105.dp.toPx()) * easedB
+                    val sx = target.x + cos(ang).toFloat() * dist
+                    val sy = target.y + sin(ang).toFloat() * dist - burstP * 16.dp.toPx()
+                    val r = (if (i % 3 == 0) 4.2.dp.toPx() else 2.8.dp.toPx()) * (1f - burstP * 0.5f)
+                    val col = if (i % 2 == 0) electricBlue else electricGold
+                    drawCircle(color = col.copy(alpha = burstAlpha * 0.45f), radius = r * 1.8f, center = Offset(sx, sy))
+                    drawCircle(color = Color.White.copy(alpha = burstAlpha), radius = r * 0.65f, center = Offset(sx, sy))
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Distinct screen-wide lightning FX dedicated exclusively to the PC Cursor:
+ * - Appear: Heavy downward thunderbolt column striking directly onto the cursor + 3D perspective shockwaves & crystal shards.
+ * - Disappear: High-velocity upward lightning spear launching straight skyward + lingering shimmering electric dust motes.
+ */
+@Composable
+private fun CursorScreenLightningOverlay(
+    progress: Float,
+    isAppear: Boolean,
+    fxToken: Int,
+    cursorPosPx: Offset
+) {
+    val electricBlue = Color(0xFF00E5FF)
+    val electricGold = Color(0xFFFFD54F)
+    val paleGold = Color(0xFFFFF8D6)
+
+    Canvas(modifier = Modifier.fillMaxSize()) {
+        val p = progress.coerceIn(0f, 1f)
+        val tick = (p * 20f).toInt() + fxToken * 53
+        val cx = cursorPosPx.x.coerceIn(20f, size.width - 20f)
+        val cy = cursorPosPx.y.coerceIn(20f, size.height - 20f)
+        val anchor = Offset(cx, cy)
+
+        if (isAppear) {
+            // 1A. Vertical Atmospheric Sky-Column Illumination over the Cursor Strike Line
+            val impactT = ((p - 0.14f).coerceAtLeast(0f) / 0.86f).coerceIn(0f, 1f)
+            val skyFlash = (exp(-p * 6.5f) + if (p > 0.14f) exp(-(p - 0.14f) * 8.5f) * 0.9f else 0f).coerceIn(0f, 1f)
+
+            drawRect(
+                brush = Brush.horizontalGradient(
+                    colors = listOf(
+                        Color.Transparent,
+                        electricBlue.copy(alpha = skyFlash * 0.16f),
+                        Color.White.copy(alpha = skyFlash * 0.18f),
+                        electricGold.copy(alpha = skyFlash * 0.14f),
+                        Color.Transparent
+                    ),
+                    startX = cx - 110.dp.toPx(),
+                    endX = cx + 110.dp.toPx()
+                ),
+                topLeft = Offset((cx - 110.dp.toPx()).coerceAtLeast(0f), 0f),
+                size = Size(220.dp.toPx(), cy + 80.dp.toPx())
+            )
+
+            // 2A. Massive Downward Sky-to-Cursor Lightning Strike (races straight down to anchor!)
+            val strikeReach = (p / 0.22f).coerceIn(0f, 1f)
+            val strikeAlpha = ((1f - (p - 0.16f).coerceAtLeast(0f) / 0.56f)).coerceIn(0f, 1f)
+            val boltTop = Offset(cx + lightningJitter(fxToken * 17) * 18.dp.toPx(), -22f)
+            val boltCurrentTip = Offset(
+                boltTop.x + (cx - boltTop.x) * strikeReach,
+                boltTop.y + (cy - boltTop.y) * strikeReach
+            )
+
+            // Main intense Gold-cored & Blue-haloed downward thunderbolt
+            drawBranchedSkyBolt(
+                start = boltTop,
+                end = boltCurrentTip,
+                boltColor = electricBlue,
+                coreColor = Color.White,
+                strokePx = 3.2.dp.toPx(),
+                jitterAmpPx = 20.dp.toPx(),
+                alpha = strikeAlpha,
+                seed = tick * 23 + 11,
+                spawnForks = true
+            )
+            // Intertwined Secondary Royal Gold Helix Bolt
+            drawBranchedSkyBolt(
+                start = Offset(boltTop.x + 14.dp.toPx(), -18f),
+                end = boltCurrentTip,
+                boltColor = electricGold,
+                coreColor = paleGold,
+                strokePx = 1.9.dp.toPx(),
+                jitterAmpPx = 26.dp.toPx(),
+                alpha = strikeAlpha * 0.92f,
+                seed = tick * 31 + 97,
+                spawnForks = true
+            )
+
+            // 3A. Ground-Plane 3D Perspective Shockwaves & Upward Rebound Sparks on Impact
+            if (p >= 0.14f) {
+                val easedImpact = 1f - (1f - impactT) * (1f - impactT)
+                val impactAlpha = (1f - impactT).coerceIn(0f, 1f)
+
+                // Impact Bloom
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = impactAlpha * 0.78f),
+                            electricGold.copy(alpha = impactAlpha * 0.45f),
+                            electricBlue.copy(alpha = impactAlpha * 0.25f),
+                            Color.Transparent
+                        ),
+                        center = anchor,
+                        radius = 72.dp.toPx()
+                    ),
+                    radius = 72.dp.toPx(),
+                    center = anchor
+                )
+
+                // Twin 3D Elliptical Impact Rings (distinct horizontal perspective waves)
+                val rx1 = 14.dp.toPx() + 148.dp.toPx() * easedImpact
+                val ry1 = rx1 * 0.34f
+                drawOval(
+                    color = electricBlue.copy(alpha = impactAlpha * 0.88f),
+                    topLeft = Offset(cx - rx1, cy - ry1),
+                    size = Size(rx1 * 2f, ry1 * 2f),
+                    style = Stroke(width = (3.0f * (1f - impactT * 0.6f)).dp.toPx())
+                )
+                val rx2 = 8.dp.toPx() + 104.dp.toPx() * easedImpact
+                val ry2 = rx2 * 0.34f
+                drawOval(
+                    color = electricGold.copy(alpha = impactAlpha * 0.90f),
+                    topLeft = Offset(cx - rx2, cy - ry2),
+                    size = Size(rx2 * 2f, ry2 * 2f),
+                    style = Stroke(width = (2.2f * (1f - impactT * 0.5f)).dp.toPx())
+                )
+
+                // 14 Rebounding Diamond Shards & Star Sparks bursting upward and outward from impact
+                for (i in 0 until 14) {
+                    val spreadAng = (-165.0 + i * (150.0 / 13.0)) * PI / 180.0
+                    val launchDist = 16.dp.toPx() + (if (i % 2 == 0) 118.dp.toPx() else 78.dp.toPx()) * easedImpact
+                    val sx = cx + cos(spreadAng).toFloat() * launchDist
+                    val sy = cy + sin(spreadAng).toFloat() * launchDist + (impactT * impactT * 26.dp.toPx())
+                    val col = if (i % 2 == 0) electricBlue else electricGold
+                    val r = (if (i % 3 == 0) 3.8.dp.toPx() else 2.5.dp.toPx()) * (1f - impactT * 0.55f)
+                    drawCircle(color = col.copy(alpha = impactAlpha * 0.48f), radius = r * 1.9f, center = Offset(sx, sy))
+                    drawCircle(color = Color.White.copy(alpha = impactAlpha * 0.95f), radius = r * 0.65f, center = Offset(sx, sy))
+                }
+            }
+        } else {
+            // 1B. DISAPPEAR: Cursor Ignites & Launches a Lightning Bolt Straight Upward Off Screen!
+            val igniteAlpha = exp(-p * 6.0f).coerceIn(0f, 1f)
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = igniteAlpha * 0.72f),
+                        electricGold.copy(alpha = igniteAlpha * 0.48f),
+                        electricBlue.copy(alpha = igniteAlpha * 0.28f),
+                        Color.Transparent
+                    ),
+                    center = anchor,
+                    radius = 56.dp.toPx()
+                ),
+                radius = 56.dp.toPx(),
+                center = anchor
+            )
+
+            // Expanding compact ground departure ring
+            if (p < 0.55f) {
+                val ringT = (p / 0.55f).coerceIn(0f, 1f)
+                val rx = 6.dp.toPx() + 68.dp.toPx() * (1f - (1f - ringT) * (1f - ringT))
+                val ry = rx * 0.36f
+                drawOval(
+                    color = electricGold.copy(alpha = (1f - ringT) * 0.85f),
+                    topLeft = Offset(cx - rx, cy - ry),
+                    size = Size(rx * 2f, ry * 2f),
+                    style = Stroke(width = 2.0.dp.toPx())
+                )
+            }
+
+            // 2B. Upward Sky-Launching Lightning Bolt (shoots straight up from cursor -> top edge -26f)
+            if (p < 0.64f) {
+                val launchP = (p / 0.64f).coerceIn(0f, 1f)
+                // Head rockets upward quickly (0..0.38), tail follows upward into the sky (0.20..1.0)
+                val headReach = (launchP / 0.36f).coerceIn(0f, 1f)
+                val tailLift = ((launchP - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                val easedHead = 1f - (1f - headReach) * (1f - headReach)
+                val easedTail = tailLift * tailLift
+
+                val topEdgeY = -26f
+                val headY = cy + (topEdgeY - cy) * easedHead
+                val tailY = cy + (topEdgeY - cy) * easedTail
+                val boltAlpha = (1f - launchP * launchP).coerceIn(0f, 1f)
+
+                if (tailY > headY + 6f) {
+                    val tailOrigin = Offset(cx, tailY)
+                    val skyTarget = Offset(cx + lightningJitter(fxToken * 19) * 10.dp.toPx(), headY)
+
+                    // Glowing vertical ion vapor beam behind the ascending bolt
+                    drawLine(
+                        brush = Brush.verticalGradient(
+                            colors = listOf(
+                                Color.White.copy(alpha = boltAlpha * 0.35f),
+                                electricBlue.copy(alpha = boltAlpha * 0.25f),
+                                electricGold.copy(alpha = boltAlpha * 0.18f),
+                                Color.Transparent
+                            ),
+                            startY = headY.coerceAtLeast(0f),
+                            endY = cy
+                        ),
+                        start = Offset(cx, headY.coerceAtLeast(0f)),
+                        end = Offset(cx, cy),
+                        strokeWidth = 14.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+
+                    // Primary Ascending Electric Gold & Blue Spear Bolts
+                    drawBranchedSkyBolt(
+                        start = tailOrigin,
+                        end = skyTarget,
+                        boltColor = electricGold,
+                        coreColor = paleGold,
+                        strokePx = 2.8.dp.toPx(),
+                        jitterAmpPx = 15.dp.toPx(),
+                        alpha = boltAlpha,
+                        seed = tick * 29 + 3,
+                        spawnForks = true
+                    )
+                    drawBranchedSkyBolt(
+                        start = Offset(tailOrigin.x + 4.dp.toPx(), tailOrigin.y),
+                        end = Offset(skyTarget.x - 5.dp.toPx(), skyTarget.y),
+                        boltColor = electricBlue,
+                        coreColor = Color.White,
+                        strokePx = 2.0.dp.toPx(),
+                        jitterAmpPx = 18.dp.toPx(),
+                        alpha = boltAlpha * 0.94f,
+                        seed = tick * 37 + 71,
+                        spawnForks = true
+                    )
+
+                    // Blazing Ascension Spearhead Orb at the tip shooting upward
+                    if (headY > -12f) {
+                        drawCircle(
+                            color = electricBlue.copy(alpha = boltAlpha * 0.45f),
+                            radius = 16.dp.toPx(),
+                            center = skyTarget
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = boltAlpha * 0.96f),
+                            radius = 5.dp.toPx(),
+                            center = skyTarget
+                        )
+                    }
+                }
+            }
+
+            // 3B. Lingering Electric Dust & Shimmering Motes ("để lại tí bụi nx")
+            if (p > 0.06f) {
+                val dustT = ((p - 0.06f) / 0.94f).coerceIn(0f, 1f)
+                val dustEnvelope = ((dustT / 0.12f).coerceIn(0f, 1f)) * (1f - dustT * dustT)
+                for (d in 0 until 32) {
+                    val seed = fxToken * 97 + d * 41
+                    val baseAngle = (lightningJitter(seed) * PI).toFloat()
+                    val radialSpread = (4.dp.toPx() + ((d % 7) / 6f) * 34.dp.toPx()) * (0.4f + 0.6f * dustT)
+                    val heightOffset = ((d % 5) / 4f) * 84.dp.toPx()
+                    val swayX = sin(dustT * 7.5f + d * 1.1f) * 5.dp.toPx()
+                    val floatUp = dustT * (18.dp.toPx() + (d % 4) * 9.dp.toPx())
+
+                    val dx = cx + cos(baseAngle) * radialSpread + swayX
+                    val dy = cy - heightOffset * (0.25f + 0.75f * dustT) - floatUp + sin(baseAngle) * (radialSpread * 0.45f)
+
+                    val twinkle = 0.45f + 0.55f * sin(dustT * 14f + d * 2.3f).let { it * it }
+                    val alpha = (dustEnvelope * twinkle).coerceIn(0f, 1f)
+                    if (alpha > 0.02f) {
+                        val moteRadius = (1.1f + (d % 3) * 0.75f).dp.toPx() * (1f - dustT * 0.35f)
+                        val moteColor = when (d % 4) {
+                            0 -> electricBlue
+                            1 -> electricGold
+                            2 -> PneumaIce
+                            else -> paleGold
+                        }
+                        // Soft dust glow halo + bright fine speck core
+                        drawCircle(
+                            color = moteColor.copy(alpha = alpha * 0.42f),
+                            radius = moteRadius * 2.4f,
+                            center = Offset(dx, dy)
+                        )
+                        drawCircle(
+                            color = moteColor.copy(alpha = alpha * 0.90f),
+                            radius = moteRadius,
+                            center = Offset(dx, dy)
+                        )
+                        if (d % 3 == 0) {
+                            drawCircle(
+                                color = Color.White.copy(alpha = alpha * 0.92f),
+                                radius = moteRadius * 0.45f,
+                                center = Offset(dx, dy)
+                            )
+                        }
+                    }
+                }
+            }
         }
     }
 }
