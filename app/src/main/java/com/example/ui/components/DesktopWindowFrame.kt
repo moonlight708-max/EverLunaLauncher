@@ -92,6 +92,10 @@ fun DesktopWindowFrame(
                 }
             }
             .size(width = effectiveW.dp, height = effectiveH.dp)
+            .thunderShockwaveReactive(
+                intensity = if (window.isMaximized) 0.14f else 0.30f,
+                cornerRadiusDp = if (window.isMaximized) 0.dp else 12.dp
+            )
             .shadow(
                 elevation = if (isFocused) 20.dp else 8.dp,
                 shape = shape,

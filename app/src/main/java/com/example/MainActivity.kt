@@ -116,7 +116,8 @@ class MainActivity : ComponentActivity() {
                             settings = settings,
                             desktopRootView = desktopComposeView,
                             onToggleTrackpad = { enabled -> viewModel.setTrackpadEnabled(enabled) },
-                            onResizeTrackpad = { w, h -> viewModel.setTrackpadSize(w, h) }
+                            onResizeTrackpad = { w, h -> viewModel.setTrackpadSize(w, h) },
+                            onTriggerShockwave = { xPx, yPx -> viewModel.triggerCursorShockwave(xPx, yPx) }
                         )
                     }
                 }

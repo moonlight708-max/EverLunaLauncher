@@ -158,6 +158,7 @@ fun Windows11Taskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
+                    .thunderShockwaveReactive(intensity = 0.72f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onTaskViewClick)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -200,6 +201,7 @@ fun Windows11Taskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .height(34.dp)
+                    .thunderShockwaveReactive(intensity = 0.65f, cornerRadiusDp = 17.dp)
                     .clip(RoundedCornerShape(17.dp))
                     .background(HydroSurfaceElevated.copy(alpha = 0.72f))
                     .border(1.dp, HydroCardBorder.copy(alpha = 0.6f), RoundedCornerShape(17.dp))
@@ -294,6 +296,7 @@ fun Windows11Taskbar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .height(34.dp)
+                        .thunderShockwaveReactive(intensity = 0.60f, cornerRadiusDp = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(HydroCyan.copy(alpha = 0.16f))
                         .border(1.dp, HydroCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
@@ -341,6 +344,7 @@ fun Windows11Taskbar(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(34.dp)
+                    .thunderShockwaveReactive(intensity = 0.85f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (settings.isTrackpadEnabled) HydroCyan.copy(alpha = 0.22f)
@@ -370,34 +374,54 @@ fun Windows11Taskbar(
                 }
             }
 
-            // Quick Settings Pill (Wifi, Volume, Battery)
+            // Quick Settings Pill (Wifi, Volume, Battery - each reacts individually to the shockwave!)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .height(36.dp)
+                    .thunderShockwaveReactive(intensity = 0.42f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (uiState.isQuickSettingsOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
                         else Color.Transparent
                     )
                     .clickable(onClick = onQuickSettingsClick)
-                    .padding(horizontal = 8.dp)
+                    .padding(horizontal = 6.dp)
                     .testTag("taskbar_quick_settings")
             ) {
-                Icon(
-                    imageVector = if (uiState.telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
-                    contentDescription = "Network status",
-                    tint = if (uiState.telemetry.isWifiConnected) PneumaIce else TextMuted,
-                    modifier = Modifier.size(16.dp)
-                )
-                Icon(
-                    imageVector = Icons.Rounded.VolumeUp,
-                    contentDescription = "Volume",
-                    tint = PneumaIce,
-                    modifier = Modifier.size(16.dp)
-                )
-                Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .thunderShockwaveReactive(intensity = 1.05f, cornerRadiusDp = 6.dp)
+                        .padding(3.dp)
+                ) {
+                    Icon(
+                        imageVector = if (uiState.telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
+                        contentDescription = "Network status",
+                        tint = if (uiState.telemetry.isWifiConnected) PneumaIce else TextMuted,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .thunderShockwaveReactive(intensity = 1.0f, cornerRadiusDp = 6.dp)
+                        .padding(3.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.VolumeUp,
+                        contentDescription = "Volume",
+                        tint = PneumaIce,
+                        modifier = Modifier.size(16.dp)
+                    )
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .thunderShockwaveReactive(intensity = 1.12f, cornerRadiusDp = 6.dp)
+                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                ) {
                     Icon(
                         imageVector = if (uiState.telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
                         contentDescription = "Battery",
@@ -416,6 +440,7 @@ fun Windows11Taskbar(
             Column(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
+                    .thunderShockwaveReactive(intensity = 0.78f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (uiState.isCalendarOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
@@ -442,6 +467,7 @@ fun Windows11Taskbar(
                 modifier = Modifier
                     .width(6.dp)
                     .height(28.dp)
+                    .thunderShockwaveReactive(intensity = 0.9f, cornerRadiusDp = 3.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(HydroCardBorder.copy(alpha = 0.6f))
                     .clickable(onClick = onShowDesktopClick)
@@ -463,6 +489,7 @@ private fun TaskbarIconSlot(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(38.dp)
+            .thunderShockwaveReactive(intensity = 0.88f, cornerRadiusDp = 8.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (isActive) HydroSurfaceElevated.copy(alpha = 0.9f)

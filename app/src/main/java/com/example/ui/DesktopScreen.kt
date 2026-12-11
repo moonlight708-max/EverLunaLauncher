@@ -1,5 +1,6 @@
 package com.example.ui
 
+import android.os.SystemClock
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
@@ -51,10 +52,13 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -63,6 +67,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextAlign
@@ -92,14 +97,17 @@ import com.example.ui.components.AndroidAppIconImage
 import com.example.ui.components.CalendarFlyout
 import com.example.ui.components.DesktopWindowFrame
 import com.example.ui.components.FurinaWallpaper
+import com.example.ui.components.LocalThunderShockwave
 import com.example.ui.components.LockScreenOverlay
 import com.example.ui.components.PcAppIconBadge
 import com.example.ui.components.QuickSettingsFlyout
 import com.example.ui.components.SearchOverlay
 import com.example.ui.components.StartMenuOverlay
 import com.example.ui.components.TaskViewOverlay
+import com.example.ui.components.ThunderShockwaveHostState
 import com.example.ui.components.Windows11Taskbar
 import com.example.ui.components.cursorOccluding
+import com.example.ui.components.thunderShockwaveReactive
 import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
@@ -113,6 +121,7 @@ import com.example.ui.theme.TextPrimary
 import com.example.ui.theme.TextSecondary
 import com.example.ui.theme.WindowCloseRed
 import com.example.viewmodel.DesktopViewModel
+import kotlin.math.hypot
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -125,6 +134,35 @@ fun DesktopScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val beatTimeline by viewModel.beatTimeline.collectAsStateWithLifecycle()
+    val shockwaveEvent by viewModel.shockwaveEvent.collectAsStateWithLifecycle()
+    val shockwaveHost = remember { ThunderShockwaveHostState() }
+    var rootDiagPx by remember { mutableFloatStateOf(2200f) }
+
+    LaunchedEffect(shockwaveEvent.token) {
+        if (shockwaveEvent.token <= 0) return@LaunchedEffect
+        shockwaveHost.originXpx = shockwaveEvent.originXpx
+        shockwaveHost.originYpx = shockwaveEvent.originYpx
+        shockwaveHost.currentRadiusPx = 0f
+        shockwaveHost.normalizedProgress = 0f
+        shockwaveHost.isActive = true
+
+        val startMs = SystemClock.uptimeMillis()
+        val durationMs = 1220f
+        val maxRadius = (rootDiagPx * 1.15f).coerceAtLeast(1200f)
+        while (true) {
+            var done = false
+            withFrameNanos {
+                val p = ((SystemClock.uptimeMillis() - startMs) / durationMs).coerceIn(0f, 1f)
+                shockwaveHost.normalizedProgress = p
+                shockwaveHost.currentRadiusPx = p * maxRadius
+                if (p >= 1f) done = true
+            }
+            if (done) break
+        }
+        shockwaveHost.isActive = false
+        shockwaveHost.currentRadiusPx = 0f
+        shockwaveHost.normalizedProgress = 0f
+    }
 
     BackHandler(enabled = true) {
         when {
@@ -153,7 +191,7 @@ fun DesktopScreen(
     }
 
     // Root container handles optional system bar insets only when immersive fullscreen is OFF
-    val rootModifier = if (settings.immersiveFullscreen) {
+    val rootModifier = (if (settings.immersiveFullscreen) {
         Modifier
             .fillMaxSize()
             .background(AbyssalMidnight)
@@ -163,9 +201,16 @@ fun DesktopScreen(
             .background(AbyssalMidnight)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
+    }).onSizeChanged { sz ->
+        if (sz.width > 0 && sz.height > 0) {
+            rootDiagPx = hypot(sz.width.toDouble(), sz.height.toDouble()).toFloat()
+        }
     }
 
-    CompositionLocalProvider(LocalDensity provides virtualDensity) {
+    CompositionLocalProvider(
+        LocalDensity provides virtualDensity,
+        LocalThunderShockwave provides shockwaveHost
+    ) {
         Box(modifier = rootModifier) {
             // Animated Furina Hydro Wallpaper (full-bleed edge-to-edge)
             FurinaWallpaper(
@@ -681,6 +726,7 @@ private fun DesktopIconTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(82.dp)
+            .thunderShockwaveReactive(intensity = 1.05f, cornerRadiusDp = 10.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) HydroCyan.copy(alpha = 0.24f) else Color.Transparent)
             .border(
@@ -750,6 +796,7 @@ private fun FontaineDesktopWidget(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .width(235.dp)
+            .thunderShockwaveReactive(intensity = 0.50f, cornerRadiusDp = 14.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(HydroGlassDark.copy(alpha = 0.68f))
             .border(1.dp, HydroCyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
@@ -853,6 +900,7 @@ private fun LobbyMusicWidget(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .width(235.dp)
+            .thunderShockwaveReactive(intensity = 0.55f, cornerRadiusDp = 14.dp)
             .clip(RoundedCornerShape(14.dp))
             .background(HydroGlassDark.copy(alpha = 0.82f))
             .border(
