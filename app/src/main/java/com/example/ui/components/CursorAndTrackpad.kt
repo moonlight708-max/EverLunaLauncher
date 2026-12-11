@@ -1115,6 +1115,36 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRuneCircle(
     }
 }
 
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointStar(
+    center: Offset,
+    radius: Float,
+    rotationDeg: Float,
+    color: Color,
+    alpha: Float,
+    coreWhite: Boolean = true
+) {
+    if (alpha <= 0.02f || radius <= 0.8f) return
+    val inner = radius * 0.28f
+    rotate(degrees = rotationDeg, pivot = center) {
+        val star = Path().apply {
+            moveTo(center.x, center.y - radius * 1.45f)
+            lineTo(center.x + inner, center.y - inner)
+            lineTo(center.x + radius * 1.45f, center.y)
+            lineTo(center.x + inner, center.y + inner)
+            lineTo(center.x, center.y + radius * 1.45f)
+            lineTo(center.x - inner, center.y + inner)
+            lineTo(center.x - radius * 1.45f, center.y)
+            lineTo(center.x - inner, center.y - inner)
+            close()
+        }
+        drawPath(star, color = color.copy(alpha = alpha * 0.34f), style = Stroke(width = radius * 0.55f, join = StrokeJoin.Round))
+        drawPath(star, color = color.copy(alpha = alpha))
+        if (coreWhite) {
+            drawCircle(color = Color.White.copy(alpha = alpha * 0.94f), radius = radius * 0.26f, center = center)
+        }
+    }
+}
+
 @Composable
 private fun TrackpadScreenLightningOverlay(
     progress: Float,
@@ -1125,47 +1155,47 @@ private fun TrackpadScreenLightningOverlay(
 ) {
     val electricPrimary = if (isFormTwo) Color(0xFFD500F9) else Color(0xFF00E5FF)
     val electricGold = if (isFormTwo) Color(0xFFFFD740) else Color(0xFFFFD54F)
+    val accentFlare = if (isFormTwo) Color(0xFFFF1744) else HydroCyan
     val paleCore = if (isFormTwo) Color(0xFFFFF5E1) else Color(0xFFFFF8D6)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
         val fadeOut = (1f - p).coerceIn(0f, 1f)
-        val tick = (p * 18f).toInt() + fxToken * 37
+        val tick = (p * 22f).toInt() + fxToken * 37
         val cx = padCenterPx.x.coerceIn(32f, size.width - 32f)
         val cy = padCenterPx.y.coerceIn(32f, size.height - 32f)
         val target = Offset(cx, cy)
 
         val flashFlicker = if (isAppear) {
-            val f1 = exp(-p * 7.2f)
-            val f2 = if (p > 0.14f) exp(-(p - 0.14f) * 8.5f) * 0.82f else 0f
+            val f1 = exp(-p * 6.8f)
+            val f2 = if (p > 0.13f) exp(-(p - 0.13f) * 8.0f) * 0.88f else 0f
             (f1 + f2).coerceIn(0f, 1f)
         } else {
-            val f1 = exp(-((p - 0.30f).coerceAtLeast(0f)) * 7.2f) * sin(p * PI).toFloat()
-            f1.coerceIn(0f, 1f)
+            (exp(-((p - 0.28f).coerceAtLeast(0f)) * 7.0f) * sin(p * PI).toFloat()).coerceIn(0f, 1f)
         }
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color.White.copy(alpha = flashFlicker * 0.30f),
-                    electricPrimary.copy(alpha = flashFlicker * 0.25f),
-                    electricGold.copy(alpha = flashFlicker * 0.18f),
+                    Color.White.copy(alpha = flashFlicker * 0.34f),
+                    electricPrimary.copy(alpha = flashFlicker * 0.28f),
+                    electricGold.copy(alpha = flashFlicker * 0.20f),
                     Color.Transparent
                 ),
                 center = target,
-                radius = maxOf(size.width, size.height) * 0.72f
+                radius = maxOf(size.width, size.height) * 0.76f
             ),
-            radius = maxOf(size.width, size.height) * 0.72f,
+            radius = maxOf(size.width, size.height) * 0.76f,
             center = target
         )
 
         if (isAppear) {
             val skyOrigins = listOf(
-                Offset(cx - size.width * 0.26f, -12f),
-                Offset(cx + size.width * 0.04f, -16f),
-                Offset(cx + size.width * 0.28f, -10f)
+                Offset(cx - size.width * 0.27f, -14f),
+                Offset(cx + size.width * 0.03f, -18f),
+                Offset(cx + size.width * 0.29f, -12f)
             )
-            val strikeReach = (p / 0.26f).coerceIn(0f, 1f)
+            val strikeReach = (p / 0.24f).coerceIn(0f, 1f)
             val strikeAlpha = ((1f - (p - 0.12f).coerceAtLeast(0f) / 0.64f)).coerceIn(0f, 1f)
             skyOrigins.forEachIndexed { idx, skyStart ->
                 val isPrimary = idx != 1
@@ -1178,7 +1208,7 @@ private fun TrackpadScreenLightningOverlay(
                     end = curEnd,
                     boltColor = if (isPrimary) electricPrimary else electricGold,
                     coreColor = if (isPrimary) Color.White else paleCore,
-                    strokePx = if (idx == 1) 2.4.dp.toPx() else 1.8.dp.toPx(),
+                    strokePx = if (idx == 1) 2.7.dp.toPx() else 1.9.dp.toPx(),
                     jitterAmpPx = 22.dp.toPx(),
                     alpha = strikeAlpha,
                     seed = tick * 19 + idx * 107,
@@ -1186,94 +1216,115 @@ private fun TrackpadScreenLightningOverlay(
                 )
             }
 
-            val portalR = 30.dp.toPx() + 158.dp.toPx() * (1f - (1f - p) * (1f - p))
-            val portalAlpha = sin(p * PI).toFloat() * 0.94f
-            val spinBase = p * 280f
+            val easedP = 1f - (1f - p) * (1f - p)
+            val portalR = 28.dp.toPx() + 168.dp.toPx() * easedP
+            val portalAlpha = sin(p * PI).toFloat() * 0.96f
+            val spinBase = p * 310f
 
-            // VIP Celestial Rune Circle Portal around Trackpad
-            drawRuneCircle(
-                center = target,
-                radius = portalR * 0.88f,
-                rotationDeg = spinBase * 0.45f,
-                primaryColor = electricPrimary,
-                secondaryColor = electricGold,
-                alpha = portalAlpha * 0.75f,
-                strokePx = 1.6.dp.toPx()
+            // 3D Perspective Magic Summon Ring beneath Trackpad
+            val ovalRx = portalR * 1.15f
+            val ovalRy = portalR * 0.42f
+            drawOval(
+                color = electricPrimary.copy(alpha = portalAlpha * 0.62f),
+                topLeft = Offset(cx - ovalRx, cy - ovalRy),
+                size = Size(ovalRx * 2f, ovalRy * 2f),
+                style = Stroke(width = 2.0.dp.toPx())
+            )
+            drawOval(
+                color = electricGold.copy(alpha = portalAlpha * 0.56f),
+                topLeft = Offset(cx - ovalRx * 0.78f, cy - ovalRy * 0.78f),
+                size = Size(ovalRx * 1.56f, ovalRy * 1.56f),
+                style = Stroke(width = 1.4.dp.toPx())
             )
 
-            for (k in 0 until 4) {
+            // Twin Counter-Rotating Celestial Rune Portal Circles
+            drawRuneCircle(
+                center = target,
+                radius = portalR * 0.92f,
+                rotationDeg = spinBase * 0.48f,
+                primaryColor = electricPrimary,
+                secondaryColor = electricGold,
+                alpha = portalAlpha * 0.80f,
+                strokePx = 1.65.dp.toPx()
+            )
+            drawRuneCircle(
+                center = target,
+                radius = portalR * 0.60f,
+                rotationDeg = -spinBase * 0.68f,
+                primaryColor = electricGold,
+                secondaryColor = accentFlare,
+                alpha = portalAlpha * 0.72f,
+                strokePx = 1.25.dp.toPx()
+            )
+
+            for (k in 0 until 6) {
                 val isPrimary = k % 2 == 0
                 drawJaggedLightningArc(
                     center = target,
-                    radius = portalR * (0.76f + (k % 2) * 0.20f),
-                    startAngleDeg = spinBase * (if (isPrimary) 1f else -1f) + k * 90f,
-                    sweepAngleDeg = 72f,
+                    radius = portalR * (0.74f + (k % 2) * 0.22f),
+                    startAngleDeg = spinBase * (if (isPrimary) 1f else -1f) + k * 60f,
+                    sweepAngleDeg = 68f,
                     segments = 7,
-                    jitterAmpPx = 6.0.dp.toPx() * fadeOut,
-                    boltColor = if (isPrimary) electricPrimary else electricGold,
+                    jitterAmpPx = 6.2.dp.toPx() * fadeOut,
+                    boltColor = if (isPrimary) electricPrimary else if (isFormTwo && k == 5) accentFlare else electricGold,
                     coreColor = if (isPrimary) Color.White else paleCore,
-                    strokePx = 1.7.dp.toPx(),
+                    strokePx = 1.75.dp.toPx(),
                     alpha = portalAlpha,
                     seed = tick * 13 + k * 67,
-                    addBranch = k < 2
+                    addBranch = k < 3
                 )
             }
 
-            if (p > 0.16f) {
-                val sp = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
+            if (p > 0.14f) {
+                val sp = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
                 val easedSp = 1f - (1f - sp) * (1f - sp)
                 val sparkAlpha = (1f - sp) * 0.96f
-                for (i in 0 until 24) {
-                    val ang = (i * 15.0 + fxToken * 17.0) * PI / 180.0
-                    val dist = (28.dp.toPx() + (if (i % 2 == 0) 185.dp.toPx() else 125.dp.toPx()) * easedSp)
+                for (i in 0 until 28) {
+                    val ang = (i * (360.0 / 28.0) + fxToken * 17.0) * PI / 180.0
+                    val dist = (26.dp.toPx() + (if (i % 2 == 0) 195.dp.toPx() else 132.dp.toPx()) * easedSp)
                     val sx = target.x + cos(ang).toFloat() * dist
                     val sy = target.y + sin(ang).toFloat() * dist
-                    val r = (if (i % 2 == 0) 4.6.dp.toPx() else 3.1.dp.toPx()) * (1f - sp * 0.55f)
-                    val col = if (i % 2 == 0) electricPrimary else electricGold
-                    rotate(degrees = sp * 150f + i * 25f, pivot = Offset(sx, sy)) {
-                        val star = Path().apply {
-                            val inner = r * 0.28f
-                            moveTo(sx, sy - r * 1.5f)
-                            lineTo(sx + inner, sy - inner)
-                            lineTo(sx + r * 1.5f, sy)
-                            lineTo(sx + inner, sy + inner)
-                            lineTo(sx, sy + r * 1.5f)
-                            lineTo(sx - inner, sy + inner)
-                            lineTo(sx - r * 1.5f, sy)
-                            lineTo(sx - inner, sy - inner)
-                            close()
-                        }
-                        drawPath(star, color = col.copy(alpha = sparkAlpha))
-                        drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.88f), radius = r * 0.26f, center = Offset(sx, sy))
+                    val r = (if (i % 2 == 0) 4.4.dp.toPx() else 3.0.dp.toPx()) * (1f - sp * 0.50f)
+                    val col = when (i % 3) {
+                        0 -> electricPrimary
+                        1 -> electricGold
+                        else -> accentFlare
                     }
+                    drawFourPointStar(
+                        center = Offset(sx, sy),
+                        radius = r,
+                        rotationDeg = sp * 165f + i * 23f,
+                        color = col,
+                        alpha = sparkAlpha
+                    )
                 }
             }
         } else {
             val implodeP = (p / 0.45f).coerceIn(0f, 1f)
             if (p < 0.52f) {
-                val implodeR = (140.dp.toPx() * (1f - implodeP * 0.86f)).coerceAtLeast(8.dp.toPx())
+                val implodeR = (145.dp.toPx() * (1f - implodeP * 0.86f)).coerceAtLeast(8.dp.toPx())
                 val implodeAlpha = (1f - (p / 0.52f)).coerceIn(0f, 1f)
                 drawRuneCircle(
                     center = target,
                     radius = implodeR * 0.92f,
-                    rotationDeg = -p * 300f,
+                    rotationDeg = -p * 320f,
                     primaryColor = electricPrimary,
                     secondaryColor = electricGold,
-                    alpha = implodeAlpha * 0.72f,
-                    strokePx = 1.4.dp.toPx()
+                    alpha = implodeAlpha * 0.78f,
+                    strokePx = 1.45.dp.toPx()
                 )
                 for (k in 0 until 4) {
                     val isPrimary = k % 2 == 0
                     drawJaggedLightningArc(
                         center = target,
                         radius = implodeR,
-                        startAngleDeg = -p * 420f + k * 90f,
+                        startAngleDeg = -p * 440f + k * 90f,
                         sweepAngleDeg = 72f,
                         segments = 6,
-                        jitterAmpPx = 4.5.dp.toPx(),
+                        jitterAmpPx = 4.8.dp.toPx(),
                         boltColor = if (isPrimary) electricPrimary else electricGold,
                         coreColor = if (isPrimary) Color.White else paleCore,
-                        strokePx = 1.6.dp.toPx(),
+                        strokePx = 1.65.dp.toPx(),
                         alpha = implodeAlpha,
                         seed = tick * 17 + k * 59,
                         addBranch = false
@@ -1281,33 +1332,38 @@ private fun TrackpadScreenLightningOverlay(
                 }
             }
 
-            if (p > 0.28f) {
-                val burstP = ((p - 0.28f) / 0.72f).coerceIn(0f, 1f)
+            if (p > 0.26f) {
+                val burstP = ((p - 0.26f) / 0.74f).coerceIn(0f, 1f)
                 val easedB = 1f - (1f - burstP) * (1f - burstP)
-                val burstAlpha = (1f - burstP) * 0.94f
+                val burstAlpha = (1f - burstP) * 0.95f
 
                 drawCircle(
-                    color = electricGold.copy(alpha = burstAlpha * 0.78f),
-                    radius = 12.dp.toPx() + 145.dp.toPx() * easedB,
+                    color = electricGold.copy(alpha = burstAlpha * 0.80f),
+                    radius = 12.dp.toPx() + 150.dp.toPx() * easedB,
                     center = target,
                     style = Stroke(width = (2.6f * (1f - burstP * 0.6f)).dp.toPx())
                 )
                 drawCircle(
-                    color = electricPrimary.copy(alpha = burstAlpha * 0.68f),
-                    radius = 8.dp.toPx() + 195.dp.toPx() * easedB,
+                    color = electricPrimary.copy(alpha = burstAlpha * 0.70f),
+                    radius = 8.dp.toPx() + 205.dp.toPx() * easedB,
                     center = target,
-                    style = Stroke(width = (2.0f * (1f - burstP * 0.6f)).dp.toPx())
+                    style = Stroke(width = (2.1f * (1f - burstP * 0.6f)).dp.toPx())
                 )
 
-                for (i in 0 until 20) {
-                    val ang = (i * 18.0 + fxToken * 23.0) * PI / 180.0
-                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 160.dp.toPx() else 110.dp.toPx()) * easedB
+                for (i in 0 until 24) {
+                    val ang = (i * 15.0 + fxToken * 23.0) * PI / 180.0
+                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 168.dp.toPx() else 115.dp.toPx()) * easedB
                     val sx = target.x + cos(ang).toFloat() * dist
-                    val sy = target.y + sin(ang).toFloat() * dist - burstP * 16.dp.toPx()
-                    val r = (if (i % 3 == 0) 4.2.dp.toPx() else 2.8.dp.toPx()) * (1f - burstP * 0.5f)
+                    val sy = target.y + sin(ang).toFloat() * dist - burstP * 18.dp.toPx()
+                    val r = (if (i % 3 == 0) 4.0.dp.toPx() else 2.6.dp.toPx()) * (1f - burstP * 0.48f)
                     val col = if (i % 2 == 0) electricPrimary else electricGold
-                    drawCircle(color = col.copy(alpha = burstAlpha * 0.45f), radius = r * 1.8f, center = Offset(sx, sy))
-                    drawCircle(color = Color.White.copy(alpha = burstAlpha), radius = r * 0.65f, center = Offset(sx, sy))
+                    drawFourPointStar(
+                        center = Offset(sx, sy),
+                        radius = r,
+                        rotationDeg = -burstP * 140f + i * 30f,
+                        color = col,
+                        alpha = burstAlpha
+                    )
                 }
             }
         }
@@ -1316,8 +1372,8 @@ private fun TrackpadScreenLightningOverlay(
 
 /**
  * Distinct screen-wide VIP lightning FX dedicated to the PC Cursor:
- * - Appear: Heavy downward thunderbolt column striking directly onto the cursor + 3D perspective rune halo & crystal shards.
- * - Disappear: High-velocity upward lightning spear launching straight skyward + lingering shimmering electric dust motes.
+ * - Appear: Twin-helix downward thunderbolt pillar striking directly onto the cursor + dual 3D rune halos & 4-point star shards.
+ * - Disappear: High-velocity upward lightning spear with luminous spearhead cone + lingering twinkling starlight motes.
  */
 @Composable
 private fun CursorScreenLightningOverlay(
@@ -1334,32 +1390,32 @@ private fun CursorScreenLightningOverlay(
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
-        val tick = (p * 20f).toInt() + fxToken * 53
+        val tick = (p * 24f).toInt() + fxToken * 53
         val cx = cursorPosPx.x.coerceIn(20f, size.width - 20f)
         val cy = cursorPosPx.y.coerceIn(20f, size.height - 20f)
         val anchor = Offset(cx, cy)
 
         if (isAppear) {
             val impactT = ((p - 0.14f).coerceAtLeast(0f) / 0.86f).coerceIn(0f, 1f)
-            val skyFlash = (exp(-p * 6.5f) + if (p > 0.14f) exp(-(p - 0.14f) * 8.2f) * 0.92f else 0f).coerceIn(0f, 1f)
+            val skyFlash = (exp(-p * 6.2f) + if (p > 0.14f) exp(-(p - 0.14f) * 8.0f) * 0.94f else 0f).coerceIn(0f, 1f)
 
             drawRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
                         Color.Transparent,
-                        electricPrimary.copy(alpha = skyFlash * 0.18f),
-                        Color.White.copy(alpha = skyFlash * 0.22f),
-                        electricGold.copy(alpha = skyFlash * 0.16f),
+                        electricPrimary.copy(alpha = skyFlash * 0.22f),
+                        Color.White.copy(alpha = skyFlash * 0.26f),
+                        electricGold.copy(alpha = skyFlash * 0.18f),
                         Color.Transparent
                     ),
-                    startX = cx - 115.dp.toPx(),
-                    endX = cx + 115.dp.toPx()
+                    startX = cx - 125.dp.toPx(),
+                    endX = cx + 125.dp.toPx()
                 ),
-                topLeft = Offset((cx - 115.dp.toPx()).coerceAtLeast(0f), 0f),
-                size = Size(230.dp.toPx(), cy + 84.dp.toPx())
+                topLeft = Offset((cx - 125.dp.toPx()).coerceAtLeast(0f), 0f),
+                size = Size(250.dp.toPx(), cy + 92.dp.toPx())
             )
 
-            val strikeReach = (p / 0.22f).coerceIn(0f, 1f)
+            val strikeReach = (p / 0.21f).coerceIn(0f, 1f)
             val strikeAlpha = ((1f - (p - 0.16f).coerceAtLeast(0f) / 0.56f)).coerceIn(0f, 1f)
             val boltTop = Offset(cx + lightningJitter(fxToken * 17) * 18.dp.toPx(), -22f)
             val boltCurrentTip = Offset(
@@ -1367,27 +1423,39 @@ private fun CursorScreenLightningOverlay(
                 boltTop.y + (cy - boltTop.y) * strikeReach
             )
 
+            // Primary heavy sky bolt + counter-twisting gold & crimson helix bolts
             drawBranchedSkyBolt(
                 start = boltTop,
                 end = boltCurrentTip,
                 boltColor = electricPrimary,
                 coreColor = Color.White,
-                strokePx = 3.4.dp.toPx(),
+                strokePx = 3.6.dp.toPx(),
                 jitterAmpPx = 20.dp.toPx(),
                 alpha = strikeAlpha,
                 seed = tick * 23 + 11,
                 spawnForks = true
             )
             drawBranchedSkyBolt(
-                start = Offset(boltTop.x + 14.dp.toPx(), -18f),
+                start = Offset(boltTop.x + 15.dp.toPx(), -18f),
                 end = boltCurrentTip,
                 boltColor = electricGold,
                 coreColor = paleCore,
-                strokePx = 2.0.dp.toPx(),
-                jitterAmpPx = 26.dp.toPx(),
-                alpha = strikeAlpha * 0.92f,
+                strokePx = 2.1.dp.toPx(),
+                jitterAmpPx = 27.dp.toPx(),
+                alpha = strikeAlpha * 0.94f,
                 seed = tick * 31 + 97,
                 spawnForks = true
+            )
+            drawBranchedSkyBolt(
+                start = Offset(boltTop.x - 16.dp.toPx(), -18f),
+                end = boltCurrentTip,
+                boltColor = accentSpark,
+                coreColor = Color.White,
+                strokePx = 1.6.dp.toPx(),
+                jitterAmpPx = 24.dp.toPx(),
+                alpha = strikeAlpha * 0.85f,
+                seed = tick * 41 + 53,
+                spawnForks = false
             )
 
             if (p >= 0.14f) {
@@ -1397,50 +1465,59 @@ private fun CursorScreenLightningOverlay(
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = impactAlpha * 0.80f),
-                            electricGold.copy(alpha = impactAlpha * 0.48f),
-                            electricPrimary.copy(alpha = impactAlpha * 0.28f),
+                            Color.White.copy(alpha = impactAlpha * 0.85f),
+                            electricGold.copy(alpha = impactAlpha * 0.52f),
+                            electricPrimary.copy(alpha = impactAlpha * 0.32f),
                             Color.Transparent
                         ),
                         center = anchor,
-                        radius = 78.dp.toPx()
+                        radius = 84.dp.toPx()
                     ),
-                    radius = 78.dp.toPx(),
+                    radius = 84.dp.toPx(),
                     center = anchor
                 )
 
-                // Spinning celestial impact rune crest
+                // Counter-rotating celestial impact rune crests
                 drawRuneCircle(
                     center = anchor,
-                    radius = (18.dp.toPx() + 68.dp.toPx() * easedImpact),
-                    rotationDeg = impactT * 180f,
+                    radius = (18.dp.toPx() + 74.dp.toPx() * easedImpact),
+                    rotationDeg = impactT * 195f,
                     primaryColor = electricPrimary,
                     secondaryColor = electricGold,
-                    alpha = impactAlpha * 0.80f,
-                    strokePx = 1.4.dp.toPx()
+                    alpha = impactAlpha * 0.84f,
+                    strokePx = 1.5.dp.toPx()
+                )
+                drawRuneCircle(
+                    center = anchor,
+                    radius = (12.dp.toPx() + 48.dp.toPx() * easedImpact),
+                    rotationDeg = -impactT * 240f,
+                    primaryColor = electricGold,
+                    secondaryColor = accentSpark,
+                    alpha = impactAlpha * 0.70f,
+                    strokePx = 1.15.dp.toPx()
                 )
 
                 // Twin 3D Elliptical Impact Rings
-                val rx1 = 14.dp.toPx() + 156.dp.toPx() * easedImpact
+                val rx1 = 14.dp.toPx() + 164.dp.toPx() * easedImpact
                 val ry1 = rx1 * 0.34f
                 drawOval(
-                    color = electricPrimary.copy(alpha = impactAlpha * 0.90f),
+                    color = electricPrimary.copy(alpha = impactAlpha * 0.92f),
                     topLeft = Offset(cx - rx1, cy - ry1),
                     size = Size(rx1 * 2f, ry1 * 2f),
-                    style = Stroke(width = (3.1f * (1f - impactT * 0.6f)).dp.toPx())
+                    style = Stroke(width = (3.2f * (1f - impactT * 0.6f)).dp.toPx())
                 )
-                val rx2 = 8.dp.toPx() + 110.dp.toPx() * easedImpact
+                val rx2 = 8.dp.toPx() + 114.dp.toPx() * easedImpact
                 val ry2 = rx2 * 0.34f
                 drawOval(
-                    color = electricGold.copy(alpha = impactAlpha * 0.92f),
+                    color = electricGold.copy(alpha = impactAlpha * 0.94f),
                     topLeft = Offset(cx - rx2, cy - ry2),
                     size = Size(rx2 * 2f, ry2 * 2f),
-                    style = Stroke(width = (2.3f * (1f - impactT * 0.5f)).dp.toPx())
+                    style = Stroke(width = (2.4f * (1f - impactT * 0.5f)).dp.toPx())
                 )
 
-                for (i in 0 until 16) {
-                    val spreadAng = (-165.0 + i * (150.0 / 15.0)) * PI / 180.0
-                    val launchDist = 16.dp.toPx() + (if (i % 2 == 0) 124.dp.toPx() else 82.dp.toPx()) * easedImpact
+                for (i in 0 until 18) {
+                    val spreadAng = (-168.0 + i * (156.0 / 17.0)) * PI / 180.0
+                    val launchDist = 16.dp.toPx() + (if (i % 2 == 0) 130.dp.toPx() else 86.dp.toPx()) * easedImpact
                     val sx = cx + cos(spreadAng).toFloat() * launchDist
                     val sy = cy + sin(spreadAng).toFloat() * launchDist + (impactT * impactT * 26.dp.toPx())
                     val col = when (i % 3) {
@@ -1448,37 +1525,51 @@ private fun CursorScreenLightningOverlay(
                         1 -> electricGold
                         else -> accentSpark
                     }
-                    val r = (if (i % 3 == 0) 3.9.dp.toPx() else 2.6.dp.toPx()) * (1f - impactT * 0.55f)
-                    drawCircle(color = col.copy(alpha = impactAlpha * 0.48f), radius = r * 1.9f, center = Offset(sx, sy))
-                    drawCircle(color = Color.White.copy(alpha = impactAlpha * 0.95f), radius = r * 0.65f, center = Offset(sx, sy))
+                    val r = (if (i % 3 == 0) 4.0.dp.toPx() else 2.7.dp.toPx()) * (1f - impactT * 0.52f)
+                    drawFourPointStar(
+                        center = Offset(sx, sy),
+                        radius = r,
+                        rotationDeg = impactT * 210f + i * 24f,
+                        color = col,
+                        alpha = impactAlpha * 0.96f
+                    )
                 }
             }
         } else {
-            val igniteAlpha = exp(-p * 6.0f).coerceIn(0f, 1f)
+            val igniteAlpha = exp(-p * 5.8f).coerceIn(0f, 1f)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = igniteAlpha * 0.72f),
-                        electricGold.copy(alpha = igniteAlpha * 0.48f),
-                        electricPrimary.copy(alpha = igniteAlpha * 0.28f),
+                        Color.White.copy(alpha = igniteAlpha * 0.78f),
+                        electricGold.copy(alpha = igniteAlpha * 0.52f),
+                        electricPrimary.copy(alpha = igniteAlpha * 0.32f),
                         Color.Transparent
                     ),
                     center = anchor,
-                    radius = 60.dp.toPx()
+                    radius = 66.dp.toPx()
                 ),
-                radius = 60.dp.toPx(),
+                radius = 66.dp.toPx(),
                 center = anchor
             )
 
-            if (p < 0.55f) {
-                val ringT = (p / 0.55f).coerceIn(0f, 1f)
-                val rx = 6.dp.toPx() + 72.dp.toPx() * (1f - (1f - ringT) * (1f - ringT))
+            if (p < 0.58f) {
+                val ringT = (p / 0.58f).coerceIn(0f, 1f)
+                val rx = 6.dp.toPx() + 78.dp.toPx() * (1f - (1f - ringT) * (1f - ringT))
                 val ry = rx * 0.36f
                 drawOval(
-                    color = electricGold.copy(alpha = (1f - ringT) * 0.85f),
+                    color = electricGold.copy(alpha = (1f - ringT) * 0.88f),
                     topLeft = Offset(cx - rx, cy - ry),
                     size = Size(rx * 2f, ry * 2f),
-                    style = Stroke(width = 2.0.dp.toPx())
+                    style = Stroke(width = 2.1.dp.toPx())
+                )
+                drawRuneCircle(
+                    center = anchor,
+                    radius = 10.dp.toPx() + 34.dp.toPx() * ringT,
+                    rotationDeg = -ringT * 240f,
+                    primaryColor = electricPrimary,
+                    secondaryColor = accentSpark,
+                    alpha = (1f - ringT) * 0.78f,
+                    strokePx = 1.2.dp.toPx()
                 )
             }
 
@@ -1501,9 +1592,9 @@ private fun CursorScreenLightningOverlay(
                     drawLine(
                         brush = Brush.verticalGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = boltAlpha * 0.35f),
-                                electricPrimary.copy(alpha = boltAlpha * 0.25f),
-                                electricGold.copy(alpha = boltAlpha * 0.18f),
+                                Color.White.copy(alpha = boltAlpha * 0.42f),
+                                electricPrimary.copy(alpha = boltAlpha * 0.30f),
+                                electricGold.copy(alpha = boltAlpha * 0.22f),
                                 Color.Transparent
                             ),
                             startY = headY.coerceAtLeast(0f),
@@ -1511,7 +1602,7 @@ private fun CursorScreenLightningOverlay(
                         ),
                         start = Offset(cx, headY.coerceAtLeast(0f)),
                         end = Offset(cx, cy),
-                        strokeWidth = 14.dp.toPx(),
+                        strokeWidth = 16.dp.toPx(),
                         cap = StrokeCap.Round
                     )
 
@@ -1520,33 +1611,42 @@ private fun CursorScreenLightningOverlay(
                         end = skyTarget,
                         boltColor = electricGold,
                         coreColor = paleCore,
-                        strokePx = 2.8.dp.toPx(),
+                        strokePx = 3.0.dp.toPx(),
                         jitterAmpPx = 15.dp.toPx(),
                         alpha = boltAlpha,
                         seed = tick * 29 + 3,
                         spawnForks = true
                     )
                     drawBranchedSkyBolt(
-                        start = Offset(tailOrigin.x + 4.dp.toPx(), tailOrigin.y),
+                        start = Offset(tailOrigin.x + 5.dp.toPx(), tailOrigin.y),
                         end = Offset(skyTarget.x - 5.dp.toPx(), skyTarget.y),
                         boltColor = electricPrimary,
                         coreColor = Color.White,
-                        strokePx = 2.0.dp.toPx(),
-                        jitterAmpPx = 18.dp.toPx(),
+                        strokePx = 2.2.dp.toPx(),
+                        jitterAmpPx = 19.dp.toPx(),
                         alpha = boltAlpha * 0.94f,
                         seed = tick * 37 + 71,
                         spawnForks = true
                     )
 
                     if (headY > -12f) {
+                        // Aerodynamic luminous spearhead cone shooting straight upward
+                        val spearCone = Path().apply {
+                            moveTo(skyTarget.x, skyTarget.y - 14.dp.toPx())
+                            lineTo(skyTarget.x - 8.dp.toPx(), skyTarget.y + 8.dp.toPx())
+                            lineTo(skyTarget.x, skyTarget.y + 2.dp.toPx())
+                            lineTo(skyTarget.x + 8.dp.toPx(), skyTarget.y + 8.dp.toPx())
+                            close()
+                        }
+                        drawPath(spearCone, color = electricPrimary.copy(alpha = boltAlpha * 0.65f))
                         drawCircle(
                             color = electricPrimary.copy(alpha = boltAlpha * 0.45f),
-                            radius = 16.dp.toPx(),
+                            radius = 18.dp.toPx(),
                             center = skyTarget
                         )
                         drawCircle(
-                            color = Color.White.copy(alpha = boltAlpha * 0.96f),
-                            radius = 5.dp.toPx(),
+                            color = Color.White.copy(alpha = boltAlpha * 0.98f),
+                            radius = 5.5.dp.toPx(),
                             center = skyTarget
                         )
                     }
@@ -1556,41 +1656,44 @@ private fun CursorScreenLightningOverlay(
             if (p > 0.06f) {
                 val dustT = ((p - 0.06f) / 0.94f).coerceIn(0f, 1f)
                 val dustEnvelope = ((dustT / 0.12f).coerceIn(0f, 1f)) * (1f - dustT * dustT)
-                for (d in 0 until 34) {
+                for (d in 0 until 38) {
                     val seed = fxToken * 97 + d * 41
                     val baseAngle = (lightningJitter(seed) * PI).toFloat()
-                    val radialSpread = (4.dp.toPx() + ((d % 7) / 6f) * 36.dp.toPx()) * (0.4f + 0.6f * dustT)
-                    val heightOffset = ((d % 5) / 4f) * 86.dp.toPx()
-                    val swayX = sin(dustT * 7.5f + d * 1.1f) * 5.dp.toPx()
-                    val floatUp = dustT * (18.dp.toPx() + (d % 4) * 9.dp.toPx())
+                    val radialSpread = (4.dp.toPx() + ((d % 7) / 6f) * 38.dp.toPx()) * (0.4f + 0.6f * dustT)
+                    val heightOffset = ((d % 5) / 4f) * 90.dp.toPx()
+                    val swayX = sin(dustT * 7.5f + d * 1.1f) * 5.5.dp.toPx()
+                    val floatUp = dustT * (20.dp.toPx() + (d % 4) * 10.dp.toPx())
 
                     val dx = cx + cos(baseAngle) * radialSpread + swayX
                     val dy = cy - heightOffset * (0.25f + 0.75f * dustT) - floatUp + sin(baseAngle) * (radialSpread * 0.45f)
 
-                    val twinkle = 0.45f + 0.55f * sin(dustT * 14f + d * 2.3f).let { it * it }
+                    val twinkle = 0.45f + 0.55f * sin(dustT * 15f + d * 2.3f).let { it * it }
                     val alpha = (dustEnvelope * twinkle).coerceIn(0f, 1f)
                     if (alpha > 0.02f) {
-                        val moteRadius = (1.1f + (d % 3) * 0.75f).dp.toPx() * (1f - dustT * 0.35f)
+                        val moteRadius = (1.2f + (d % 3) * 0.8f).dp.toPx() * (1f - dustT * 0.35f)
                         val moteColor = when (d % 4) {
                             0 -> electricPrimary
                             1 -> electricGold
                             2 -> accentSpark
                             else -> paleCore
                         }
-                        drawCircle(
-                            color = moteColor.copy(alpha = alpha * 0.42f),
-                            radius = moteRadius * 2.4f,
-                            center = Offset(dx, dy)
-                        )
-                        drawCircle(
-                            color = moteColor.copy(alpha = alpha * 0.90f),
-                            radius = moteRadius,
-                            center = Offset(dx, dy)
-                        )
                         if (d % 3 == 0) {
+                            drawFourPointStar(
+                                center = Offset(dx, dy),
+                                radius = moteRadius * 1.35f,
+                                rotationDeg = dustT * 140f + d * 29f,
+                                color = moteColor,
+                                alpha = alpha * 0.92f
+                            )
+                        } else {
                             drawCircle(
-                                color = Color.White.copy(alpha = alpha * 0.92f),
-                                radius = moteRadius * 0.45f,
+                                color = moteColor.copy(alpha = alpha * 0.44f),
+                                radius = moteRadius * 2.4f,
+                                center = Offset(dx, dy)
+                            )
+                            drawCircle(
+                                color = moteColor.copy(alpha = alpha * 0.90f),
+                                radius = moteRadius,
                                 center = Offset(dx, dy)
                             )
                         }
@@ -1621,7 +1724,7 @@ private fun ThunderEyesTransformOverlay(
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
-        val tick = (p * 32f).toInt() + fxToken * 89
+        val tick = (p * 36f).toInt() + fxToken * 89
 
         val masterAlpha = when {
             p < 0.14f -> (p / 0.14f).coerceIn(0f, 1f)
@@ -1631,101 +1734,160 @@ private fun ThunderEyesTransformOverlay(
 
         val skyCenter = Offset(size.width * 0.5f, size.height * 0.25f)
 
-        // 1. Imperial Storm Veil & Radial Lightning Glow
-        drawRect(color = deepVeil.copy(alpha = masterAlpha * 0.56f))
+        // 1. Imperial Storm Veil, Radial Atmospheric Aura & Towering Celestial Crown Halo
+        drawRect(color = deepVeil.copy(alpha = masterAlpha * 0.60f))
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    primaryGlow.copy(alpha = masterAlpha * 0.34f),
-                    irisGold.copy(alpha = masterAlpha * 0.18f),
-                    irisEdge.copy(alpha = masterAlpha * 0.10f),
+                    primaryGlow.copy(alpha = masterAlpha * 0.36f),
+                    irisGold.copy(alpha = masterAlpha * 0.20f),
+                    irisEdge.copy(alpha = masterAlpha * 0.12f),
                     Color.Transparent
                 ),
                 center = skyCenter,
-                radius = maxOf(size.width, size.height) * 0.58f
+                radius = maxOf(size.width, size.height) * 0.62f
             ),
-            radius = maxOf(size.width, size.height) * 0.58f,
+            radius = maxOf(size.width, size.height) * 0.62f,
             center = skyCenter
         )
 
-        // Slit-opening animation: 0..0.28 opens from thin slit to full fierce gaze, holds, then narrows on vanish
+        val crownRadius = (size.width * 0.20f).coerceIn(72.dp.toPx(), 165.dp.toPx())
+        drawRuneCircle(
+            center = skyCenter,
+            radius = crownRadius,
+            rotationDeg = p * 95f,
+            primaryColor = primaryGlow,
+            secondaryColor = irisGold,
+            alpha = masterAlpha * 0.42f,
+            strokePx = 1.4.dp.toPx()
+        )
+        drawRuneCircle(
+            center = skyCenter,
+            radius = crownRadius * 0.72f,
+            rotationDeg = -p * 135f,
+            primaryColor = irisEdge,
+            secondaryColor = irisGold,
+            alpha = masterAlpha * 0.34f,
+            strokePx = 1.05.dp.toPx()
+        )
+
+        // Slit-opening animation: opens sharply into fierce awakened gaze, holds, then narrows on vanish
         val rawOpen = when {
             p < 0.05f -> 0.06f
-            p < 0.28f -> 0.06f + 0.94f * ((p - 0.05f) / 0.23f).let { 1f - (1f - it) * (1f - it) }
+            p < 0.27f -> 0.06f + 0.94f * ((p - 0.05f) / 0.22f).let { 1f - (1f - it) * (1f - it) }
             p > 0.82f -> (1f - (p - 0.82f) / 0.18f).coerceAtLeast(0.05f)
             else -> 1f
         }
 
-        val eyeSpacing = (size.width * 0.125f).coerceIn(48.dp.toPx(), 108.dp.toPx())
-        val eyeHalfW = (size.width * 0.072f).coerceIn(28.dp.toPx(), 60.dp.toPx())
-        val eyeHalfH = eyeHalfW * 0.44f * rawOpen
+        val eyeSpacing = (size.width * 0.128f).coerceIn(50.dp.toPx(), 112.dp.toPx())
+        val eyeHalfW = (size.width * 0.075f).coerceIn(30.dp.toPx(), 64.dp.toPx())
+        val eyeHalfH = eyeHalfW * 0.46f * rawOpen
         val leftEyeCenter = Offset(skyCenter.x - eyeSpacing, skyCenter.y)
         val rightEyeCenter = Offset(skyCenter.x + eyeSpacing, skyCenter.y)
 
-        // Horizontal lightning aura arcs streaking away from the outer corners of both eyes
+        // Eye-awakening horizontal flash glint right when both eyes snap open
+        val snapGlint = if (p in 0.23f..0.46f) {
+            sin(((p - 0.23f) / 0.23f) * PI).toFloat()
+        } else 0f
+
         listOf(-1f to leftEyeCenter, 1f to rightEyeCenter).forEachIndexed { idx, (dirSign, eyePos) ->
             val tiltDeg = if (dirSign < 0f) 7.5f else -7.5f
             rotate(degrees = tiltDeg, pivot = eyePos) {
-                val outerCorner = Offset(eyePos.x + dirSign * eyeHalfW * 1.04f, eyePos.y - 3.dp.toPx())
+                val outerCorner = Offset(eyePos.x + dirSign * eyeHalfW * 1.06f, eyePos.y - 3.dp.toPx())
                 val innerCorner = Offset(eyePos.x - dirSign * eyeHalfW * 0.98f, eyePos.y + 4.dp.toPx())
                 val topApex = Offset(eyePos.x, eyePos.y - eyeHalfH)
                 val botApex = Offset(eyePos.x, eyePos.y + eyeHalfH)
 
                 val eyePath = Path().apply {
                     moveTo(innerCorner.x, innerCorner.y)
-                    quadraticTo(topApex.x, topApex.y - eyeHalfH * 0.55f, outerCorner.x, outerCorner.y)
-                    quadraticTo(botApex.x, botApex.y + eyeHalfH * 0.45f, innerCorner.x, innerCorner.y)
+                    quadraticTo(topApex.x, topApex.y - eyeHalfH * 0.56f, outerCorner.x, outerCorner.y)
+                    quadraticTo(botApex.x, botApex.y + eyeHalfH * 0.46f, innerCorner.x, innerCorner.y)
                     close()
+                }
+
+                // Fierce Electro-Eyebrow Energy Crest arching above each eye
+                if (rawOpen > 0.18f) {
+                    val browPath = Path().apply {
+                        moveTo(innerCorner.x - dirSign * 4.dp.toPx(), innerCorner.y - 7.dp.toPx())
+                        quadraticTo(
+                            topApex.x,
+                            topApex.y - eyeHalfH * 0.95f - 8.dp.toPx(),
+                            outerCorner.x + dirSign * 14.dp.toPx(),
+                            outerCorner.y - 10.dp.toPx()
+                        )
+                    }
+                    drawPath(browPath, color = primaryGlow.copy(alpha = masterAlpha * 0.38f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(browPath, color = irisGold.copy(alpha = masterAlpha * 0.85f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
                 }
 
                 // Luminous Sclera Outline Aura
                 drawPath(
                     path = eyePath,
-                    color = primaryGlow.copy(alpha = masterAlpha * 0.48f),
-                    style = Stroke(width = 9.dp.toPx(), join = StrokeJoin.Round)
+                    color = primaryGlow.copy(alpha = masterAlpha * 0.54f),
+                    style = Stroke(width = 10.dp.toPx(), join = StrokeJoin.Round)
                 )
                 drawPath(
                     path = eyePath,
-                    color = Color(0xFF070210).copy(alpha = masterAlpha * 0.94f)
+                    color = Color(0xFF070210).copy(alpha = masterAlpha * 0.95f)
                 )
 
-                // Clipped Glowing Iris, Electro-Star Pupil Crest & Glint inside Eye Aperture
+                // Clipped Detailed Iris with Radial Luminance Fibers, Rune Ring & Sovereign Star Crest
                 clipPath(path = eyePath) {
-                    val irisR = (eyeHalfW * 0.48f).coerceAtLeast(8.dp.toPx())
-                    // Outer iris plasma halo
+                    val irisR = (eyeHalfW * 0.50f).coerceAtLeast(8.dp.toPx())
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = masterAlpha),
-                                irisGold.copy(alpha = masterAlpha * 0.96f),
-                                irisEdge.copy(alpha = masterAlpha * 0.90f),
-                                primaryGlow.copy(alpha = masterAlpha * 0.78f),
+                                irisGold.copy(alpha = masterAlpha * 0.97f),
+                                irisEdge.copy(alpha = masterAlpha * 0.92f),
+                                primaryGlow.copy(alpha = masterAlpha * 0.80f),
                                 Color.Transparent
                             ),
                             center = eyePos,
-                            radius = irisR * 1.35f
+                            radius = irisR * 1.40f
                         ),
-                        radius = irisR * 1.35f,
+                        radius = irisR * 1.40f,
                         center = eyePos
                     )
-                    // Crisp inner iris rings
+
+                    // 16 Radial Iris Luminance Spokes
+                    for (sp in 0 until 16) {
+                        val fiberAng = (sp * 22.5 + p * 40f * dirSign) * PI / 180.0
+                        val r0 = irisR * 0.34f
+                        val r1 = irisR * 0.82f
+                        drawLine(
+                            color = (if (sp % 2 == 0) Color.White else irisGold).copy(alpha = masterAlpha * 0.48f),
+                            start = Offset(eyePos.x + cos(fiberAng).toFloat() * r0, eyePos.y + sin(fiberAng).toFloat() * r0),
+                            end = Offset(eyePos.x + cos(fiberAng).toFloat() * r1, eyePos.y + sin(fiberAng).toFloat() * r1),
+                            strokeWidth = 1.0.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
+                    }
+
+                    // Crisp inner iris rings + orbiting iris sigil dots
                     drawCircle(
-                        color = Color.White.copy(alpha = masterAlpha * 0.95f),
-                        radius = irisR * 0.78f,
+                        color = Color.White.copy(alpha = masterAlpha * 0.96f),
+                        radius = irisR * 0.80f,
                         center = eyePos,
-                        style = Stroke(width = 1.8.dp.toPx())
+                        style = Stroke(width = 1.9.dp.toPx())
                     )
                     drawCircle(
-                        color = irisGold.copy(alpha = masterAlpha * 0.92f),
-                        radius = irisR * 0.56f,
+                        color = irisGold.copy(alpha = masterAlpha * 0.94f),
+                        radius = irisR * 0.58f,
                         center = eyePos,
-                        style = Stroke(width = 1.4.dp.toPx())
+                        style = Stroke(width = 1.5.dp.toPx())
                     )
+                    for (sig in 0 until 4) {
+                        val sAng = (sig * 90.0 - p * 210.0 * dirSign) * PI / 180.0
+                        val sx = eyePos.x + cos(sAng).toFloat() * (irisR * 0.69f)
+                        val sy = eyePos.y + sin(sAng).toFloat() * (irisR * 0.69f)
+                        drawCircle(color = Color.White.copy(alpha = masterAlpha * 0.95f), radius = 1.6.dp.toPx(), center = Offset(sx, sy))
+                    }
 
                     // Spinning 4-Point Sovereign Electro-Star Crest Pupil
-                    val crestR = irisR * 0.46f
-                    val innerCrest = crestR * 0.24f
-                    rotate(degrees = p * 260f * dirSign, pivot = eyePos) {
+                    val crestR = irisR * 0.48f
+                    val innerCrest = crestR * 0.23f
+                    rotate(degrees = p * 280f * dirSign, pivot = eyePos) {
                         val crest = Path().apply {
                             moveTo(eyePos.x, eyePos.y - crestR)
                             lineTo(eyePos.x + innerCrest, eyePos.y - innerCrest)
@@ -1737,13 +1899,13 @@ private fun ThunderEyesTransformOverlay(
                             lineTo(eyePos.x - innerCrest, eyePos.y - innerCrest)
                             close()
                         }
-                        drawPath(crest, color = Color(0xFF0A0216).copy(alpha = masterAlpha * 0.92f))
-                        drawPath(crest, color = irisGold.copy(alpha = masterAlpha * 0.95f), style = Stroke(width = 1.3.dp.toPx()))
+                        drawPath(crest, color = Color(0xFF0A0216).copy(alpha = masterAlpha * 0.94f))
+                        drawPath(crest, color = irisGold.copy(alpha = masterAlpha * 0.96f), style = Stroke(width = 1.4.dp.toPx()))
                     }
                     // Specular white highlight dot
                     drawCircle(
                         color = Color.White.copy(alpha = masterAlpha * 0.98f),
-                        radius = irisR * 0.16f,
+                        radius = irisR * 0.17f,
                         center = Offset(eyePos.x - irisR * 0.30f, eyePos.y - irisR * 0.26f)
                     )
                 }
@@ -1753,20 +1915,31 @@ private fun ThunderEyesTransformOverlay(
                     path = eyePath,
                     brush = Brush.horizontalGradient(listOf(irisGold, Color.White, primaryGlow)),
                     alpha = masterAlpha,
-                    style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                    style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 )
+
+                // Eye-Awakening Starlight Glint Flare on Pupil Snap-Open
+                if (snapGlint > 0.02f) {
+                    drawFourPointStar(
+                        center = eyePos,
+                        radius = eyeHalfW * (0.45f + snapGlint * 0.72f),
+                        rotationDeg = p * 85f * dirSign,
+                        color = irisGold,
+                        alpha = snapGlint * 0.88f
+                    )
+                }
 
                 // Crackling lightning ribbons streaming horizontally off the outer eye corners
                 if (rawOpen > 0.25f) {
-                    val tailEnd = Offset(outerCorner.x + dirSign * (88.dp.toPx() + p * 46.dp.toPx()), outerCorner.y - 12.dp.toPx())
+                    val tailEnd = Offset(outerCorner.x + dirSign * (94.dp.toPx() + p * 52.dp.toPx()), outerCorner.y - 14.dp.toPx())
                     drawBranchedSkyBolt(
                         start = outerCorner,
                         end = tailEnd,
                         boltColor = if (toFormTwo) irisEdge else primaryGlow,
                         coreColor = Color.White,
-                        strokePx = 2.0.dp.toPx(),
-                        jitterAmpPx = 11.dp.toPx(),
-                        alpha = masterAlpha * 0.90f,
+                        strokePx = 2.2.dp.toPx(),
+                        jitterAmpPx = 12.dp.toPx(),
+                        alpha = masterAlpha * 0.92f,
                         seed = tick * 17 + idx * 97,
                         spawnForks = true
                     )
@@ -1774,10 +1947,10 @@ private fun ThunderEyesTransformOverlay(
             }
         }
 
-        // 2. Converging Judgment Awakening Bolts striking Cursor & Trackpad (p = 0.20..0.85)
+        // 2. Dual Helical Judgment Awakening Bolts striking Cursor & Trackpad (p = 0.20..0.86)
         if (p in 0.20f..0.86f) {
             val strikeT = ((p - 0.20f) / 0.66f).coerceIn(0f, 1f)
-            val reach = (strikeT / 0.25f).coerceIn(0f, 1f)
+            val reach = (strikeT / 0.24f).coerceIn(0f, 1f)
             val beamAlpha = sin(strikeT * PI).toFloat() * 0.96f
 
             listOf(
@@ -1793,32 +1966,52 @@ private fun ThunderEyesTransformOverlay(
                     end = curDest,
                     boltColor = if (idx == 0) primaryGlow else irisGold,
                     coreColor = Color.White,
-                    strokePx = 3.0.dp.toPx(),
+                    strokePx = 3.2.dp.toPx(),
                     jitterAmpPx = 22.dp.toPx(),
                     alpha = beamAlpha,
                     seed = tick * 23 + idx * 131,
                     spawnForks = true
                 )
-                if (reach > 0.85f) {
-                    val runeR = 26.dp.toPx() + 92.dp.toPx() * strikeT
+                drawBranchedSkyBolt(
+                    start = originEye,
+                    end = curDest,
+                    boltColor = if (idx == 0) irisGold else irisEdge,
+                    coreColor = Color.White,
+                    strokePx = 1.9.dp.toPx(),
+                    jitterAmpPx = 28.dp.toPx(),
+                    alpha = beamAlpha * 0.88f,
+                    seed = tick * 37 + idx * 173 + 19,
+                    spawnForks = false
+                )
+                if (reach > 0.82f) {
+                    val runeR = 26.dp.toPx() + 98.dp.toPx() * strikeT
                     drawRuneCircle(
                         center = destPt,
                         radius = runeR,
-                        rotationDeg = strikeT * (if (idx == 0) 240f else -240f),
+                        rotationDeg = strikeT * (if (idx == 0) 260f else -260f),
                         primaryColor = primaryGlow,
                         secondaryColor = irisGold,
-                        alpha = beamAlpha * 0.88f,
-                        strokePx = 1.6.dp.toPx()
+                        alpha = beamAlpha * 0.92f,
+                        strokePx = 1.7.dp.toPx()
+                    )
+                    drawRuneCircle(
+                        center = destPt,
+                        radius = runeR * 0.62f,
+                        rotationDeg = -strikeT * (if (idx == 0) 320f else -320f),
+                        primaryColor = irisEdge,
+                        secondaryColor = irisGold,
+                        alpha = beamAlpha * 0.78f,
+                        strokePx = 1.25.dp.toPx()
                     )
                 }
             }
         }
 
-        // 3. Swirling Awakening Starlight & Plasma Motes across the screen
-        val sparkCount = 26
+        // 3. Swirling Awakening 4-Point Starlight & Plasma Shards across the screen
+        val sparkCount = 30
         for (i in 0 until sparkCount) {
-            val ang = (i * (360.0 / sparkCount) + p * 95.0) * PI / 180.0
-            val dist = 36.dp.toPx() + (i % 5) * 44.dp.toPx() + p * 145.dp.toPx()
+            val ang = (i * (360.0 / sparkCount) + p * 105.0) * PI / 180.0
+            val dist = 36.dp.toPx() + (i % 5) * 44.dp.toPx() + p * 155.dp.toPx()
             val sx = skyCenter.x + cos(ang).toFloat() * dist
             val sy = skyCenter.y + sin(ang).toFloat() * (dist * 0.56f)
             val col = when (i % 3) {
@@ -1826,9 +2019,14 @@ private fun ThunderEyesTransformOverlay(
                 1 -> irisGold
                 else -> irisEdge
             }
-            val r = (2.6f + (i % 3) * 1.1f).dp.toPx() * masterAlpha
-            drawCircle(color = col.copy(alpha = masterAlpha * 0.55f), radius = r * 1.9f, center = Offset(sx, sy))
-            drawCircle(color = Color.White.copy(alpha = masterAlpha * 0.94f), radius = r * 0.55f, center = Offset(sx, sy))
+            val r = (2.8f + (i % 3) * 1.15f).dp.toPx() * masterAlpha
+            drawFourPointStar(
+                center = Offset(sx, sy),
+                radius = r,
+                rotationDeg = p * 220f + i * 27f,
+                color = col,
+                alpha = masterAlpha * 0.94f
+            )
         }
     }
 }
@@ -1847,7 +2045,7 @@ private fun CursorShockwaveOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
         val powerBoost = 1f + (power - 1f) * 0.45f
-        val tick = (p * (24f + power * 6f)).toInt() + fxToken * 67
+        val tick = (p * (28f + power * 6f)).toInt() + fxToken * 67
         val ox = originPx.x.coerceIn(8f, size.width - 8f)
         val oy = originPx.y.coerceIn(8f, size.height - 8f)
         val origin = Offset(ox, oy)
@@ -1855,103 +2053,123 @@ private fun CursorShockwaveOverlay(
         val maxWaveRadius = screenDiag * 1.15f
 
         // 1. Pure Atmospheric Lightning Flash around Origin
-        val flashAlpha = exp(-p * (6.2f - power * 0.7f)).coerceIn(0f, 1f)
+        val flashAlpha = exp(-p * (6.0f - power * 0.7f)).coerceIn(0f, 1f)
         if (flashAlpha > 0.02f) {
             if (power >= 1.5f) {
                 drawRect(
-                    color = palette.primary.copy(alpha = flashAlpha * (0.08f + (power - 1.5f) * 0.07f))
+                    color = palette.primary.copy(alpha = flashAlpha * (0.09f + (power - 1.5f) * 0.07f))
                 )
             }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = (flashAlpha * 0.80f * powerBoost).coerceAtMost(0.95f)),
-                        palette.secondary.copy(alpha = (flashAlpha * 0.52f * powerBoost).coerceAtMost(0.86f)),
-                        palette.primary.copy(alpha = (flashAlpha * 0.36f * powerBoost).coerceAtMost(0.78f)),
+                        Color.White.copy(alpha = (flashAlpha * 0.84f * powerBoost).coerceAtMost(0.96f)),
+                        palette.secondary.copy(alpha = (flashAlpha * 0.56f * powerBoost).coerceAtMost(0.88f)),
+                        palette.primary.copy(alpha = (flashAlpha * 0.40f * powerBoost).coerceAtMost(0.80f)),
                         Color.Transparent
                     ),
                     center = origin,
-                    radius = (maxWaveRadius * 0.52f).coerceAtLeast(80f)
+                    radius = (maxWaveRadius * 0.56f).coerceAtLeast(80f)
                 ),
-                radius = (maxWaveRadius * 0.52f).coerceAtLeast(80f),
+                radius = (maxWaveRadius * 0.56f).coerceAtLeast(80f),
                 center = origin
             )
         }
 
-        // 2. Massive Expanding Pure Plasma & Lightning Shockwave Rings
+        // 2. Massive Expanding Triple-Harmonic Plasma & Lightning Shockwave Rings
+        val easedLead = 1f - (1f - p) * (1f - p) * 0.35f - (1f - p) * 0.65f
         val leadRadius = (p * maxWaveRadius).coerceAtLeast(6.dp.toPx())
-        val waveAlpha = (1f - p * 0.86f).coerceIn(0f, 1f)
+        val waveAlpha = (1f - p * 0.84f).coerceIn(0f, 1f)
 
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.Transparent,
-                    palette.primary.copy(alpha = waveAlpha * 0.20f),
-                    Color.White.copy(alpha = waveAlpha * 0.42f),
-                    palette.secondary.copy(alpha = waveAlpha * 0.28f),
+                    palette.primary.copy(alpha = waveAlpha * 0.24f),
+                    Color.White.copy(alpha = waveAlpha * 0.48f),
+                    palette.secondary.copy(alpha = waveAlpha * 0.32f),
                     Color.Transparent
                 ),
                 center = origin,
-                radius = (leadRadius + 46.dp.toPx() * powerBoost).coerceAtLeast(12f)
+                radius = (leadRadius + 52.dp.toPx() * powerBoost).coerceAtLeast(12f)
             ),
-            radius = (leadRadius + 46.dp.toPx() * powerBoost).coerceAtLeast(12f),
+            radius = (leadRadius + 52.dp.toPx() * powerBoost).coerceAtLeast(12f),
             center = origin
         )
 
         // Lead Evolved-Color Lightning Shockwave Ring
         drawCircle(
-            color = palette.primary.copy(alpha = waveAlpha * 0.90f),
+            color = palette.primary.copy(alpha = waveAlpha * 0.92f),
             radius = leadRadius,
             center = origin,
-            style = Stroke(width = (5.4f * powerBoost * (1f - p * 0.42f)).dp.toPx())
+            style = Stroke(width = (5.8f * powerBoost * (1f - p * 0.42f)).dp.toPx())
         )
         drawCircle(
-            color = Color.White.copy(alpha = waveAlpha * 0.92f),
+            color = Color.White.copy(alpha = waveAlpha * 0.94f),
             radius = leadRadius,
             center = origin,
-            style = Stroke(width = (2.0f * powerBoost * (1f - p * 0.38f)).dp.toPx())
+            style = Stroke(width = (2.2f * powerBoost * (1f - p * 0.38f)).dp.toPx())
         )
 
         // Crackling Jagged Electric Arcs riding around the shockwave ring perimeter
-        val arcSegs = if (power >= 2.0f) 10 else 8
+        val arcSegs = if (power >= 2.0f) 12 else 8
         for (seg in 0 until arcSegs) {
             val isPrimaryArc = seg % 2 == 0
             drawJaggedLightningArc(
                 center = origin,
                 radius = leadRadius,
-                startAngleDeg = p * 110f * (if (isPrimaryArc) 1f else -1f) + seg * (360f / arcSegs),
-                sweepAngleDeg = (360f / arcSegs) * 0.72f,
+                startAngleDeg = p * 120f * (if (isPrimaryArc) 1f else -1f) + seg * (360f / arcSegs),
+                sweepAngleDeg = (360f / arcSegs) * 0.74f,
                 segments = 6,
-                jitterAmpPx = (9.5f * powerBoost * (1f - p * 0.30f)).dp.toPx(),
+                jitterAmpPx = (10.5f * powerBoost * (1f - p * 0.30f)).dp.toPx(),
                 boltColor = if (isPrimaryArc) palette.primary else palette.secondary,
                 coreColor = if (isPrimaryArc) Color.White else palette.core,
-                strokePx = (1.9f + (power - 1f) * 0.55f).dp.toPx(),
-                alpha = waveAlpha * 0.94f,
+                strokePx = (2.0f + (power - 1f) * 0.58f).dp.toPx(),
+                alpha = waveAlpha * 0.95f,
                 seed = tick * 19 + seg * 53,
-                addBranch = seg % 2 == 0 || power >= 1.8f
+                addBranch = seg % 2 == 0 || power >= 1.7f
             )
         }
 
-        // Trailing Secondary Ion Pulse Ring + Spinning Celestial Rune Crest
+        // Trailing Secondary & Tertiary Ion Pulse Rings + Counter-Rotating Celestial Rune Crests
         if (p > 0.045f) {
             val p2 = ((p - 0.045f) / 0.955f).coerceIn(0f, 1f)
-            val r2 = (p2 * maxWaveRadius * 0.92f).coerceAtLeast(4.dp.toPx())
-            val alpha2 = (1f - p2).coerceIn(0f, 1f) * 0.90f
+            val r2 = (p2 * maxWaveRadius * 0.90f).coerceAtLeast(4.dp.toPx())
+            val alpha2 = (1f - p2).coerceIn(0f, 1f) * 0.92f
             drawCircle(
                 color = palette.secondary.copy(alpha = alpha2),
                 radius = r2,
                 center = origin,
-                style = Stroke(width = (3.8f * powerBoost * (1f - p2 * 0.38f)).dp.toPx())
+                style = Stroke(width = (4.0f * powerBoost * (1f - p2 * 0.38f)).dp.toPx())
             )
-            if (p2 < 0.7f) {
+            if (p2 > 0.10f) {
+                val p3 = ((p2 - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                drawCircle(
+                    color = palette.core.copy(alpha = (1f - p3) * 0.68f),
+                    radius = (p3 * maxWaveRadius * 0.76f).coerceAtLeast(4.dp.toPx()),
+                    center = origin,
+                    style = Stroke(width = (2.2f * powerBoost * (1f - p3 * 0.45f)).dp.toPx())
+                )
+            }
+            if (p2 < 0.74f) {
+                val crestR = (r2 * 0.46f).coerceAtLeast(10.dp.toPx())
                 drawRuneCircle(
                     center = origin,
-                    radius = (r2 * 0.45f).coerceAtLeast(10.dp.toPx()),
-                    rotationDeg = p * 220f,
+                    radius = crestR,
+                    rotationDeg = p * 230f,
                     primaryColor = palette.primary,
                     secondaryColor = palette.secondary,
-                    alpha = alpha2 * 0.75f,
-                    strokePx = (1.6f * powerBoost).dp.toPx()
+                    alpha = alpha2 * 0.80f,
+                    strokePx = (1.65f * powerBoost).dp.toPx()
+                )
+                drawRuneCircle(
+                    center = origin,
+                    radius = crestR * 0.64f,
+                    rotationDeg = -p * 290f,
+                    primaryColor = palette.secondary,
+                    secondaryColor = palette.core,
+                    alpha = alpha2 * 0.68f,
+                    strokePx = (1.25f * powerBoost).dp.toPx()
                 )
             }
         }
@@ -1959,9 +2177,9 @@ private fun CursorShockwaveOverlay(
         // 3. Scaled Radial Branched Lightning Bolts radiating across the screen
         if (p < 0.78f) {
             val boltP = (p / 0.78f).coerceIn(0f, 1f)
-            val boltLen = (26.dp.toPx() + maxWaveRadius * (0.58f + (power - 1f) * 0.14f) * (1f - (1f - boltP) * (1f - boltP)))
+            val boltLen = (26.dp.toPx() + maxWaveRadius * (0.60f + (power - 1f) * 0.15f) * (1f - (1f - boltP) * (1f - boltP)))
             val boltAlpha = (1f - boltP).coerceIn(0f, 1f) * 0.96f
-            val boltCount = 14 + ((power - 1f) * 6f).toInt()
+            val boltCount = 16 + ((power - 1f) * 6f).toInt()
             for (k in 0 until boltCount) {
                 val ang = (k * (360.0 / boltCount) + fxToken * 17.0) * PI / 180.0
                 val endPt = Offset(
@@ -1974,7 +2192,7 @@ private fun CursorShockwaveOverlay(
                     end = endPt,
                     boltColor = if (isPrimary) palette.primary else palette.secondary,
                     coreColor = if (isPrimary) Color.White else palette.core,
-                    strokePx = (if (k % 3 == 0) 2.4f else 1.7f).let { it * (1f + (power - 1f) * 0.25f) }.dp.toPx(),
+                    strokePx = (if (k % 3 == 0) 2.5f else 1.8f).let { it * (1f + (power - 1f) * 0.25f) }.dp.toPx(),
                     jitterAmpPx = (16f + (power - 1f) * 5f).dp.toPx(),
                     alpha = boltAlpha,
                     seed = tick * 17 + k * 79,
@@ -1983,12 +2201,12 @@ private fun CursorShockwaveOverlay(
             }
         }
 
-        // 4. High-Velocity Plasma & Starlight Sparks blasted outward with the wavefront
+        // 4. High-Velocity 4-Point Starlight & Plasma Shrapnel blasted outward with the wavefront
         val sparkAlpha = (1f - p).coerceIn(0f, 1f)
-        val sparkCount = 32 + ((power - 1f) * 16f).toInt()
+        val sparkCount = 34 + ((power - 1f) * 16f).toInt()
         for (i in 0 until sparkCount) {
             val ang = (i * (360.0 / sparkCount) + fxToken * 29.0) * PI / 180.0
-            val dist = (leadRadius * (0.42f + (i % 5) * 0.135f)).coerceAtLeast(10f)
+            val dist = (leadRadius * (0.40f + (i % 5) * 0.14f)).coerceAtLeast(10f)
             val sx = ox + cos(ang).toFloat() * dist
             val sy = oy + sin(ang).toFloat() * dist
             val col = when (i % 3) {
@@ -1996,10 +2214,21 @@ private fun CursorShockwaveOverlay(
                 1 -> palette.secondary
                 else -> palette.core
             }
-            val r = (if (i % 3 == 0) 4.8.dp.toPx() else 3.0.dp.toPx()) * powerBoost.coerceAtMost(1.4f) * (1f - p * 0.42f)
-            drawCircle(color = col.copy(alpha = sparkAlpha * 0.50f), radius = r * 2.1f, center = Offset(sx, sy))
-            drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.94f), radius = r * 0.65f, center = Offset(sx, sy))
+            val r = (if (i % 3 == 0) 4.6.dp.toPx() else 2.9.dp.toPx()) * powerBoost.coerceAtMost(1.4f) * (1f - p * 0.40f)
+            if (i % 2 == 0) {
+                drawFourPointStar(
+                    center = Offset(sx, sy),
+                    radius = r,
+                    rotationDeg = p * 210f + i * 25f,
+                    color = col,
+                    alpha = sparkAlpha * 0.96f
+                )
+            } else {
+                drawCircle(color = col.copy(alpha = sparkAlpha * 0.50f), radius = r * 1.9f, center = Offset(sx, sy))
+                drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.94f), radius = r * 0.65f, center = Offset(sx, sy))
+            }
         }
+        val _unusedEase = easedLead
     }
 }
 
@@ -2939,7 +3168,7 @@ private fun VirtualTrackpadOverlay(
             }
         }
 
-        // Animated Perimeter Lightning Arcs + Diagonal Materialize Sweep on Trackpad
+        // Animated Perimeter Lightning Arcs + Ambient Energy Sheen + Corner Corona Sparks on Trackpad
         if (animationsEnabled) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val tick = (padCycle * 13f).toInt()
@@ -2958,12 +3187,17 @@ private fun VirtualTrackpadOverlay(
                     }
                 }
 
-                if (presence in 0.08f..0.98f) {
-                    val norm = ((presence - 0.08f) / 0.90f).coerceIn(0f, 1f)
-                    val sweepX = if (isAppearing) w * norm else w * (1f - norm)
+                // Ambient periodic diagonal shimmer sweep across the glass card
+                val idleSweepPhase = (padCycle % 33.3f) / 33.3f
+                val activeSweepNorm = if (presence in 0.08f..0.98f) {
+                    ((presence - 0.08f) / 0.90f).coerceIn(0f, 1f)
+                } else idleSweepPhase
+                val sweepAlpha = if (presence in 0.08f..0.98f) 0.45f else (sin(idleSweepPhase * PI).toFloat() * 0.14f)
+                val sweepX = if (isAppearing || presence >= 0.98f) (w + 48.dp.toPx()) * activeSweepNorm - 24.dp.toPx() else w * (1f - activeSweepNorm)
+                if (sweepAlpha > 0.01f) {
                     drawLine(
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.Transparent, accentPrimary.copy(alpha = 0.35f), paleCore.copy(alpha = 0.45f), Color.Transparent),
+                            colors = listOf(Color.Transparent, accentPrimary.copy(alpha = sweepAlpha * 0.65f), paleCore.copy(alpha = sweepAlpha), Color.Transparent),
                             start = Offset(sweepX - 36.dp.toPx(), 0f),
                             end = Offset(sweepX + 36.dp.toPx(), h)
                         ),
@@ -2971,6 +3205,20 @@ private fun VirtualTrackpadOverlay(
                         end = Offset(sweepX + 24.dp.toPx(), h),
                         strokeWidth = 34.dp.toPx()
                     )
+                }
+
+                // Luminous 4-corner electric corona nodes
+                val padCorners = listOf(
+                    Offset(3.dp.toPx(), 3.dp.toPx()),
+                    Offset(w - 3.dp.toPx(), 3.dp.toPx()),
+                    Offset(w - 3.dp.toPx(), h - 3.dp.toPx()),
+                    Offset(3.dp.toPx(), h - 3.dp.toPx())
+                )
+                padCorners.forEachIndexed { idx, cornerPt ->
+                    val cornerCol = if (isSkillCharging) chargePalette.primary else if (idx % 2 == 0) accentPrimary else accentGold
+                    val rNode = (if (isFormTwo || isSkillCharging) 3.6.dp.toPx() else 2.6.dp.toPx()) * padPulse
+                    drawCircle(color = cornerCol.copy(alpha = 0.36f), radius = rNode * 1.9f, center = cornerPt)
+                    drawCircle(color = Color.White.copy(alpha = 0.85f), radius = rNode * 0.55f, center = cornerPt)
                 }
 
                 for (arcIdx in 0 until 4) {
@@ -2995,10 +3243,10 @@ private fun VirtualTrackpadOverlay(
                         if (isPrimary) accentPrimary else accentGold
                     }
                     val coreColor = if (isSkillCharging) chargePalette.core else if (isPrimary) accentSpark else paleCore
-                    val alpha = (0.72f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
-                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.30f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.92f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(path, color = coreColor.copy(alpha = alpha * 0.95f), style = Stroke(width = 0.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    val alpha = (0.74f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
+                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.32f), style = Stroke(width = 4.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color = boltColor.copy(alpha = alpha * 0.94f), style = Stroke(width = 1.45.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color = coreColor.copy(alpha = alpha * 0.96f), style = Stroke(width = 0.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }
@@ -3599,45 +3847,43 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 2. Dual Intertwined Lightning Wake behind Cursor Movement
+        // 2. Smooth Tapered Dual-Intertwined Lightning Wake behind Cursor Movement
         if (animationsEnabled && wakePoints.size >= 2 && cursorAnimAlpha > 0.05f) {
-            val primaryWake = Path()
-            val goldWake = Path()
-            val coreWake = Path()
-            for (i in wakePoints.indices) {
-                val pt = wakePoints[i]
-                val prev = wakePoints[(i - 1).coerceAtLeast(0)]
-                val dx = pt.x - prev.x
-                val dy = pt.y - prev.y
-                val segLen = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
-                val nx = -dy / segLen
-                val ny = dx / segLen
-                val progress = i.toFloat() / (wakePoints.size - 1).coerceAtLeast(1).toFloat()
-                val zigzag = lightningJitter(boltTick * 7 + i * 29) * (2.8f * density * (1f - progress * 0.4f))
-                val wave = sin(i * 1.35f + lightningCycle * 0.45f) * (2.5f * density)
-
-                val bx = pt.x + nx * (wave + zigzag)
-                val by = pt.y + ny * (wave + zigzag)
-                val gx = pt.x - nx * (wave - zigzag * 0.85f)
-                val gy = pt.y - ny * (wave - zigzag * 0.85f)
-                if (i == 0) {
-                    primaryWake.moveTo(bx, by)
-                    goldWake.moveTo(gx, gy)
-                    coreWake.moveTo(pt.x, pt.y)
-                } else {
-                    primaryWake.lineTo(bx, by)
-                    goldWake.lineTo(gx, gy)
-                    coreWake.lineTo(pt.x, pt.y)
-                }
-            }
             val tailAge = ((now - wakePoints.last().bornAtMs).toFloat() / 320f).coerceIn(0f, 1f)
-            val wakeAlpha = (1f - tailAge) * 0.90f * cursorAnimAlpha
+            val wakeAlpha = (1f - tailAge) * 0.92f * cursorAnimAlpha
             if (wakeAlpha > 0.03f) {
-                drawPath(primaryWake, color = electricPrimary.copy(alpha = wakeAlpha * 0.32f), style = Stroke(width = 5.5f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(primaryWake, color = electricPrimary.copy(alpha = wakeAlpha * 0.90f), style = Stroke(width = 1.75f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(goldWake, color = electricGold.copy(alpha = wakeAlpha * 0.30f), style = Stroke(width = 5.0f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(goldWake, color = (if (isFormTwo) accentEdge else RoyalGold).copy(alpha = wakeAlpha * 0.86f), style = Stroke(width = 1.6f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawPath(coreWake, color = Color.White.copy(alpha = wakeAlpha * 0.70f), style = Stroke(width = 0.9f * density, cap = StrokeCap.Round, join = StrokeJoin.Round))
+                val countMinusOne = (wakePoints.size - 1).coerceAtLeast(1).toFloat()
+                var prevB = Offset.Zero
+                var prevG = Offset.Zero
+                var prevC = Offset.Zero
+                for (i in wakePoints.indices) {
+                    val pt = wakePoints[i]
+                    val prev = wakePoints[(i - 1).coerceAtLeast(0)]
+                    val dx = pt.x - prev.x
+                    val dy = pt.y - prev.y
+                    val segLen = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
+                    val nx = -dy / segLen
+                    val ny = dx / segLen
+                    val progress = i.toFloat() / countMinusOne
+                    val zigzag = lightningJitter(boltTick * 7 + i * 29) * (2.6f * density * (1f - progress * 0.35f))
+                    val wave = sin(i * 1.35f + lightningCycle * 0.45f) * (2.5f * density * progress)
+
+                    val curB = Offset(pt.x + nx * (wave + zigzag), pt.y + ny * (wave + zigzag))
+                    val curG = Offset(pt.x - nx * (wave - zigzag * 0.85f), pt.y - ny * (wave - zigzag * 0.85f))
+                    val curC = Offset(pt.x, pt.y)
+                    if (i > 0) {
+                        val segAlpha = wakeAlpha * (0.18f + 0.82f * progress * progress)
+                        val wFactor = 0.25f + 0.75f * progress
+                        drawLine(electricPrimary.copy(alpha = segAlpha * 0.34f), prevB, curB, strokeWidth = 5.4f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(electricPrimary.copy(alpha = segAlpha * 0.92f), prevB, curB, strokeWidth = 1.75f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(electricGold.copy(alpha = segAlpha * 0.30f), prevG, curG, strokeWidth = 4.8f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine((if (isFormTwo) accentEdge else RoyalGold).copy(alpha = segAlpha * 0.88f), prevG, curG, strokeWidth = 1.6f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(Color.White.copy(alpha = segAlpha * 0.74f), prevC, curC, strokeWidth = 0.95f * density * wFactor, cap = StrokeCap.Round)
+                    }
+                    prevB = curB
+                    prevG = curG
+                    prevC = curC
+                }
             }
         }
 
@@ -3832,12 +4078,12 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 5. Electric Thunder & Plasma Shockwaves on Click
+        // 5. Electric Thunder & Rune Crest Shockwaves on Click
         if (rippleProgress.value < 1f) {
             val p = rippleProgress.value
             val r1 = (4.dp.toPx() + 26.dp.toPx() * p)
             drawCircle(
-                color = electricPrimary.copy(alpha = (1f - p) * 0.90f),
+                color = electricPrimary.copy(alpha = (1f - p) * 0.92f),
                 radius = r1,
                 center = Offset(xPx, yPx),
                 style = Stroke(width = 2.3.dp.toPx() * (1f - p * 0.5f))
@@ -3846,11 +4092,22 @@ private fun PcCursorOverlay(
                 val p2 = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
                 val r2 = (2.dp.toPx() + 20.dp.toPx() * p2)
                 drawCircle(
-                    color = electricGold.copy(alpha = (1f - p2) * 0.84f),
+                    color = electricGold.copy(alpha = (1f - p2) * 0.86f),
                     radius = r2,
                     center = Offset(xPx, yPx),
                     style = Stroke(width = 1.7.dp.toPx())
                 )
+                if (isFormTwo) {
+                    drawRuneCircle(
+                        center = Offset(xPx, yPx),
+                        radius = r2 * 0.88f,
+                        rotationDeg = p2 * 150f,
+                        primaryColor = electricPrimary,
+                        secondaryColor = electricGold,
+                        alpha = (1f - p2) * 0.65f,
+                        strokePx = 1.0.dp.toPx()
+                    )
+                }
             }
             if (animationsEnabled) {
                 val boltLen = (8.dp.toPx() + 24.dp.toPx() * p)
