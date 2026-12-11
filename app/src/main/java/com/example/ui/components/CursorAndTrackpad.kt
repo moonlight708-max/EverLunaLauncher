@@ -142,6 +142,31 @@ private object CursorClickAudioEngine {
         )
     }
 
+    // 4-note Fontaine crystal pentatonic water-drop chimes for smooth cursor glide without audio clipping
+    private val moveTracks: List<AudioTrack?> by lazy {
+        listOf(1860.0, 2090.0, 2480.0, 2790.0).map { baseFreq ->
+            createStaticTrack(
+                buildGlideChimeSamples(
+                    durationMs = 17,
+                    fStart = baseFreq,
+                    fEnd = baseFreq * 1.18,
+                    amplitude = 0.16
+                )
+            )
+        }
+    }
+
+    private val hoverSnapTrack: AudioTrack? by lazy {
+        createStaticTrack(
+            buildGlideChimeSamples(
+                durationMs = 24,
+                fStart = 2240.0,
+                fEnd = 2980.0,
+                amplitude = 0.18
+            )
+        )
+    }
+
     private fun buildClickSamples(
         durationMs: Int,
         fStart: Double,
@@ -153,7 +178,6 @@ private object CursorClickAudioEngine {
         val out = ShortArray(count)
         var phase = 0.0
         for (i in 0 until count) {
-            val t = i.toDouble() / SAMPLE_RATE.toDouble()
             val norm = i.toDouble() / count.toDouble()
             val freq = fStart + (fEnd - fStart) * norm
             phase += 2.0 * PI * freq / SAMPLE_RATE.toDouble()
@@ -161,6 +185,30 @@ private object CursorClickAudioEngine {
             val snapEnv = exp(-norm * 28.0)
             val wave = sin(phase) * bodyEnv + (sin(phase * 2.35) * snapWeight * snapEnv)
             val sample = (wave * amplitude * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+            out[i] = sample.toShort()
+        }
+        return out
+    }
+
+    private fun buildGlideChimeSamples(
+        durationMs: Int,
+        fStart: Double,
+        fEnd: Double,
+        amplitude: Double
+    ): ShortArray {
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        var phase = 0.0
+        for (i in 0 until count) {
+            val norm = i.toDouble() / count.toDouble()
+            val freq = fStart + (fEnd - fStart) * norm
+            phase += 2.0 * PI * freq / SAMPLE_RATE.toDouble()
+            // Soft attack (first 12%) + silky water-bell decay so consecutive glide ticks sound smooth & glassy
+            val attack = (norm / 0.12).coerceIn(0.0, 1.0)
+            val env = attack * exp(-norm * 5.2)
+            val wave = sin(phase) * 0.82 + sin(phase * 2.0) * 0.18
+            val sample = (wave * env * amplitude * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
@@ -190,33 +238,30 @@ private object CursorClickAudioEngine {
         }.getOrNull()
     }
 
-    fun playLeftClick() {
+    private fun triggerTrack(track: AudioTrack?) {
         executor.execute {
             runCatching {
-                leftTrack?.let { track ->
-                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                        track.stop()
+                track?.let { t ->
+                    if (t.playState == AudioTrack.PLAYSTATE_PLAYING) {
+                        t.stop()
                     }
-                    track.reloadStaticData()
-                    track.play()
+                    t.reloadStaticData()
+                    t.play()
                 }
             }
         }
     }
 
-    fun playRightClick() {
-        executor.execute {
-            runCatching {
-                rightTrack?.let { track ->
-                    if (track.playState == AudioTrack.PLAYSTATE_PLAYING) {
-                        track.stop()
-                    }
-                    track.reloadStaticData()
-                    track.play()
-                }
-            }
-        }
+    fun playLeftClick() = triggerTrack(leftTrack)
+
+    fun playRightClick() = triggerTrack(rightTrack)
+
+    fun playMoveGlide(stepIndex: Int) {
+        if (moveTracks.isEmpty()) return
+        triggerTrack(moveTracks[stepIndex % moveTracks.size])
     }
+
+    fun playHoverSnap() = triggerTrack(hoverSnapTrack)
 }
 
 /**
@@ -353,6 +398,11 @@ fun CursorAndTrackpadLayer(
         var isCursorHolding by remember { mutableStateOf(false) }
         var clickRippleToken by remember { mutableIntStateOf(0) }
         var clickRippleColor by remember { mutableStateOf(HydroCyan) }
+        var moveAudioDistAccumPx by remember { mutableFloatStateOf(0f) }
+        var lastMoveSoundMs by remember { mutableLongStateOf(0L) }
+        var moveChimeStep by remember { mutableIntStateOf(0) }
+        var lastHoverSnapMs by remember { mutableLongStateOf(0L) }
+        var prevCursorShapeForSound by remember { mutableStateOf(CursorShape.ARROW) }
 
         // Trackpad floating position in dp
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
@@ -393,7 +443,24 @@ fun CursorAndTrackpadLayer(
                     cursorYpx = (cursorYpx + dyPx).coerceIn(0f, (screenHeightPx - 1f).coerceAtLeast(0f))
                     cursorVelX = dxPx
                     cursorVelY = dyPx
-                    cursorShape = detectCursorShapeAt(desktopRootView, cursorXpx, cursorYpx)
+                    val newShape = detectCursorShapeAt(desktopRootView, cursorXpx, cursorYpx)
+                    val nowAudioMs = SystemClock.uptimeMillis()
+                    if (settings.cursorSoundEnabled) {
+                        val stepDist = hypot(dxPx.toDouble(), dyPx.toDouble()).toFloat()
+                        moveAudioDistAccumPx += stepDist
+                        if (newShape != prevCursorShapeForSound && newShape != CursorShape.ARROW && (nowAudioMs - lastHoverSnapMs) >= 140L) {
+                            lastHoverSnapMs = nowAudioMs
+                            CursorClickAudioEngine.playHoverSnap()
+                        } else if (moveAudioDistAccumPx >= 46f && (nowAudioMs - lastMoveSoundMs) >= 62L) {
+                            moveAudioDistAccumPx = 0f
+                            lastMoveSoundMs = nowAudioMs
+                            val pitchOffset = if (stepDist > 16f) 2 else if (stepDist > 8f) 1 else 0
+                            moveChimeStep = (moveChimeStep + 1 + pitchOffset) % 4
+                            CursorClickAudioEngine.playMoveGlide(moveChimeStep)
+                        }
+                    }
+                    prevCursorShapeForSound = newShape
+                    cursorShape = newShape
                     if (activeDownTime != 0L) {
                         PcTouchInjector.dispatchMove(desktopRootView, activeDownTime, cursorXpx, cursorYpx)
                     }
@@ -912,7 +979,8 @@ private fun VirtualTrackpadOverlay(
 private enum class ParticleKind {
     FOUR_POINT_STAR,
     HYDRO_DROPLET,
-    RING_SPARK
+    RING_SPARK,
+    BUBBLE_ORB
 }
 
 private data class HydroTrailParticle(
@@ -923,7 +991,7 @@ private data class HydroTrailParticle(
     val radius: Float,
     val color: Color,
     val bornAtMs: Long,
-    val lifeMs: Long = 520L,
+    val lifeMs: Long = 580L,
     val kind: ParticleKind = ParticleKind.FOUR_POINT_STAR,
     val spinDeg: Float = 0f
 )
@@ -958,26 +1026,26 @@ private fun PcCursorOverlay(
     val hoverScale by animateFloatAsState(
         targetValue = when {
             isHolding -> 0.94f
-            animationsEnabled && shape != CursorShape.ARROW -> 1.18f
+            animationsEnabled && shape != CursorShape.ARROW -> 1.20f
             else -> 1.0f
         },
-        animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
+        animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
         label = "cursor_hover_scale"
     )
 
     val hoverHaloExpand by animateFloatAsState(
         targetValue = if ((animationsEnabled && isHoverInteractive) || isHolding) 1f else 0f,
-        animationSpec = spring(dampingRatio = 0.65f, stiffness = 360f),
+        animationSpec = spring(dampingRatio = 0.62f, stiffness = 360f),
         label = "cursor_halo_expand"
     )
 
     val speedNow = hypot(velX.toDouble(), velY.toDouble()).toFloat()
     val rawTilt = if (animationsEnabled && shape == CursorShape.ARROW && (SystemClock.uptimeMillis() - lastMoveMs) < 160L) {
-        (velX * 0.45f).coerceIn(-12f, 12f)
+        (velX * 0.50f).coerceIn(-14f, 14f)
     } else 0f
     val cursorTilt by animateFloatAsState(
         targetValue = rawTilt,
-        animationSpec = spring(dampingRatio = 0.72f, stiffness = 280f),
+        animationSpec = spring(dampingRatio = 0.70f, stiffness = 290f),
         label = "cursor_tilt"
     )
 
@@ -986,7 +1054,7 @@ private fun PcCursorOverlay(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3200, easing = LinearEasing),
+            animation = tween(durationMillis = 3000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "aura_rotation"
@@ -995,22 +1063,22 @@ private fun PcCursorOverlay(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2200, easing = LinearEasing),
+            animation = tween(durationMillis = 2000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
         label = "counter_rotation"
     )
     val auraPulse by infiniteTransition.animateFloat(
         initialValue = 0.88f,
-        targetValue = 1.14f,
+        targetValue = 1.15f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1050, easing = LinearEasing),
+            animation = tween(durationMillis = 1000, easing = LinearEasing),
             repeatMode = RepeatMode.Reverse
         ),
         label = "aura_pulse"
     )
 
-    // Emit glowing wake ribbon + Hydro 4-point star sparkles as cursor glides
+    // Emit dual glowing comet wake + Hydro celestial star/bubble/droplet particles
     LaunchedEffect(xPx, yPx, animationsEnabled) {
         if (!animationsEnabled) {
             particles.clear()
@@ -1020,75 +1088,84 @@ private fun PcCursorOverlay(
         val now = SystemClock.uptimeMillis()
         lastMoveMs = now
         val dist = hypot((xPx - lastEmitX).toDouble(), (yPx - lastEmitY).toDouble()).toFloat()
-        if (dist >= 5f) {
+        if (dist >= 4f) {
             wakePoints.add(WakeRibbonPoint(xPx + 2f, yPx + 2f, now))
-            if (wakePoints.size > 20) wakePoints.removeAt(0)
+            if (wakePoints.size > 24) wakePoints.removeAt(0)
         }
-        if (dist >= 11f) {
+        if (dist >= 9f) {
             lastEmitX = xPx
             lastEmitY = yPx
-            val palette = listOf(HydroCyan, PneumaIce, RoyalGold, Color(0xFF7DD3FC))
+            val palette = listOf(HydroCyan, PneumaIce, RoyalGold, Color(0xFF7DD3FC), Color(0xFFC4B5FD))
             val color = palette[particles.size % palette.size]
-            val kind = when (particles.size % 3) {
+            val kind = when (particles.size % 4) {
                 0 -> ParticleKind.FOUR_POINT_STAR
                 1 -> ParticleKind.HYDRO_DROPLET
+                2 -> ParticleKind.BUBBLE_ORB
                 else -> ParticleKind.RING_SPARK
             }
-            val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.35
-            val driftSpeed = (0.35f + (speedNow * 0.03f)).coerceAtMost(1.3f)
+            val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.42
+            val driftSpeed = (0.38f + (speedNow * 0.035f)).coerceAtMost(1.45f)
             particles.add(
                 HydroTrailParticle(
                     x = xPx + 3f,
                     y = yPx + 4f,
                     vx = cos(driftAngle).toFloat() * driftSpeed,
-                    vy = sin(driftAngle).toFloat() * driftSpeed + 0.25f,
-                    radius = if (kind == ParticleKind.FOUR_POINT_STAR) 4.4f else 3.3f,
+                    vy = sin(driftAngle).toFloat() * driftSpeed - 0.12f,
+                    radius = when (kind) {
+                        ParticleKind.FOUR_POINT_STAR -> 4.6f
+                        ParticleKind.BUBBLE_ORB -> 4.0f
+                        else -> 3.4f
+                    },
                     color = color,
                     bornAtMs = now,
-                    lifeMs = 560L,
+                    lifeMs = 600L,
                     kind = kind,
-                    spinDeg = (particles.size * 37) % 360f
+                    spinDeg = (particles.size * 41) % 360f
                 )
             )
-            if (particles.size > 28) particles.removeAt(0)
+            if (particles.size > 34) particles.removeAt(0)
         }
     }
 
-    // Click splash burst: dual hydro waves + 10 radial star/droplet sparkles
+    // Click splash burst: 3 concentric Hydro shockwaves + 14 radial celestial sparkles
     LaunchedEffect(rippleToken) {
         if (rippleToken > 0) {
             if (animationsEnabled) {
                 val now = SystemClock.uptimeMillis()
-                for (i in 0 until 10) {
-                    val angle = (i * 36.0) * PI / 180.0
-                    val burstSpeed = if (i % 2 == 0) 2.1f else 1.35f
+                for (i in 0 until 14) {
+                    val angle = (i * (360.0 / 14.0)) * PI / 180.0
+                    val burstSpeed = if (i % 2 == 0) 2.25f else 1.40f
                     particles.add(
                         HydroTrailParticle(
                             x = xPx,
                             y = yPx,
                             vx = cos(angle).toFloat() * burstSpeed,
                             vy = sin(angle).toFloat() * burstSpeed,
-                            radius = if (i % 2 == 0) 4.6f else 3.2f,
+                            radius = if (i % 2 == 0) 4.8f else 3.5f,
                             color = when {
                                 i % 3 == 0 -> RoyalGold
                                 i % 2 == 0 -> rippleColor
                                 else -> PneumaIce
                             },
                             bornAtMs = now,
-                            lifeMs = 480L,
-                            kind = if (i % 2 == 0) ParticleKind.FOUR_POINT_STAR else ParticleKind.HYDRO_DROPLET,
-                            spinDeg = (i * 25f)
+                            lifeMs = 520L,
+                            kind = when (i % 3) {
+                                0 -> ParticleKind.FOUR_POINT_STAR
+                                1 -> ParticleKind.BUBBLE_ORB
+                                else -> ParticleKind.HYDRO_DROPLET
+                            },
+                            spinDeg = (i * 27f)
                         )
                     )
                 }
-                while (particles.size > 36) particles.removeAt(0)
+                while (particles.size > 44) particles.removeAt(0)
             }
             rippleProgress.snapTo(0f)
-            rippleProgress.animateTo(1f, animationSpec = tween(durationMillis = 420))
+            rippleProgress.animateTo(1f, animationSpec = tween(durationMillis = 460))
         }
     }
 
-    // Drive particle & wake ribbon decay cleanly only while active elements exist
+    // Drive particle & wake ribbon decay smoothly
     LaunchedEffect(particles.size, wakePoints.size, animationsEnabled) {
         if (!animationsEnabled) return@LaunchedEffect
         while (particles.isNotEmpty() || wakePoints.isNotEmpty()) {
@@ -1096,7 +1173,7 @@ private fun PcCursorOverlay(
                 val now = SystemClock.uptimeMillis()
                 frameClockMs = now
                 particles.removeAll { now - it.bornAtMs >= it.lifeMs }
-                wakePoints.removeAll { now - it.bornAtMs >= 260L }
+                wakePoints.removeAll { now - it.bornAtMs >= 310L }
             }
         }
     }
@@ -1104,13 +1181,13 @@ private fun PcCursorOverlay(
     Canvas(modifier = Modifier.fillMaxSize()) {
         val now = frameClockMs
 
-        // 1. Ambient breathing Hydro spotlight under cursor
+        // 1. Ambient breathing Hydro spotlight + idle celestial ring
         if (animationsEnabled) {
-            val glowRadius = (18.dp.toPx() * auraPulse)
+            val glowRadius = (20.dp.toPx() * auraPulse)
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        HydroCyan.copy(alpha = if (isHoverInteractive) 0.24f else 0.14f),
+                        (if (isHolding) RoyalGold else HydroCyan).copy(alpha = if (isHoverInteractive) 0.28f else 0.16f),
                         Color.Transparent
                     ),
                     center = Offset(xPx + 4f * density, yPx + 6f * density),
@@ -1119,74 +1196,123 @@ private fun PcCursorOverlay(
                 radius = glowRadius,
                 center = Offset(xPx + 4f * density, yPx + 6f * density)
             )
+
+            // Delicate always-on idle Fontaine orbital arc & 2 micro-motes when resting as ARROW
+            if (!isHoverInteractive && !isHolding) {
+                val idleR = 9.5.dp.toPx() * auraPulse
+                drawArc(
+                    color = HydroCyan.copy(alpha = 0.42f),
+                    startAngle = auraRotation,
+                    sweepAngle = 78f,
+                    useCenter = false,
+                    topLeft = Offset(xPx - idleR, yPx - idleR),
+                    size = androidx.compose.ui.geometry.Size(idleR * 2f, idleR * 2f),
+                    style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round)
+                )
+                for (m in 0..1) {
+                    val deg = counterRotation + m * 180f
+                    val rad = deg * PI / 180.0
+                    drawCircle(
+                        color = (if (m == 0) RoyalGold else PneumaIce).copy(alpha = 0.72f),
+                        radius = 1.25.dp.toPx(),
+                        center = Offset(xPx + cos(rad).toFloat() * idleR, yPx + sin(rad).toFloat() * idleR)
+                    )
+                }
+            }
         }
 
-        // 2. Luminous comet wake ribbon behind fast cursor movement
+        // 2. Dual-layered luminous comet wake ribbon behind cursor movement
         if (animationsEnabled && wakePoints.size >= 2) {
             for (i in 1 until wakePoints.size) {
                 val prev = wakePoints[i - 1]
                 val curr = wakePoints[i]
-                val ageFraction = ((now - curr.bornAtMs).toFloat() / 260f).coerceIn(0f, 1f)
+                val ageFraction = ((now - curr.bornAtMs).toFloat() / 310f).coerceIn(0f, 1f)
                 val progressFraction = i.toFloat() / wakePoints.size.toFloat()
-                val alpha = (1f - ageFraction) * progressFraction * 0.65f
+                val alpha = (1f - ageFraction) * progressFraction * 0.72f
                 if (alpha > 0.02f) {
+                    // Wide soft aqua-violet aura stream
                     drawLine(
                         brush = Brush.linearGradient(
-                            colors = listOf(PneumaIce.copy(alpha = alpha * 0.5f), HydroCyan.copy(alpha = alpha))
+                            colors = listOf(Color(0xFF6366F1).copy(alpha = alpha * 0.30f), HydroCyan.copy(alpha = alpha * 0.48f))
                         ),
                         start = Offset(prev.x, prev.y),
                         end = Offset(curr.x, curr.y),
-                        strokeWidth = (1.2f + 2.8f * progressFraction) * density,
+                        strokeWidth = (2.6f + 4.8f * progressFraction) * density,
+                        cap = StrokeCap.Round
+                    )
+                    // Bright crisp inner filament core
+                    drawLine(
+                        brush = Brush.linearGradient(
+                            colors = listOf(PneumaIce.copy(alpha = alpha * 0.65f), Color.White.copy(alpha = alpha * 0.90f))
+                        ),
+                        start = Offset(prev.x, prev.y),
+                        end = Offset(curr.x, curr.y),
+                        strokeWidth = (0.9f + 1.8f * progressFraction) * density,
                         cap = StrokeCap.Round
                     )
                 }
             }
         }
 
-        // 3. Hydro 4-point starlight & droplet splash particles
+        // 3. Hydro 4-point starlight, bubble orbs, droplet pearls & ring sparks
         if (animationsEnabled) {
             particles.forEach { p ->
                 val t = ((now - p.bornAtMs).toFloat() / p.lifeMs.toFloat()).coerceIn(0f, 1f)
-                val eased = 1f - (1f - t) * (1f - t) // smooth ease-out deceleration
-                val alpha = (1f - t) * 0.92f
-                val px = p.x + p.vx * (eased * 28f * density)
-                val py = p.y + p.vy * (eased * 28f * density)
-                val r = p.radius * density * (1f - t * 0.45f)
+                val eased = 1f - (1f - t) * (1f - t)
+                val alpha = (1f - t) * 0.94f
+                val buoyancyY = if (p.kind == ParticleKind.BUBBLE_ORB) -t * 14f * density else 0f
+                val px = p.x + p.vx * (eased * 30f * density)
+                val py = p.y + p.vy * (eased * 30f * density) + buoyancyY
+                val r = p.radius * density * (1f - t * 0.42f)
 
                 when (p.kind) {
                     ParticleKind.FOUR_POINT_STAR -> {
-                        rotate(degrees = p.spinDeg + t * 90f, pivot = Offset(px, py)) {
+                        rotate(degrees = p.spinDeg + t * 115f, pivot = Offset(px, py)) {
                             val star = Path().apply {
-                                val inner = r * 0.34f
-                                moveTo(px, py - r * 1.45f)
+                                val inner = r * 0.32f
+                                moveTo(px, py - r * 1.55f)
                                 lineTo(px + inner, py - inner)
-                                lineTo(px + r * 1.45f, py)
+                                lineTo(px + r * 1.55f, py)
                                 lineTo(px + inner, py + inner)
-                                lineTo(px, py + r * 1.45f)
+                                lineTo(px, py + r * 1.55f)
                                 lineTo(px - inner, py + inner)
-                                lineTo(px - r * 1.45f, py)
+                                lineTo(px - r * 1.55f, py)
                                 lineTo(px - inner, py - inner)
                                 close()
                             }
                             drawPath(star, color = p.color.copy(alpha = alpha))
+                            drawCircle(color = Color.White.copy(alpha = alpha * 0.85f), radius = r * 0.25f, center = Offset(px, py))
                         }
                     }
                     ParticleKind.HYDRO_DROPLET -> {
                         drawCircle(
                             color = p.color.copy(alpha = alpha * 0.35f),
-                            radius = r * 1.55f,
+                            radius = r * 1.65f,
                             center = Offset(px, py)
                         )
                         drawCircle(
                             color = p.color.copy(alpha = alpha),
-                            radius = r * 0.75f,
+                            radius = r * 0.78f,
                             center = Offset(px, py)
+                        )
+                    }
+                    ParticleKind.BUBBLE_ORB -> {
+                        drawCircle(
+                            color = p.color.copy(alpha = alpha * 0.85f),
+                            radius = r * 1.15f,
+                            center = Offset(px, py),
+                            style = Stroke(width = 1.0.dp.toPx())
+                        )
+                        drawCircle(
+                            color = Color.White.copy(alpha = alpha * 0.75f),
+                            radius = r * 0.28f,
+                            center = Offset(px - r * 0.35f, py - r * 0.35f)
                         )
                     }
                     ParticleKind.RING_SPARK -> {
                         drawCircle(
                             color = p.color.copy(alpha = alpha),
-                            radius = r * 1.15f,
+                            radius = r * (1.0f + t * 0.55f),
                             center = Offset(px, py),
                             style = Stroke(width = 1.2.dp.toPx())
                         )
@@ -1197,7 +1323,7 @@ private fun PcCursorOverlay(
 
         // 4. Orbital Fontaine Clockwork & Hold/Drag Halo
         if ((animationsEnabled || isHolding) && hoverHaloExpand > 0.05f) {
-            val outerR = (if (isHolding) 16.dp.toPx() else 14.5.dp.toPx()) * auraPulse * hoverHaloExpand
+            val outerR = (if (isHolding) 16.5.dp.toPx() else 15.dp.toPx()) * auraPulse * hoverHaloExpand
             val innerR = 10.5.dp.toPx() * hoverHaloExpand
             val auraColor = if (isHolding) {
                 RoyalGold
@@ -1211,14 +1337,13 @@ private fun PcCursorOverlay(
                 }
             }
             drawCircle(
-                color = auraColor.copy(alpha = (if (isHolding) 0.28f else 0.18f) * hoverHaloExpand),
+                color = auraColor.copy(alpha = (if (isHolding) 0.30f else 0.20f) * hoverHaloExpand),
                 radius = outerR,
                 center = Offset(xPx, yPx)
             )
             if (isHolding) {
-                // Solid Hold anchor ring + locked pinpoint
                 drawCircle(
-                    color = RoyalGold.copy(alpha = 0.92f),
+                    color = RoyalGold.copy(alpha = 0.94f),
                     radius = 12.dp.toPx() * hoverHaloExpand,
                     center = Offset(xPx, yPx),
                     style = Stroke(width = 2.0.dp.toPx())
@@ -1229,62 +1354,70 @@ private fun PcCursorOverlay(
                     center = Offset(xPx, yPx)
                 )
             }
-            // Outer rotating arcs
             drawArc(
-                color = auraColor.copy(alpha = 0.85f * hoverHaloExpand),
+                color = auraColor.copy(alpha = 0.88f * hoverHaloExpand),
                 startAngle = auraRotation,
-                sweepAngle = 105f,
+                sweepAngle = 108f,
                 useCenter = false,
                 topLeft = Offset(xPx - outerR, yPx - outerR),
                 size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
                 style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = (if (isHolding) HydroCyan else RoyalGold).copy(alpha = 0.82f * hoverHaloExpand),
+                color = (if (isHolding) HydroCyan else RoyalGold).copy(alpha = 0.84f * hoverHaloExpand),
                 startAngle = auraRotation + 180f,
-                sweepAngle = 80f,
+                sweepAngle = 84f,
                 useCenter = false,
                 topLeft = Offset(xPx - outerR, yPx - outerR),
                 size = androidx.compose.ui.geometry.Size(outerR * 2f, outerR * 2f),
                 style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
             )
-            // Inner counter-rotating orbital droplets
-            for (k in 0 until 3) {
-                val deg = counterRotation + k * 120f
+            for (k in 0 until 4) {
+                val deg = counterRotation + k * 90f
                 val rad = deg * PI / 180.0
                 val ox = xPx + cos(rad).toFloat() * innerR
                 val oy = yPx + sin(rad).toFloat() * innerR
                 drawCircle(
-                    color = if (k == 0 || isHolding) RoyalGold else PneumaIce,
-                    radius = 1.7.dp.toPx() * hoverHaloExpand,
+                    color = if (k % 2 == 0 || isHolding) RoyalGold else PneumaIce,
+                    radius = 1.75.dp.toPx() * hoverHaloExpand,
                     center = Offset(ox, oy)
                 )
             }
         }
 
-        // 5. Dual concentric Hydro splash wave on click
+        // 5. Triple concentric Hydro splash waves on click
         if (rippleProgress.value < 1f) {
             val p = rippleProgress.value
-            val r1 = (4.dp.toPx() + 24.dp.toPx() * p)
+            val r1 = (4.dp.toPx() + 26.dp.toPx() * p)
             drawCircle(
-                color = rippleColor.copy(alpha = (1f - p) * 0.9f),
+                color = rippleColor.copy(alpha = (1f - p) * 0.92f),
                 radius = r1,
                 center = Offset(xPx, yPx),
                 style = Stroke(width = 2.4.dp.toPx() * (1f - p * 0.5f))
             )
-            if (animationsEnabled && p > 0.12f) {
-                val p2 = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                val r2 = (2.dp.toPx() + 16.dp.toPx() * p2)
+            if (animationsEnabled && p > 0.10f) {
+                val p2 = ((p - 0.10f) / 0.90f).coerceIn(0f, 1f)
+                val r2 = (2.dp.toPx() + 18.dp.toPx() * p2)
                 drawCircle(
-                    color = RoyalGold.copy(alpha = (1f - p2) * 0.72f),
+                    color = RoyalGold.copy(alpha = (1f - p2) * 0.78f),
                     radius = r2,
                     center = Offset(xPx, yPx),
-                    style = Stroke(width = 1.5.dp.toPx())
+                    style = Stroke(width = 1.6.dp.toPx())
+                )
+            }
+            if (animationsEnabled && p > 0.22f) {
+                val p3 = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                val r3 = (6.dp.toPx() + 34.dp.toPx() * p3)
+                drawCircle(
+                    color = PneumaIce.copy(alpha = (1f - p3) * 0.45f),
+                    radius = r3,
+                    center = Offset(xPx, yPx),
+                    style = Stroke(width = 1.1.dp.toPx())
                 )
             }
         }
 
-        // 6. Foreground Fontaine Cursor Shape
+        // 6. Foreground Fontaine Crystal Cursor Shape
         val scale = 1.15f * density * hoverScale
         val outlineColor = if (isHolding) RoyalGold else Color(0xFF030A18)
         when (shape) {
@@ -1313,9 +1446,25 @@ private fun PcCursorOverlay(
                             end = Offset(xPx + 13f * scale, yPx + 20f * scale)
                         )
                     )
-                    // Hydro prism gem highlight
-                    drawCircle(color = if (isHolding) RoyalGold else HydroCyan, radius = 1.7f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
-                    drawCircle(color = if (isHolding) Color.White else RoyalGold, radius = 0.85f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
+                    // Inner faceted crystal highlight
+                    val facet = Path().apply {
+                        moveTo(xPx + 1.2f * scale, yPx + 2.4f * scale)
+                        lineTo(xPx + 1.2f * scale, yPx + 13.6f * scale)
+                        lineTo(xPx + 4.3f * scale, yPx + 10.7f * scale)
+                        lineTo(xPx + 9.6f * scale, yPx + 10.3f * scale)
+                        close()
+                    }
+                    drawPath(
+                        path = facet,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(Color.White.copy(alpha = 0.65f), HydroCyan.copy(alpha = 0.25f)),
+                            startY = yPx,
+                            endY = yPx + 14f * scale
+                        )
+                    )
+                    // Hydro prism gem crest
+                    drawCircle(color = if (isHolding) RoyalGold else HydroCyan, radius = 1.85f * scale, center = Offset(xPx + 2.4f * scale, yPx + 4.6f * scale))
+                    drawCircle(color = if (isHolding) Color.White else RoyalGold, radius = 0.9f * scale, center = Offset(xPx + 2.4f * scale, yPx + 4.6f * scale))
                 }
             }
 

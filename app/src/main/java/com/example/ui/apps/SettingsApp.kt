@@ -499,8 +499,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Cursor Click Sound",
-                            subtitle = "Play crisp Hydro acoustic click feedback on Left and Right PC mouse clicks."
+                            title = "Cursor Sound Effects",
+                            subtitle = "Play Hydro acoustic chimes when gliding the cursor, snapping to buttons, and clicking."
                         ) {
                             Switch(
                                 checked = settings.cursorSoundEnabled,
