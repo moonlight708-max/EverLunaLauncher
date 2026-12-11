@@ -484,8 +484,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Cursor Trail & Hydro Animations",
-                            subtitle = "Render Hydro sparkle trails, hover aura rings, and droplet click bursts on the cursor."
+                            title = "Dual Lightning Aura & Motion FX",
+                            subtitle = "Wrap all cursor appearances in an animated Blue & Gold lightning aura with electric wakes and thunder click bursts."
                         ) {
                             Switch(
                                 checked = settings.cursorAnimationEnabled,
@@ -499,8 +499,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Cursor Sound Effects",
-                            subtitle = "Play Hydro acoustic chimes when gliding the cursor, snapping to buttons, and clicking."
+                            title = "Cursor Click Sound",
+                            subtitle = "Play crisp Hydro click audio on left and right cursor clicks."
                         ) {
                             Switch(
                                 checked = settings.cursorSoundEnabled,
