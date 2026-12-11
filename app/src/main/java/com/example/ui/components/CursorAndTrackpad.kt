@@ -194,7 +194,7 @@ private object CursorClickAudioEngine {
         )
     }
 
-    private val shockwaveTrack: AudioTrack? by lazy {
+    private val shockwaveTier1Track: AudioTrack? by lazy {
         createStaticTrack(
             buildRealisticThunderSamples(
                 durationMs = 1350,
@@ -210,25 +210,78 @@ private object CursorClickAudioEngine {
         )
     }
 
-    private val chargeReadyTrack: AudioTrack? by lazy {
-        createStaticTrack(buildChargeReadySamples())
+    private val shockwaveTier2Track: AudioTrack? by lazy {
+        createStaticTrack(
+            buildRealisticThunderSamples(
+                durationMs = 1720,
+                hasPreLeader = true,
+                doubleStrike = true,
+                echoTapsMs = listOf(125.0, 290.0, 510.0, 790.0, 1120.0),
+                decayRate = 1.65,
+                crackIntensity = 1.38,
+                rumbleIntensity = 1.72,
+                amplitude = 0.93,
+                seedOffset = 2029,
+                fireRoarIntensity = 0.45
+            )
+        )
     }
 
-    private fun buildChargeReadySamples(): ShortArray {
-        val durationMs = 155
+    private val shockwaveTier3Track: AudioTrack? by lazy {
+        createStaticTrack(
+            buildRealisticThunderSamples(
+                durationMs = 2150,
+                hasPreLeader = true,
+                doubleStrike = true,
+                echoTapsMs = listOf(105.0, 240.0, 430.0, 680.0, 990.0, 1340.0),
+                decayRate = 1.35,
+                crackIntensity = 1.65,
+                rumbleIntensity = 2.05,
+                amplitude = 0.97,
+                seedOffset = 3371,
+                fireRoarIntensity = 0.85
+            )
+        )
+    }
+
+    private val tier1ReadyTrack: AudioTrack? by lazy {
+        createStaticTrack(buildChargeReadySamples(baseHz = 1120.0, endHz = 1660.0, seedOffset = 773))
+    }
+
+    private val tier2ReadyTrack: AudioTrack? by lazy {
+        createStaticTrack(buildChargeReadySamples(baseHz = 1480.0, endHz = 2240.0, seedOffset = 887))
+    }
+
+    private val tier3ReadyTrack: AudioTrack? by lazy {
+        createStaticTrack(buildChargeReadySamples(baseHz = 1860.0, endHz = 2920.0, seedOffset = 991))
+    }
+
+    private val chargeExecutor = Executors.newSingleThreadExecutor()
+    private val chargeStateLock = Any()
+    @Volatile private var isChargingActive = false
+    @Volatile private var liveChargeLevel = 0f
+    private var chargeStreamRunning = false
+
+    private fun buildChargeReadySamples(
+        baseHz: Double = 1180.0,
+        endHz: Double = 1700.0,
+        seedOffset: Int = 773
+    ): ShortArray {
+        val durationMs = 165
         val count = (SAMPLE_RATE * durationMs) / 1000
         val out = ShortArray(count)
         var prev = 0.0
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE.toDouble()
             val norm = i.toDouble() / count.toDouble()
-            val env = (norm / 0.08).coerceIn(0.0, 1.0) * exp(-norm * 6.5)
-            val shimmer = sin(2.0 * PI * (1180.0 + norm * 520.0) * t) * 0.42 +
-                sin(2.0 * PI * (2360.0 + norm * 840.0) * t) * 0.24
-            val noise = deterministicNoise(i, 773)
-            val snap = (noise - prev) * 0.35 * exp(-norm * 14.0)
+            val env = (norm / 0.08).coerceIn(0.0, 1.0) * exp(-norm * 6.0)
+            val freq = baseHz + (endHz - baseHz) * norm
+            val shimmer = sin(2.0 * PI * freq * t) * 0.44 +
+                sin(2.0 * PI * (freq * 1.5) * t) * 0.24
+            val noise = deterministicNoise(i, seedOffset)
+            val snap = (noise - prev) * 0.40 * exp(-norm * 13.0)
             prev = noise
-            val sample = ((shimmer + snap) * env * 0.55 * Short.MAX_VALUE).toInt()
+            val sample = ((shimmer + snap) * env * 0.62 * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
@@ -257,7 +310,8 @@ private object CursorClickAudioEngine {
         crackIntensity: Double,
         rumbleIntensity: Double,
         amplitude: Double,
-        seedOffset: Int
+        seedOffset: Int,
+        fireRoarIntensity: Double = 0.0
     ): ShortArray {
         val count = (SAMPLE_RATE * durationMs) / 1000
         val out = ShortArray(count)
@@ -318,7 +372,14 @@ private object CursorClickAudioEngine {
             val swellMod = 0.72 + 0.28 * sin(tMs * 0.042 + seedOffset) * sin(tMs * 0.019)
             val baseRumble = (lpDeep * 2.1 + lpMid * 1.15 + subBassAcc * 1.8) * mainBoomEnv * swellMod * rumbleIntensity
 
-            rawBuf[i] = clapCrunch + baseRumble
+            // Blazing inferno roar + sizzling fire pops on high-tier shockwave blasts
+            val fireSizzle = if (fireRoarIntensity > 0.01 && dtMain >= 0.0) {
+                val fireEnv = ((dtMain / 25.0).coerceIn(0.0, 1.0)) * exp(-norm * 1.65)
+                val emberPop = if (((i * 17 + seedOffset) and 511) < 12) 1.85 else 0.35
+                (lpMid * 0.95 + lpCrack * 0.55 + hpAir * 0.22 * emberPop) * fireEnv * fireRoarIntensity
+            } else 0.0
+
+            rawBuf[i] = clapCrunch + baseRumble + fireSizzle
         }
 
         // Layer delayed rolling thunder echoes from distant cloud reflections
@@ -388,6 +449,104 @@ private object CursorClickAudioEngine {
         }
     }
 
+    fun updateSkillChargeAudio(active: Boolean, chargeLevel: Float) {
+        liveChargeLevel = chargeLevel.coerceIn(0f, 3.0f)
+        if (!active) {
+            isChargingActive = false
+            return
+        }
+        isChargingActive = true
+        synchronized(chargeStateLock) {
+            if (chargeStreamRunning) return
+            chargeStreamRunning = true
+        }
+        chargeExecutor.execute {
+            var streamTrack: AudioTrack? = null
+            try {
+                val minBufBytes = AudioTrack.getMinBufferSize(
+                    SAMPLE_RATE,
+                    AudioFormat.CHANNEL_OUT_MONO,
+                    AudioFormat.ENCODING_PCM_16BIT
+                ).coerceAtLeast(2048)
+                val attrsBuilder = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_MEDIA)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    attrsBuilder.setAllowedCapturePolicy(AudioAttributes.ALLOW_CAPTURE_BY_ALL)
+                }
+                streamTrack = AudioTrack.Builder()
+                    .setAudioAttributes(attrsBuilder.build())
+                    .setAudioFormat(
+                        AudioFormat.Builder()
+                            .setSampleRate(SAMPLE_RATE)
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build()
+                    )
+                    .setTransferMode(AudioTrack.MODE_STREAM)
+                    .setBufferSizeInBytes(minBufBytes * 2)
+                    .build()
+
+                if (streamTrack.state != AudioTrack.STATE_INITIALIZED) return@execute
+                streamTrack.play()
+
+                val chunkSamples = 512
+                val pcm = ShortArray(chunkSamples)
+                var phase1 = 0.0
+                var phase2 = 0.0
+                var lfoPhase = 0.0
+                var smoothCharge = liveChargeLevel.toDouble()
+                var sampleIdx = 0
+                var lpCrackle = 0.0
+                var prevNoise = 0.0
+
+                while (isChargingActive) {
+                    val target = liveChargeLevel.toDouble()
+                    for (i in 0 until chunkSamples) {
+                        smoothCharge += (target - smoothCharge) * 0.004
+                        val c = smoothCharge.coerceIn(0.0, 3.0)
+                        val rampIn = (sampleIdx / (SAMPLE_RATE * 0.045)).coerceIn(0.0, 1.0)
+                        // Rising Tesla coil pitch + high-voltage LFO pulse as charge climbs 0..300%
+                        val baseHz = 118.0 + c * 145.0 + (c * c) * 18.0
+                        val pulseRateHz = 7.0 + c * 6.5
+                        phase1 = (phase1 + 2.0 * PI * baseHz / SAMPLE_RATE) % (2.0 * PI)
+                        phase2 = (phase2 + 2.0 * PI * (baseHz * 2.01) / SAMPLE_RATE) % (2.0 * PI)
+                        lfoPhase = (lfoPhase + 2.0 * PI * pulseRateHz / SAMPLE_RATE) % (2.0 * PI)
+
+                        val hum = sin(phase1) * 0.45 + sin(phase2) * 0.28 + sin(phase1 * 3.0) * (0.14 + c * 0.06)
+                        val n = deterministicNoise(sampleIdx, 409)
+                        lpCrackle += 0.22 * (n - lpCrackle)
+                        val spark = n - prevNoise
+                        prevNoise = n
+
+                        // Crackle bursts get denser and sharper at higher charge tiers
+                        val snapGate = if (((sampleIdx * 13 + (c * 100).toInt()) and 255) < (14 + (c * 22).toInt())) 1.75 else 0.35
+                        val arcNoise = (lpCrackle * 0.42 + spark * 0.34) * snapGate * (0.35 + c * 0.30)
+                        val lfoMod = 0.78 + 0.22 * sin(lfoPhase)
+                        val gain = (0.28 + c * 0.14).coerceAtMost(0.68)
+                        val sig = tanh((hum * lfoMod + arcNoise) * (1.1 + c * 0.25)) * rampIn * gain
+                        pcm[i] = (sig * Short.MAX_VALUE).toInt()
+                            .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                            .toShort()
+                        sampleIdx++
+                    }
+                    streamTrack.write(pcm, 0, chunkSamples)
+                }
+            } catch (_: Throwable) {
+                // Ignore audio interruption cleanly
+            } finally {
+                runCatching {
+                    streamTrack?.pause()
+                    streamTrack?.flush()
+                    streamTrack?.release()
+                }
+                synchronized(chargeStateLock) {
+                    chargeStreamRunning = false
+                }
+            }
+        }
+    }
+
     fun playLeftClick() {
         if (leftTracks.isEmpty()) return
         val idx = leftSlot % leftTracks.size
@@ -401,9 +560,21 @@ private object CursorClickAudioEngine {
 
     fun playTrackpadDismiss() = triggerTrack(dismissTrack)
 
-    fun playChargeReady() = triggerTrack(chargeReadyTrack)
+    fun playChargeTierUp(tier: Int) {
+        when (tier) {
+            1 -> triggerTrack(tier1ReadyTrack)
+            2 -> triggerTrack(tier2ReadyTrack)
+            else -> triggerTrack(tier3ReadyTrack)
+        }
+    }
 
-    fun playThunderShockwave() = triggerTrack(shockwaveTrack)
+    fun playThunderShockwave(powerLevel: Float) {
+        when {
+            powerLevel >= 2.35f -> triggerTrack(shockwaveTier3Track)
+            powerLevel >= 1.55f -> triggerTrack(shockwaveTier2Track)
+            else -> triggerTrack(shockwaveTier1Track)
+        }
+    }
 }
 
 /**
@@ -522,7 +693,7 @@ fun CursorAndTrackpadLayer(
     desktopRootView: ViewGroup?,
     onToggleTrackpad: (Boolean) -> Unit,
     onResizeTrackpad: (Float, Float) -> Unit,
-    onTriggerShockwave: (Float, Float) -> Unit = { _, _ -> }
+    onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -544,7 +715,14 @@ fun CursorAndTrackpadLayer(
         var skillChargeProgress by remember { mutableFloatStateOf(0f) }
         val shockwaveFxProgress = remember { Animatable(1f) }
         var shockwaveFxToken by remember { mutableIntStateOf(0) }
+        var shockwavePowerLevel by remember { mutableFloatStateOf(1f) }
         var shockwaveAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+
+        DisposableEffect(Unit) {
+            onDispose {
+                CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
+            }
+        }
 
         // Trackpad floating position in dp
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
@@ -748,20 +926,33 @@ fun CursorAndTrackpadLayer(
                 onHoldingChanged = { isCursorHolding = it },
                 onHideTrackpad = { onToggleTrackpad(false) },
                 onSkillChargeChanged = { skillChargeProgress = it },
-                onSkillMaxCharged = {
-                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeReady()
+                onSkillChargingAudio = { active, level ->
+                    if (settings.cursorSoundEnabled && active) {
+                        CursorClickAudioEngine.updateSkillChargeAudio(true, level)
+                    } else {
+                        CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
+                    }
                 },
-                onReleaseShockwaveSkill = {
+                onSkillTierReached = { tier ->
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeTierUp(tier)
+                },
+                onReleaseShockwaveSkill = { powerLevel ->
+                    CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
                     skillChargeProgress = 0f
+                    val clampedPower = powerLevel.coerceIn(1f, 3f)
                     shockwaveAnchorPx = Offset(cursorXpx, cursorYpx)
+                    shockwavePowerLevel = clampedPower
                     shockwaveFxToken++
-                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playThunderShockwave()
-                    onTriggerShockwave(cursorXpx, cursorYpx)
+                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playThunderShockwave(clampedPower)
+                    onTriggerShockwave(cursorXpx, cursorYpx, clampedPower)
                     scope.launch {
                         shockwaveFxProgress.snapTo(0f)
                         shockwaveFxProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 1220, easing = LinearEasing)
+                            animationSpec = tween(
+                                durationMillis = (1180 + ((clampedPower - 1f) * 240)).toInt(),
+                                easing = LinearEasing
+                            )
                         )
                     }
                 }
@@ -770,6 +961,7 @@ fun CursorAndTrackpadLayer(
             LaunchedEffect(Unit) {
                 isCursorHolding = false
                 skillChargeProgress = 0f
+                CursorClickAudioEngine.updateSkillChargeAudio(false, 0f)
             }
         }
 
@@ -797,12 +989,13 @@ fun CursorAndTrackpadLayer(
             )
         }
 
-        // Epic Full-Screen Thunder Shockwave Burst released at 100% Skill Charge
+        // Epic Full-Screen Thunder Shockwave Burst released at 100%..300% Skill Charge
         if (shockwaveFxProgress.value < 1f) {
             CursorShockwaveOverlay(
                 progress = shockwaveFxProgress.value,
                 fxToken = shockwaveFxToken,
-                originPx = shockwaveAnchorPx
+                originPx = shockwaveAnchorPx,
+                powerLevel = shockwavePowerLevel
             )
         }
 
@@ -1352,145 +1545,172 @@ private fun CursorScreenLightningOverlay(
 private fun CursorShockwaveOverlay(
     progress: Float,
     fxToken: Int,
-    originPx: Offset
+    originPx: Offset,
+    powerLevel: Float = 1f
 ) {
-    val electricBlue = Color(0xFF00E5FF)
-    val electricGold = Color(0xFFFFD54F)
-    val paleGold = Color(0xFFFFF8D6)
+    val power = powerLevel.coerceIn(1f, 3f)
+    val palette = shockwavePaletteForCharge(power)
+    val fireRed = Color(0xFFFF3D00)
+    val fireOrange = Color(0xFFFF9100)
+    val fireGold = Color(0xFFFFEA00)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
-        val tick = (p * 24f).toInt() + fxToken * 67
+        val powerBoost = 1f + (power - 1f) * 0.45f
+        val tick = (p * (24f + power * 6f)).toInt() + fxToken * 67
         val ox = originPx.x.coerceIn(8f, size.width - 8f)
         val oy = originPx.y.coerceIn(8f, size.height - 8f)
         val origin = Offset(ox, oy)
         val screenDiag = hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
         val maxWaveRadius = screenDiag * 1.15f
 
-        // 1. Epic Atmospheric Discharge Flash around Origin
-        val flashAlpha = exp(-p * 6.8f).coerceIn(0f, 1f)
+        // 1. Intense Atmospheric Discharge Flash around Origin + Screen Tint when Overcharged
+        val flashAlpha = exp(-p * (6.2f - power * 0.7f)).coerceIn(0f, 1f)
         if (flashAlpha > 0.02f) {
+            if (power >= 1.5f) {
+                drawRect(
+                    color = palette.primary.copy(alpha = flashAlpha * (0.08f + (power - 1.5f) * 0.07f))
+                )
+            }
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = flashAlpha * 0.72f),
-                        electricGold.copy(alpha = flashAlpha * 0.42f),
-                        electricBlue.copy(alpha = flashAlpha * 0.28f),
+                        Color.White.copy(alpha = (flashAlpha * 0.78f * powerBoost).coerceAtMost(0.95f)),
+                        palette.secondary.copy(alpha = (flashAlpha * 0.50f * powerBoost).coerceAtMost(0.85f)),
+                        palette.primary.copy(alpha = (flashAlpha * 0.34f * powerBoost).coerceAtMost(0.75f)),
                         Color.Transparent
                     ),
                     center = origin,
-                    radius = (maxWaveRadius * 0.45f).coerceAtLeast(80f)
+                    radius = (maxWaveRadius * 0.52f).coerceAtLeast(80f)
                 ),
-                radius = (maxWaveRadius * 0.45f).coerceAtLeast(80f),
+                radius = (maxWaveRadius * 0.52f).coerceAtLeast(80f),
                 center = origin
             )
         }
 
-        // 2. Massive Expanding Triple Thunder Shockwave Rings (sweeping across ALL apps, battery & Wi-Fi!)
+        // 2. Massive Expanding Triple Shockwave Rings (Lightning Plasma + Blazing Fire Ring!)
         val leadRadius = (p * maxWaveRadius).coerceAtLeast(6.dp.toPx())
-        val waveAlpha = (1f - p * 0.88f).coerceIn(0f, 1f)
+        val waveAlpha = (1f - p * 0.86f).coerceIn(0f, 1f)
 
-        // Outer electric pressure wave halo
+        // Outer heat/plasma pressure corona
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
                     Color.Transparent,
-                    electricBlue.copy(alpha = waveAlpha * 0.16f),
-                    electricGold.copy(alpha = waveAlpha * 0.26f),
-                    Color.White.copy(alpha = waveAlpha * 0.40f),
-                    electricBlue.copy(alpha = waveAlpha * 0.22f),
+                    palette.primary.copy(alpha = waveAlpha * 0.18f),
+                    fireOrange.copy(alpha = waveAlpha * 0.22f * powerBoost.coerceAtMost(1.5f)),
+                    Color.White.copy(alpha = waveAlpha * 0.42f),
+                    palette.secondary.copy(alpha = waveAlpha * 0.26f),
                     Color.Transparent
                 ),
                 center = origin,
-                radius = (leadRadius + 36.dp.toPx()).coerceAtLeast(12f)
+                radius = (leadRadius + 46.dp.toPx() * powerBoost).coerceAtLeast(12f)
             ),
-            radius = (leadRadius + 36.dp.toPx()).coerceAtLeast(12f),
+            radius = (leadRadius + 46.dp.toPx() * powerBoost).coerceAtLeast(12f),
             center = origin
         )
 
-        // Lead Cyan-White Plasma Shockwave Ring
+        // Lead Evolved-Color Lightning Shockwave Ring
         drawCircle(
-            color = electricBlue.copy(alpha = waveAlpha * 0.85f),
+            color = palette.primary.copy(alpha = waveAlpha * 0.90f),
             radius = leadRadius,
             center = origin,
-            style = Stroke(width = (5.2f * (1f - p * 0.45f)).dp.toPx())
+            style = Stroke(width = (5.4f * powerBoost * (1f - p * 0.42f)).dp.toPx())
         )
         drawCircle(
-            color = Color.White.copy(alpha = waveAlpha * 0.90f),
+            color = Color.White.copy(alpha = waveAlpha * 0.92f),
             radius = leadRadius,
             center = origin,
-            style = Stroke(width = (1.8f * (1f - p * 0.4f)).dp.toPx())
+            style = Stroke(width = (2.0f * powerBoost * (1f - p * 0.38f)).dp.toPx())
         )
 
         // Crackling Jagged Electric Arcs riding around the shockwave ring perimeter
-        for (seg in 0 until 8) {
-            val isBlueArc = seg % 2 == 0
+        val arcSegs = if (power >= 2.0f) 10 else 8
+        for (seg in 0 until arcSegs) {
+            val isPrimaryArc = seg % 2 == 0
             drawJaggedLightningArc(
                 center = origin,
                 radius = leadRadius,
-                startAngleDeg = p * 95f * (if (isBlueArc) 1f else -1f) + seg * 45f,
-                sweepAngleDeg = 32f,
+                startAngleDeg = p * 110f * (if (isPrimaryArc) 1f else -1f) + seg * (360f / arcSegs),
+                sweepAngleDeg = (360f / arcSegs) * 0.72f,
                 segments = 6,
-                jitterAmpPx = (8.5f * (1f - p * 0.35f)).dp.toPx(),
-                boltColor = if (isBlueArc) electricBlue else electricGold,
-                coreColor = if (isBlueArc) Color.White else paleGold,
-                strokePx = 1.9.dp.toPx(),
-                alpha = waveAlpha * 0.92f,
+                jitterAmpPx = (9.5f * powerBoost * (1f - p * 0.30f)).dp.toPx(),
+                boltColor = if (isPrimaryArc) palette.primary else palette.secondary,
+                coreColor = if (isPrimaryArc) Color.White else palette.core,
+                strokePx = (1.9f + (power - 1f) * 0.55f).dp.toPx(),
+                alpha = waveAlpha * 0.94f,
                 seed = tick * 19 + seg * 53,
-                addBranch = seg % 2 == 0
+                addBranch = seg % 2 == 0 || power >= 1.8f
             )
         }
 
-        // Trailing Royal Gold Second Shockwave Ring
-        if (p > 0.06f) {
-            val p2 = ((p - 0.06f) / 0.94f).coerceIn(0f, 1f)
-            val r2 = (p2 * maxWaveRadius * 0.94f).coerceAtLeast(4.dp.toPx())
-            val alpha2 = (1f - p2).coerceIn(0f, 1f) * 0.88f
+        // Trailing Blazing Fire & Plasma Ignition Wave (igniting apps & battery bar in its wake!)
+        if (p > 0.045f) {
+            val p2 = ((p - 0.045f) / 0.955f).coerceIn(0f, 1f)
+            val r2 = (p2 * maxWaveRadius * 0.93f).coerceAtLeast(4.dp.toPx())
+            val alpha2 = (1f - p2).coerceIn(0f, 1f) * 0.90f
             drawCircle(
-                color = electricGold.copy(alpha = alpha2),
+                color = palette.secondary.copy(alpha = alpha2),
                 radius = r2,
                 center = origin,
-                style = Stroke(width = (3.4f * (1f - p2 * 0.4f)).dp.toPx())
+                style = Stroke(width = (3.8f * powerBoost * (1f - p2 * 0.38f)).dp.toPx())
+            )
+            // Scorching fire-wake inner ring
+            val rFire = (r2 * 0.89f).coerceAtLeast(2.dp.toPx())
+            drawCircle(
+                brush = Brush.sweepGradient(
+                    colors = listOf(fireRed.copy(alpha = alpha2 * 0.75f), fireOrange.copy(alpha = alpha2 * 0.85f), fireGold.copy(alpha = alpha2 * 0.75f), fireRed.copy(alpha = alpha2 * 0.75f)),
+                    center = origin
+                ),
+                radius = rFire,
+                center = origin,
+                style = Stroke(width = (3.0f * powerBoost * (1f - p2 * 0.4f)).dp.toPx())
             )
         }
 
-        // 3. 14 Branched Radial Lightning Bolts radiating across the screen
-        if (p < 0.72f) {
-            val boltP = (p / 0.72f).coerceIn(0f, 1f)
-            val boltLen = (24.dp.toPx() + maxWaveRadius * 0.58f * (1f - (1f - boltP) * (1f - boltP)))
-            val boltAlpha = (1f - boltP).coerceIn(0f, 1f) * 0.94f
-            for (k in 0 until 14) {
-                val ang = (k * (360.0 / 14.0) + fxToken * 17.0) * PI / 180.0
+        // 3. Scaled Radial Branched Lightning Bolts radiating across the screen (14 -> 26 bolts!)
+        if (p < 0.78f) {
+            val boltP = (p / 0.78f).coerceIn(0f, 1f)
+            val boltLen = (26.dp.toPx() + maxWaveRadius * (0.58f + (power - 1f) * 0.14f) * (1f - (1f - boltP) * (1f - boltP)))
+            val boltAlpha = (1f - boltP).coerceIn(0f, 1f) * 0.96f
+            val boltCount = 14 + ((power - 1f) * 6f).toInt()
+            for (k in 0 until boltCount) {
+                val ang = (k * (360.0 / boltCount) + fxToken * 17.0) * PI / 180.0
                 val endPt = Offset(
                     ox + cos(ang).toFloat() * boltLen,
                     oy + sin(ang).toFloat() * boltLen
                 )
-                val isBlue = k % 2 == 0
+                val isPrimary = k % 2 == 0
                 drawBranchedSkyBolt(
                     start = origin,
                     end = endPt,
-                    boltColor = if (isBlue) electricBlue else electricGold,
-                    coreColor = if (isBlue) PneumaIce else paleGold,
-                    strokePx = if (k % 3 == 0) 2.2.dp.toPx() else 1.5.dp.toPx(),
-                    jitterAmpPx = 16.dp.toPx(),
+                    boltColor = if (isPrimary) palette.primary else palette.secondary,
+                    coreColor = if (isPrimary) Color.White else palette.core,
+                    strokePx = (if (k % 3 == 0) 2.4f else 1.7f).let { it * (1f + (power - 1f) * 0.25f) }.dp.toPx(),
+                    jitterAmpPx = (16f + (power - 1f) * 5f).dp.toPx(),
                     alpha = boltAlpha,
                     seed = tick * 17 + k * 79,
-                    spawnForks = k % 2 == 0
+                    spawnForks = k % 2 == 0 || power >= 1.6f
                 )
             }
         }
 
-        // 4. 32 High-Velocity Starlight & Electric Sparks blasted outward with the wavefront
+        // 4. High-Velocity Electric & Fiery Ember Sparks blasted outward with the wavefront
         val sparkAlpha = (1f - p).coerceIn(0f, 1f)
-        for (i in 0 until 32) {
-            val ang = (i * 11.25 + fxToken * 29.0) * PI / 180.0
-            val dist = (leadRadius * (0.45f + (i % 5) * 0.13f)).coerceAtLeast(10f)
+        val sparkCount = 32 + ((power - 1f) * 16f).toInt()
+        for (i in 0 until sparkCount) {
+            val ang = (i * (360.0 / sparkCount) + fxToken * 29.0) * PI / 180.0
+            val dist = (leadRadius * (0.42f + (i % 5) * 0.135f)).coerceAtLeast(10f)
             val sx = ox + cos(ang).toFloat() * dist
             val sy = oy + sin(ang).toFloat() * dist
-            val col = if (i % 2 == 0) electricBlue else electricGold
-            val r = (if (i % 3 == 0) 4.5.dp.toPx() else 2.8.dp.toPx()) * (1f - p * 0.45f)
-            drawCircle(color = col.copy(alpha = sparkAlpha * 0.45f), radius = r * 2.0f, center = Offset(sx, sy))
-            drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.92f), radius = r * 0.65f, center = Offset(sx, sy))
+            val col = when (i % 3) {
+                0 -> palette.primary
+                1 -> palette.secondary
+                else -> fireOrange
+            }
+            val r = (if (i % 3 == 0) 4.8.dp.toPx() else 3.0.dp.toPx()) * powerBoost.coerceAtMost(1.4f) * (1f - p * 0.42f)
+            drawCircle(color = col.copy(alpha = sparkAlpha * 0.50f), radius = r * 2.1f, center = Offset(sx, sy))
+            drawCircle(color = Color.White.copy(alpha = sparkAlpha * 0.94f), radius = r * 0.65f, center = Offset(sx, sy))
         }
     }
 }
@@ -1528,8 +1748,9 @@ private fun VirtualTrackpadOverlay(
     onHoldingChanged: (Boolean) -> Unit,
     onHideTrackpad: () -> Unit,
     onSkillChargeChanged: (Float) -> Unit,
-    onSkillMaxCharged: () -> Unit,
-    onReleaseShockwaveSkill: () -> Unit
+    onSkillChargingAudio: (Boolean, Float) -> Unit,
+    onSkillTierReached: (Int) -> Unit,
+    onReleaseShockwaveSkill: (Float) -> Unit
 ) {
     val density = LocalDensity.current
     val trackpadScope = rememberCoroutineScope()
@@ -1613,11 +1834,15 @@ private fun VirtualTrackpadOverlay(
             }
             onHoldingChanged(false)
             onSkillChargeChanged(0f)
+            onSkillChargingAudio(false, 0f)
         }
     }
 
+    val chargePalette = shockwavePaletteForCharge(skillCharge)
     val shapeLabel = when {
-        isSkillCharging && skillCharge >= 0.995f -> "MAX 100% ⚡ Release!"
+        isSkillCharging && skillCharge >= 2.95f -> "MAX 300% 🔥 Release!"
+        isSkillCharging && skillCharge >= 2.0f -> "INFERNO ${(skillCharge * 100).toInt()}% 🔥"
+        isSkillCharging && skillCharge >= 1.0f -> "OVERCHARGE ${(skillCharge * 100).toInt()}% ⚡"
         isSkillCharging -> "Charging ⚡ ${(skillCharge * 100).toInt()}%"
         isHoldingNow -> "Thunder Hold • Dragging"
         else -> when (cursorShape) {
@@ -2125,16 +2350,19 @@ private fun VirtualTrackpadOverlay(
                     Text("Left", style = MaterialTheme.typography.labelSmall, color = electricBlue, fontWeight = FontWeight.SemiBold)
                 }
 
-                // Thunder Shockwave Skill Button (Hold to 100% & Release!)
-                val isMaxReady = isSkillCharging && skillCharge >= 0.995f
+                // Thunder Shockwave Skill Button (Hold 0..100%..300% Overcharge & Release!)
+                val isSkillReady = isSkillCharging && skillCharge >= 0.995f
+                val isSupernovaMax = isSkillCharging && skillCharge >= 2.95f
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
                         .weight(1.30f)
                         .fillMaxHeight()
                         .graphicsLayer {
-                            if (isMaxReady) {
-                                val pulse = 1.0f + sin(padCycle * 0.65f) * 0.05f
+                            if (isSkillReady) {
+                                val speedMult = 0.65f + (skillCharge - 1f).coerceAtLeast(0f) * 0.45f
+                                val amp = 0.045f + (skillCharge - 1f).coerceAtLeast(0f) * 0.025f
+                                val pulse = 1.0f + sin(padCycle * speedMult) * amp
                                 scaleX = pulse
                                 scaleY = pulse
                             } else if (isSkillCharging) {
@@ -2145,10 +2373,10 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(Color(0xFF09162D).copy(alpha = 0.95f))
                         .border(
-                            width = if (isMaxReady) 1.6.dp else 1.dp,
+                            width = if (isSkillReady) 1.7.dp else 1.dp,
                             brush = Brush.horizontalGradient(
-                                colors = if (isMaxReady) {
-                                    listOf(electricGold, Color.White, electricGold)
+                                colors = if (isSkillCharging) {
+                                    listOf(chargePalette.primary, chargePalette.core, chargePalette.secondary)
                                 } else {
                                     listOf(electricBlue, electricGold)
                                 }
@@ -2161,19 +2389,31 @@ private fun VirtualTrackpadOverlay(
                                 isSkillCharging = true
                                 skillCharge = 0f
                                 onSkillChargeChanged(0f)
+                                onSkillChargingAudio(true, 0f)
                                 val startMs = SystemClock.uptimeMillis()
-                                var readyFired = false
+                                var highestTier = 0
                                 val job = trackpadScope.launch {
                                     while (true) {
                                         val elapsed = (SystemClock.uptimeMillis() - startMs).toFloat()
-                                        val p = (elapsed / 1150f).coerceIn(0f, 1f)
+                                        // 0..950ms -> 0..1.0 (100%); 950..3150ms -> 1.0..3.0 (300% Overcharge!)
+                                        val p = if (elapsed <= 950f) {
+                                            (elapsed / 950f).coerceIn(0f, 1f)
+                                        } else {
+                                            (1f + (elapsed - 950f) / 1100f).coerceIn(1f, 3.0f)
+                                        }
                                         skillCharge = p
                                         onSkillChargeChanged(p)
-                                        if (p >= 1f && !readyFired) {
-                                            readyFired = true
-                                            onSkillMaxCharged()
+                                        onSkillChargingAudio(true, p)
+                                        if (p >= 1.0f && highestTier < 1) {
+                                            highestTier = 1
+                                            onSkillTierReached(1)
+                                        } else if (p >= 2.0f && highestTier < 2) {
+                                            highestTier = 2
+                                            onSkillTierReached(2)
+                                        } else if (p >= 2.98f && highestTier < 3) {
+                                            highestTier = 3
+                                            onSkillTierReached(3)
                                         }
-                                        if (p >= 1f) break
                                         delay(16L)
                                     }
                                 }
@@ -2183,32 +2423,39 @@ private fun VirtualTrackpadOverlay(
                                     } while (event.changes.any { it.pressed })
                                 } finally {
                                     job.cancel()
+                                    onSkillChargingAudio(false, 0f)
                                     val finalCharge = skillCharge
                                     isSkillCharging = false
                                     skillCharge = 0f
                                     onSkillChargeChanged(0f)
                                     if (finalCharge >= 0.995f) {
-                                        onReleaseShockwaveSkill()
+                                        onReleaseShockwaveSkill(finalCharge.coerceIn(1f, 3.0f))
                                     }
                                 }
                             }
                         }
                         .testTag("trackpad_skill_button")
                 ) {
-                    // Live Electric Charge Fill Bar
+                    // Live Electric & Overcharge Progress Fill Bar
                     if (isSkillCharging && skillCharge > 0f) {
+                        val barFraction = if (skillCharge <= 1f) {
+                            skillCharge.coerceIn(0.05f, 1f)
+                        } else {
+                            // Fill whole bar & surge across overcharge tiers
+                            1f
+                        }
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(skillCharge.coerceIn(0.05f, 1f))
+                                .fillMaxWidth(barFraction)
                                 .align(Alignment.CenterStart)
                                 .background(
                                     Brush.horizontalGradient(
-                                        colors = if (isMaxReady) {
-                                            listOf(electricBlue.copy(alpha = 0.72f), electricGold.copy(alpha = 0.88f), Color.White.copy(alpha = 0.65f))
-                                        } else {
-                                            listOf(electricBlue.copy(alpha = 0.48f), electricGold.copy(alpha = 0.56f))
-                                        }
+                                        colors = listOf(
+                                            chargePalette.primary.copy(alpha = if (isSkillReady) 0.78f else 0.50f),
+                                            chargePalette.secondary.copy(alpha = if (isSkillReady) 0.88f else 0.58f),
+                                            chargePalette.core.copy(alpha = if (isSupernovaMax) 0.78f else 0.42f)
+                                        )
                                     )
                                 )
                         )
@@ -2220,18 +2467,18 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Bolt,
                             contentDescription = "Thunder Shockwave Skill",
-                            tint = if (isMaxReady) Color.White else if (isSkillCharging) electricGold else electricBlue,
+                            tint = if (isSkillCharging) chargePalette.core else electricBlue,
                             modifier = Modifier.size(13.dp)
                         )
                         Text(
                             text = when {
-                                isMaxReady -> "100%!"
+                                isSupernovaMax -> "MAX!"
                                 isSkillCharging -> "${(skillCharge * 100).toInt()}%"
                                 else -> "Skill"
                             },
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
-                            color = if (isMaxReady) Color.White else if (isSkillCharging) paleGold else electricGold,
+                            color = if (isSkillCharging) Color.White else electricGold,
                             maxLines = 1
                         )
                     }
@@ -2369,9 +2616,13 @@ private fun VirtualTrackpadOverlay(
                         val jy = if (s == 0 || s == segs) 0f else lightningJitter(tick * 19 + arcIdx * 37 + s * 23) * 3.0.dp.toPx() * env
                         if (s == 0) path.moveTo(pt.x + jx, pt.y + jy) else path.lineTo(pt.x + jx, pt.y + jy)
                     }
-                    val boltColor = if (isBlue) electricBlue else electricGold
-                    val coreColor = if (isBlue) PneumaIce else paleGold
-                    val alpha = (0.72f + if (isHoldingNow) 0.24f else 0f) * padPulse
+                    val boltColor = if (isSkillCharging) {
+                        if (isBlue) chargePalette.primary else chargePalette.secondary
+                    } else {
+                        if (isBlue) electricBlue else electricGold
+                    }
+                    val coreColor = if (isSkillCharging) chargePalette.core else if (isBlue) PneumaIce else paleGold
+                    val alpha = (0.72f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.30f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = boltColor.copy(alpha = alpha * 0.92f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = coreColor.copy(alpha = alpha * 0.95f), style = Stroke(width = 0.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
@@ -2827,22 +3078,29 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 1. Twin Intertwined Blue & Gold Lightning Aura (always wraps the cursor across all shapes!)
+        // 1. Twin Intertwined Lightning Aura (shifts color smoothly while holding Thunder Skill!)
         if (animationsEnabled && cursorAnimAlpha > 0.02f) {
+            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge) else null
+            val auraPrimary = activeChargePalette?.primary ?: electricBlue
+            val auraSecondary = activeChargePalette?.secondary ?: electricGold
+            val auraCore1 = activeChargePalette?.core ?: PneumaIce
+            val auraCore2 = activeChargePalette?.core ?: paleGold
+
             val baseAuraRadius = when {
+                skillCharge > 0.01f -> 15.5.dp.toPx() + skillCharge.coerceAtMost(3f) * 3.0.dp.toPx()
                 isHolding -> 18.5.dp.toPx()
                 isHoverInteractive -> 16.5.dp.toPx()
                 else -> 14.5.dp.toPx()
             }
             val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.5.dp.toPx())) * cursorAnimScale
-            val auraIntensity = (if (isHolding) 1.0f else if (isHoverInteractive) 0.92f else (0.76f + moveEnergy * 0.24f)) * cursorAnimAlpha
+            val auraIntensity = (if (isHolding || skillCharge > 0.01f) 1.0f else if (isHoverInteractive) 0.92f else (0.76f + moveEnergy * 0.24f)) * cursorAnimAlpha
 
-            // Soft Blue-Gold plasma atmospheric halo
+            // Soft plasma atmospheric halo
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        electricBlue.copy(alpha = 0.22f * auraIntensity),
-                        electricGold.copy(alpha = 0.14f * auraIntensity),
+                        auraPrimary.copy(alpha = 0.24f * auraIntensity),
+                        auraSecondary.copy(alpha = 0.16f * auraIntensity),
                         Color.Transparent
                     ),
                     center = auraCenter,
@@ -2852,21 +3110,21 @@ private fun PcCursorOverlay(
                 center = auraCenter
             )
 
-            // Subtle energy containment rings (Blue + Gold)
+            // Subtle energy containment rings
             drawCircle(
-                color = electricBlue.copy(alpha = (0.20f + moveEnergy * 0.16f) * cursorAnimAlpha),
+                color = auraPrimary.copy(alpha = (0.20f + moveEnergy * 0.16f) * cursorAnimAlpha),
                 radius = dynamicRadius * 0.92f,
                 center = auraCenter,
                 style = Stroke(width = 0.9.dp.toPx())
             )
             drawCircle(
-                color = electricGold.copy(alpha = (0.18f + moveEnergy * 0.14f) * cursorAnimAlpha),
+                color = auraSecondary.copy(alpha = (0.18f + moveEnergy * 0.14f) * cursorAnimAlpha),
                 radius = dynamicRadius * 1.05f,
                 center = auraCenter,
                 style = Stroke(width = 0.85.dp.toPx())
             )
 
-            // 3 Electric Blue Lightning Arcs orbiting clockwise around the cursor
+            // 3 Primary Lightning Arcs orbiting clockwise around the cursor
             for (b in 0 until 3) {
                 val arcSeed = boltTick * 19 + b * 137
                 drawJaggedLightningArc(
@@ -2875,17 +3133,17 @@ private fun PcCursorOverlay(
                     startAngleDeg = auraRotation + b * 120f + cursorAnimTwistDeg,
                     sweepAngleDeg = 64f + moveEnergy * 18f,
                     segments = 7,
-                    jitterAmpPx = (2.8f + moveEnergy * 1.8f + if (isHolding) 1.2f else 0f) * density,
-                    boltColor = electricBlue,
-                    coreColor = PneumaIce,
-                    strokePx = (1.35f + moveEnergy * 0.35f) * density,
+                    jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
+                    boltColor = auraPrimary,
+                    coreColor = auraCore1,
+                    strokePx = (1.35f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity,
                     seed = arcSeed,
-                    addBranch = b == 0 || isHoverInteractive || moveEnergy > 0.35f
+                    addBranch = b == 0 || isHoverInteractive || moveEnergy > 0.35f || skillCharge > 0.5f
                 )
             }
 
-            // 3 Electric Gold Lightning Arcs orbiting counter-clockwise, interwoven with the Blue arcs
+            // 3 Secondary Lightning Arcs orbiting counter-clockwise, interwoven with primary arcs
             for (g in 0 until 3) {
                 val arcSeed = boltTick * 23 + g * 193 + 500
                 drawJaggedLightningArc(
@@ -2894,13 +3152,13 @@ private fun PcCursorOverlay(
                     startAngleDeg = counterRotation + g * 120f + 42f - cursorAnimTwistDeg,
                     sweepAngleDeg = 58f + moveEnergy * 18f,
                     segments = 7,
-                    jitterAmpPx = (2.8f + moveEnergy * 1.8f + if (isHolding) 1.2f else 0f) * density,
-                    boltColor = electricGold,
-                    coreColor = paleGold,
-                    strokePx = (1.30f + moveEnergy * 0.35f) * density,
+                    jitterAmpPx = (2.8f + moveEnergy * 1.8f + skillCharge * 1.1f + if (isHolding) 1.2f else 0f) * density,
+                    boltColor = auraSecondary,
+                    coreColor = auraCore2,
+                    strokePx = (1.30f + moveEnergy * 0.35f + skillCharge * 0.25f) * density,
                     alpha = auraIntensity * 0.96f,
                     seed = arcSeed,
-                    addBranch = g == 1 || isHolding || moveEnergy > 0.45f
+                    addBranch = g == 1 || isHolding || moveEnergy > 0.45f || skillCharge > 0.5f
                 )
             }
 
@@ -3020,30 +3278,33 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 4. Interactive Hover / Holding Charge Ring & Thunder Skill Charge Vortex (0%..100%)
+        // 4. Interactive Hover / Holding Charge Ring & Thunder Skill Overcharge Vortex (0%..300%)
         if (skillCharge > 0.01f && cursorAnimAlpha > 0.02f) {
-            val isMaxCharge = skillCharge >= 0.995f
-            val chargeRadius = (26.dp.toPx() - skillCharge * 6.dp.toPx()) * cursorAnimScale
-            val spinBoost = lightningCycle * (16f + skillCharge * 24f)
+            val chargePalette = shockwavePaletteForCharge(skillCharge)
+            val isReady = skillCharge >= 0.995f
+            val overchargeFraction = (skillCharge - 1f).coerceIn(0f, 2f)
+            val chargeRadius = (26.dp.toPx() - skillCharge.coerceAtMost(1f) * 5.dp.toPx() + overchargeFraction * 3.5.dp.toPx()) * cursorAnimScale
+            val spinBoost = lightningCycle * (16f + skillCharge * 18f)
 
-            // Outer gathering plasma glow
+            // Outer gathering plasma glow shifting colors with hold time!
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        (if (isMaxCharge) Color.White else electricGold).copy(alpha = 0.34f * skillCharge),
-                        electricBlue.copy(alpha = 0.24f * skillCharge),
+                        chargePalette.core.copy(alpha = (0.32f + overchargeFraction * 0.16f).coerceAtMost(0.65f)),
+                        chargePalette.primary.copy(alpha = (0.26f + overchargeFraction * 0.14f).coerceAtMost(0.55f)),
+                        chargePalette.secondary.copy(alpha = 0.22f * skillCharge.coerceAtMost(1.5f)),
                         Color.Transparent
                     ),
                     center = auraCenter,
-                    radius = chargeRadius * 1.9f
+                    radius = chargeRadius * (1.85f + overchargeFraction * 0.25f)
                 ),
-                radius = chargeRadius * 1.9f,
+                radius = chargeRadius * (1.85f + overchargeFraction * 0.25f),
                 center = auraCenter
             )
 
-            // Circular charge progress meter ring (Electric Blue -> Radiant Gold -> White-Gold at 100%)
+            // Base circular charge meter track
             drawArc(
-                color = electricBlue.copy(alpha = 0.25f),
+                color = chargePalette.primary.copy(alpha = 0.28f),
                 startAngle = -90f,
                 sweepAngle = 360f,
                 useCenter = false,
@@ -3051,10 +3312,10 @@ private fun PcCursorOverlay(
                 size = Size(chargeRadius * 2f, chargeRadius * 2f),
                 style = Stroke(width = 2.4.dp.toPx())
             )
+            // First 100% progress sweep
             drawArc(
                 brush = Brush.sweepGradient(
-                    colors = if (isMaxCharge) listOf(Color.White, electricGold, electricBlue, Color.White)
-                    else listOf(electricBlue, electricGold, electricBlue),
+                    colors = listOf(chargePalette.primary, chargePalette.secondary, chargePalette.core, chargePalette.primary),
                     center = auraCenter
                 ),
                 startAngle = -90f,
@@ -3062,39 +3323,60 @@ private fun PcCursorOverlay(
                 useCenter = false,
                 topLeft = Offset(auraCenter.x - chargeRadius, auraCenter.y - chargeRadius),
                 size = Size(chargeRadius * 2f, chargeRadius * 2f),
-                style = Stroke(width = (2.4f + skillCharge * 1.6f).dp.toPx(), cap = StrokeCap.Round)
+                style = Stroke(width = (2.4f + skillCharge.coerceAtMost(2.5f) * 1.1f).dp.toPx(), cap = StrokeCap.Round)
             )
+            // Outer Overcharge ring (100% -> 300%)
+            if (isReady && overchargeFraction > 0.02f) {
+                val outerR = chargeRadius + 5.5.dp.toPx()
+                drawArc(
+                    brush = Brush.sweepGradient(
+                        colors = listOf(chargePalette.secondary, Color.White, chargePalette.primary, chargePalette.secondary),
+                        center = auraCenter
+                    ),
+                    startAngle = -90f + spinBoost * 0.25f,
+                    sweepAngle = 360f * (overchargeFraction / 2f).coerceIn(0.05f, 1f),
+                    useCenter = false,
+                    topLeft = Offset(auraCenter.x - outerR, auraCenter.y - outerR),
+                    size = Size(outerR * 2f, outerR * 2f),
+                    style = Stroke(width = (2.2f + overchargeFraction * 0.9f).dp.toPx(), cap = StrokeCap.Round)
+                )
+            }
 
-            // Accelerating lightning arcs gathering inward as charge climbs toward 100%
-            val gatherCount = if (isMaxCharge) 5 else 3
+            // Accelerating lightning arcs gathering inward in current charge color
+            val gatherCount = when {
+                skillCharge >= 2.2f -> 7
+                isReady -> 5
+                else -> 3
+            }
             for (c in 0 until gatherCount) {
-                val isBlue = c % 2 == 0
+                val isPrimary = c % 2 == 0
                 drawJaggedLightningArc(
                     center = auraCenter,
-                    radius = chargeRadius * (1.12f + (c % 2) * 0.16f),
-                    startAngleDeg = spinBoost * (if (isBlue) 1f else -1f) + c * (360f / gatherCount),
-                    sweepAngleDeg = 72f + skillCharge * 25f,
+                    radius = chargeRadius * (1.14f + (c % 2) * 0.18f),
+                    startAngleDeg = spinBoost * (if (isPrimary) 1f else -1f) + c * (360f / gatherCount),
+                    sweepAngleDeg = 70f + skillCharge.coerceAtMost(2.5f) * 18f,
                     segments = 7,
-                    jitterAmpPx = (2.5f + skillCharge * 3.8f).dp.toPx(),
-                    boltColor = if (isBlue) electricBlue else electricGold,
-                    coreColor = if (isMaxCharge) Color.White else if (isBlue) PneumaIce else paleGold,
-                    strokePx = (1.3f + skillCharge * 0.9f).dp.toPx(),
-                    alpha = 0.85f + skillCharge * 0.15f,
+                    jitterAmpPx = (2.5f + skillCharge * 2.4f).dp.toPx(),
+                    boltColor = if (isPrimary) chargePalette.primary else chargePalette.secondary,
+                    coreColor = if (isReady) Color.White else chargePalette.core,
+                    strokePx = (1.35f + skillCharge * 0.55f).dp.toPx(),
+                    alpha = (0.85f + skillCharge * 0.08f).coerceAtMost(1f),
                     seed = boltTick * 29 + c * 97,
                     addBranch = true
                 )
             }
 
-            // Converging inward electric sparks sucked into the cursor
-            for (s in 0 until 6) {
-                val phase = ((lightningCycle * 0.045f + s / 6f) % 1f)
-                val dist = chargeRadius * 1.85f * (1f - phase)
-                val ang = (s * 60.0 + spinBoost * 0.25) * PI / 180.0
+            // Converging inward plasma sparks sucked into the cursor
+            val sparkPullCount = if (isReady) 10 else 6
+            for (s in 0 until sparkPullCount) {
+                val phase = ((lightningCycle * (0.045f + overchargeFraction * 0.02f) + s / sparkPullCount.toFloat()) % 1f)
+                val dist = chargeRadius * (1.90f + overchargeFraction * 0.35f) * (1f - phase)
+                val ang = (s * (360.0 / sparkPullCount) + spinBoost * 0.25) * PI / 180.0
                 val sx = auraCenter.x + cos(ang).toFloat() * dist
                 val sy = auraCenter.y + sin(ang).toFloat() * dist
                 drawCircle(
-                    color = (if (s % 2 == 0) electricBlue else electricGold).copy(alpha = (1f - phase * 0.3f) * skillCharge),
-                    radius = (2.2f * (1f - phase * 0.4f)).dp.toPx(),
+                    color = (if (s % 2 == 0) chargePalette.primary else chargePalette.secondary).copy(alpha = (1f - phase * 0.25f) * skillCharge.coerceAtMost(1.3f).coerceAtMost(1f)),
+                    radius = (2.4f * (1f - phase * 0.38f)).dp.toPx(),
                     center = Offset(sx, sy)
                 )
             }

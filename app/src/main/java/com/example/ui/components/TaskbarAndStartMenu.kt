@@ -374,17 +374,17 @@ fun Windows11Taskbar(
                 }
             }
 
-            // Quick Settings Pill (Wifi, Volume, Battery - each reacts individually to the shockwave!)
+            // Quick Settings Pill (Wifi, Volume, Battery - unclipped so battery flames flicker freely!)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .height(36.dp)
                     .thunderShockwaveReactive(intensity = 0.42f, cornerRadiusDp = 8.dp)
-                    .clip(RoundedCornerShape(8.dp))
                     .background(
-                        if (uiState.isQuickSettingsOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
-                        else Color.Transparent
+                        color = if (uiState.isQuickSettingsOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
+                        else Color.Transparent,
+                        shape = RoundedCornerShape(8.dp)
                     )
                     .clickable(onClick = onQuickSettingsClick)
                     .padding(horizontal = 6.dp)
@@ -419,7 +419,7 @@ fun Windows11Taskbar(
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
-                        .thunderShockwaveReactive(intensity = 1.12f, cornerRadiusDp = 6.dp)
+                        .thunderShockwaveReactive(intensity = 1.25f, cornerRadiusDp = 6.dp, isBatteryBar = true)
                         .padding(horizontal = 3.dp, vertical = 2.dp)
                 ) {
                     Icon(
