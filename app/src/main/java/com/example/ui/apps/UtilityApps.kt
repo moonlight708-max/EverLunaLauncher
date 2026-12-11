@@ -1,7 +1,13 @@
 package com.example.ui.apps
 
 import android.annotation.SuppressLint
+import android.view.View
+import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
+import android.webkit.WebResourceRequest
+import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.compose.foundation.background
@@ -22,6 +28,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
@@ -33,9 +40,13 @@ import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.DesktopWindows
+import androidx.compose.material.icons.rounded.Home
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.OpenInNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.RestoreFromTrash
 import androidx.compose.material.icons.rounded.Save
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
@@ -44,10 +55,12 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.material3.ButtonDefaults.buttonColors
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -607,148 +620,417 @@ fun TaskManagerApp(
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun BrowserApp() {
-    var urlInput by remember { mutableStateOf("https://en.wikipedia.org") }
+fun BrowserApp(
+    onOpenInExternalChrome: (String) -> Unit = {}
+) {
+    var urlInput by remember { mutableStateOf("") }
+    var currentLoadedUrl by remember { mutableStateOf("chrome://newtab") }
+    var isHomeTab by remember { mutableStateOf(true) }
     var desktopMode by remember { mutableStateOf(true) }
     var progress by remember { mutableIntStateOf(100) }
+    var pageError by remember { mutableStateOf<String?>(null) }
     var webViewRef by remember { mutableStateOf<WebView?>(null) }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            runCatching {
+                webViewRef?.stopLoading()
+                webViewRef?.destroy()
+            }
+        }
+    }
 
     fun loadUrl(raw: String) {
         val cleaned = raw.trim()
+        if (cleaned.isEmpty() || cleaned == "chrome://newtab") {
+            isHomeTab = true
+            pageError = null
+            urlInput = ""
+            currentLoadedUrl = "chrome://newtab"
+            return
+        }
         val url = when {
             cleaned.startsWith("http://") || cleaned.startsWith("https://") -> cleaned
             cleaned.contains(".") && !cleaned.contains(" ") -> "https://$cleaned"
             else -> "https://www.google.com/search?q=${android.net.Uri.encode(cleaned)}"
         }
+        isHomeTab = false
+        pageError = null
         urlInput = url
+        currentLoadedUrl = url
         webViewRef?.loadUrl(url)
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(AbyssalMidnight)) {
-        // Navigation Bar
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF202124))) {
+        // Chrome Top Tab Strip
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(Color(0xFF17181B))
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
+                    .background(Color(0xFF292A2D))
+                    .padding(horizontal = 12.dp, vertical = 5.dp)
+            ) {
+                com.example.ui.components.ChromeEmblemIcon(size = 15.dp)
+                Spacer(modifier = Modifier.width(6.dp))
+                Text(
+                    text = if (isHomeTab) "New Tab — Chrome" else currentLoadedUrl.removePrefix("https://").removePrefix("http://").take(28),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFFE8EAED),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xFF1A73E8).copy(alpha = 0.22f))
+                    .border(1.dp, Color(0xFF8AB4F8).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .clickable {
+                        onOpenInExternalChrome(if (isHomeTab) "https://www.google.com" else currentLoadedUrl)
+                    }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+            ) {
+                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open Chrome App", tint = Color(0xFF8AB4F8), modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Open Real Chrome", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8AB4F8))
+            }
+        }
+
+        // Chrome Omnibox Navigation Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(FontaineNavy)
+                .background(Color(0xFF292A2D))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
-            IconButton(onClick = { webViewRef?.goBack() }, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = TextPrimary, modifier = Modifier.size(16.dp))
+            IconButton(
+                onClick = {
+                    val wv = webViewRef
+                    if (wv != null && wv.canGoBack() && !isHomeTab) {
+                        wv.goBack()
+                    } else {
+                        isHomeTab = true
+                        urlInput = ""
+                        pageError = null
+                    }
+                },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Back", tint = Color(0xFFE8EAED), modifier = Modifier.size(16.dp))
             }
             IconButton(onClick = { webViewRef?.goForward() }, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Forward", tint = TextPrimary, modifier = Modifier.size(16.dp))
+                Icon(Icons.AutoMirrored.Rounded.ArrowForward, contentDescription = "Forward", tint = Color(0xFFE8EAED), modifier = Modifier.size(16.dp))
             }
-            IconButton(onClick = { webViewRef?.reload() }, modifier = Modifier.size(30.dp)) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = HydroCyan, modifier = Modifier.size(16.dp))
+            IconButton(
+                onClick = {
+                    if (isHomeTab) loadUrl("https://www.google.com") else {
+                        pageError = null
+                        webViewRef?.reload()
+                    }
+                },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Rounded.Refresh, contentDescription = "Reload", tint = Color(0xFF8AB4F8), modifier = Modifier.size(16.dp))
             }
+            IconButton(
+                onClick = { loadUrl("chrome://newtab") },
+                modifier = Modifier.size(30.dp)
+            ) {
+                Icon(Icons.Rounded.Home, contentDescription = "Home", tint = Color(0xFFE8EAED), modifier = Modifier.size(16.dp))
+            }
+
+            // Omnibox URL input
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .weight(1f)
                     .height(32.dp)
                     .clip(RoundedCornerShape(16.dp))
-                    .background(AbyssalMidnight)
-                    .border(1.dp, HydroCardBorder, RoundedCornerShape(16.dp))
+                    .background(Color(0xFF202124))
+                    .border(1.dp, Color(0xFF3C4043), RoundedCornerShape(16.dp))
                     .padding(horizontal = 12.dp)
             ) {
+                Icon(Icons.Rounded.Lock, contentDescription = null, tint = Color(0xFF9AA0A6), modifier = Modifier.size(13.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 BasicTextField(
                     value = urlInput,
                     onValueChange = { urlInput = it },
                     singleLine = true,
-                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = TextPrimary),
-                    cursorBrush = SolidColor(HydroCyan),
+                    textStyle = MaterialTheme.typography.bodyMedium.copy(color = Color(0xFFE8EAED)),
+                    cursorBrush = SolidColor(Color(0xFF8AB4F8)),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Go),
                     keyboardActions = KeyboardActions(onGo = { loadUrl(urlInput) }),
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier.fillMaxWidth(),
+                    decorationBox = { inner ->
+                        if (urlInput.isEmpty()) {
+                            Text("Search Google or type a URL", style = MaterialTheme.typography.labelMedium, color = Color(0xFF9AA0A6))
+                        }
+                        inner()
+                    }
                 )
             }
+
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(if (desktopMode) HydroCyan.copy(alpha = 0.22f) else HydroSurfaceElevated)
-                    .border(1.dp, if (desktopMode) HydroCyan else HydroCardBorder, RoundedCornerShape(8.dp))
+                    .background(if (desktopMode) Color(0xFF8AB4F8).copy(alpha = 0.2f) else Color(0xFF35363A))
+                    .border(1.dp, if (desktopMode) Color(0xFF8AB4F8) else Color(0xFF5F6368), RoundedCornerShape(8.dp))
                     .clickable {
                         desktopMode = !desktopMode
                         webViewRef?.settings?.userAgentString = if (desktopMode) {
                             "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
                         } else null
-                        webViewRef?.reload()
+                        if (!isHomeTab) webViewRef?.reload()
                     }
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Icons.Rounded.DesktopWindows, contentDescription = null, tint = if (desktopMode) HydroCyan else TextSecondary, modifier = Modifier.size(14.dp))
+                    Icon(Icons.Rounded.DesktopWindows, contentDescription = null, tint = if (desktopMode) Color(0xFF8AB4F8) else Color(0xFF9AA0A6), modifier = Modifier.size(14.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Desktop UA", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
+                    Text(if (desktopMode) "PC Site" else "Mobile", style = MaterialTheme.typography.labelSmall, color = Color(0xFFE8EAED))
                 }
             }
         }
 
-        // Quick Bookmarks Strip
+        // Chrome Bookmarks Strip
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(HydroGlassDark.copy(alpha = 0.8f))
+                .background(Color(0xFF292A2D))
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             listOf(
-                "Wikipedia" to "https://en.wikipedia.org",
                 "Google" to "https://www.google.com",
+                "YouTube" to "https://www.youtube.com",
                 "GitHub" to "https://github.com",
-                "YouTube" to "https://www.youtube.com"
+                "Wikipedia" to "https://en.wikipedia.org",
+                "Translator" to "https://translate.google.com"
             ).forEach { (name, link) ->
                 Text(
                     text = name,
                     style = MaterialTheme.typography.labelSmall,
-                    color = PneumaIce,
+                    color = Color(0xFFE8EAED),
                     modifier = Modifier
                         .clip(RoundedCornerShape(6.dp))
-                        .background(HydroSurfaceElevated.copy(alpha = 0.7f))
+                        .background(Color(0xFF35363A))
                         .clickable { loadUrl(link) }
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 )
             }
         }
 
-        if (progress in 1..99) {
+        if (!isHomeTab && progress in 1..99) {
             LinearProgressIndicator(
                 progress = { progress / 100f },
-                color = HydroCyan,
-                trackColor = AbyssalMidnight,
+                color = Color(0xFF8AB4F8),
+                trackColor = Color(0xFF202124),
                 modifier = Modifier.fillMaxWidth().height(2.dp)
             )
         }
 
-        AndroidView(
-            factory = { ctx ->
-                WebView(ctx).apply {
-                    settings.javaScriptEnabled = true
-                    settings.domStorageEnabled = true
-                    settings.useWideViewPort = true
-                    settings.loadWithOverviewMode = true
-                    settings.builtInZoomControls = true
-                    settings.displayZoomControls = false
-                    settings.userAgentString =
-                        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
-                    webViewClient = object : WebViewClient() {
-                        override fun onPageFinished(view: WebView?, url: String?) {
-                            if (url != null) urlInput = url
+        // Content Area: Chrome New Tab Page OR Live Software-Backed WebView (fixes black WebView screen inside scaled Compose window)
+        Box(modifier = Modifier.weight(1f).fillMaxWidth().background(Color.White)) {
+            AndroidView(
+                factory = { ctx ->
+                    WebView(ctx).apply {
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
+                        setBackgroundColor(android.graphics.Color.WHITE)
+                        // Use software layer to avoid blank/black WebView surface inside virtual-scaled clipped Compose windows
+                        setLayerType(View.LAYER_TYPE_SOFTWARE, null)
+                        CookieManager.getInstance().setAcceptCookie(true)
+                        CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+                        settings.javaScriptEnabled = true
+                        settings.domStorageEnabled = true
+                        settings.databaseEnabled = true
+                        settings.useWideViewPort = true
+                        settings.loadWithOverviewMode = true
+                        settings.builtInZoomControls = true
+                        settings.displayZoomControls = false
+                        settings.mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                        settings.userAgentString =
+                            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
+                        webViewClient = object : WebViewClient() {
+                            override fun onPageFinished(view: WebView?, url: String?) {
+                                if (url != null && url != "about:blank") {
+                                    urlInput = url
+                                    currentLoadedUrl = url
+                                }
+                            }
+
+                            override fun onReceivedError(
+                                view: WebView?,
+                                request: WebResourceRequest?,
+                                error: WebResourceError?
+                            ) {
+                                if (request?.isForMainFrame == true) {
+                                    pageError = error?.description?.toString() ?: "Unable to connect to page"
+                                }
+                            }
+                        }
+                        webChromeClient = object : WebChromeClient() {
+                            override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                                progress = newProgress
+                            }
                         }
                     }
-                    webChromeClient = object : WebChromeClient() {
-                        override fun onProgressChanged(view: WebView?, newProgress: Int) {
-                            progress = newProgress
-                        }
+                },
+                update = { webViewRef = it },
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (isHomeTab) {
+                ChromeNewTabScreen(
+                    onSearchOrUrl = { loadUrl(it) },
+                    onOpenExternalChrome = { onOpenInExternalChrome("https://www.google.com") }
+                )
+            } else if (pageError != null) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = Modifier.fillMaxSize().background(Color(0xFF202124)).padding(24.dp)
+                ) {
+                    com.example.ui.components.ChromeEmblemIcon(size = 44.dp)
+                    Spacer(modifier = Modifier.height(12.dp))
+                    Text("Page could not be loaded in embedded view", style = MaterialTheme.typography.titleMedium, color = Color(0xFFE8EAED))
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(pageError.orEmpty(), style = MaterialTheme.typography.bodyMedium, color = Color(0xFF9AA0A6))
+                    Spacer(modifier = Modifier.height(14.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { loadUrl(currentLoadedUrl) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF8AB4F8), contentColor = Color(0xFF202124))
+                        ) { Text("Retry") }
+                        Button(
+                            onClick = { onOpenInExternalChrome(currentLoadedUrl) },
+                            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF35363A), contentColor = Color(0xFFE8EAED))
+                        ) { Text("Open in Real Chrome") }
                     }
-                    loadUrl(urlInput)
                 }
-            },
-            update = { webViewRef = it },
-            modifier = Modifier.weight(1f).fillMaxWidth()
-        )
+            }
+        }
+    }
+}
+
+@Composable
+private fun ChromeNewTabScreen(
+    onSearchOrUrl: (String) -> Unit,
+    onOpenExternalChrome: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color(0xFF202124))
+            .padding(24.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            com.example.ui.components.ChromeEmblemIcon(size = 40.dp)
+            Text("Google Chrome", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.SemiBold, color = Color(0xFFE8EAED))
+        }
+        Spacer(modifier = Modifier.height(18.dp))
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .width(440.dp)
+                .height(42.dp)
+                .clip(RoundedCornerShape(21.dp))
+                .background(Color(0xFF303134))
+                .border(1.dp, Color(0xFF5F6368), RoundedCornerShape(21.dp))
+                .padding(horizontal = 16.dp)
+        ) {
+            Icon(Icons.Rounded.Search, contentDescription = null, tint = Color(0xFF9AA0A6), modifier = Modifier.size(18.dp))
+            Spacer(modifier = Modifier.width(10.dp))
+            BasicTextField(
+                value = query,
+                onValueChange = { query = it },
+                singleLine = true,
+                textStyle = MaterialTheme.typography.bodyLarge.copy(color = Color(0xFFE8EAED)),
+                cursorBrush = SolidColor(Color(0xFF8AB4F8)),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = {
+                    if (query.isNotBlank()) onSearchOrUrl(query)
+                }),
+                modifier = Modifier.weight(1f),
+                decorationBox = { inner ->
+                    if (query.isEmpty()) {
+                        Text("Search Google or type a URL...", color = Color(0xFF9AA0A6), style = MaterialTheme.typography.bodyMedium)
+                    }
+                    inner()
+                }
+            )
+            if (query.isNotBlank()) {
+                Text(
+                    text = "Go",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = Color(0xFF8AB4F8),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSearchOrUrl(query) }
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(20.dp))
+
+        Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            listOf(
+                Triple("Google", "G", Color(0xFF4285F4)) to "https://www.google.com",
+                Triple("YouTube", "YT", Color(0xFFEA4335)) to "https://www.youtube.com",
+                Triple("GitHub", "GH", Color(0xFF9AA0A6)) to "https://github.com",
+                Triple("Wikipedia", "W", Color(0xFF34A853)) to "https://en.wikipedia.org"
+            ).forEach { (meta, url) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .width(74.dp)
+                        .clip(RoundedCornerShape(10.dp))
+                        .clickable { onSearchOrUrl(url) }
+                        .padding(8.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(CircleShape)
+                            .background(meta.third.copy(alpha = 0.2f))
+                            .border(1.dp, meta.third.copy(alpha = 0.6f), CircleShape)
+                    ) {
+                        Text(meta.second, fontWeight = FontWeight.Bold, color = meta.third)
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Text(meta.first, style = MaterialTheme.typography.labelSmall, color = Color(0xFFE8EAED), maxLines = 1)
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Button(
+            onClick = onOpenExternalChrome,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF303134), contentColor = Color(0xFF8AB4F8))
+        ) {
+            Icon(Icons.Rounded.OpenInNew, contentDescription = null, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text("Launch Full Android Chrome")
+        }
     }
 }
 

@@ -52,6 +52,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
@@ -347,6 +348,7 @@ fun CursorAndTrackpadLayer(
         var cursorVelX by remember { mutableFloatStateOf(0f) }
         var cursorVelY by remember { mutableFloatStateOf(0f) }
         var cursorShape by remember { mutableStateOf(CursorShape.ARROW) }
+        var isCursorHolding by remember { mutableStateOf(false) }
         var clickRippleToken by remember { mutableIntStateOf(0) }
         var clickRippleColor by remember { mutableStateOf(HydroCyan) }
 
@@ -407,7 +409,7 @@ fun CursorAndTrackpadLayer(
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
                 onLeftButtonDown = {
-                    clickRippleColor = HydroCyan
+                    clickRippleColor = RoyalGold
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
@@ -415,9 +417,7 @@ fun CursorAndTrackpadLayer(
                 onLeftButtonUp = { downTime ->
                     PcTouchInjector.dispatchUp(desktopRootView, downTime, cursorXpx, cursorYpx)
                 },
-                onScrollDelta = { scrollDyPx ->
-                    // Handled via start/move/end scroll injection below
-                },
+                onScrollDelta = { _ -> },
                 onScrollStart = {
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
                 },
@@ -429,8 +429,11 @@ fun CursorAndTrackpadLayer(
                     val targetY = (cursorYpx + offsetY).coerceIn(4f, screenHeightPx - 4f)
                     PcTouchInjector.dispatchUp(desktopRootView, downTime, cursorXpx, targetY)
                 },
+                onHoldingChanged = { isCursorHolding = it },
                 onHideTrackpad = { onToggleTrackpad(false) }
             )
+        } else {
+            LaunchedEffect(Unit) { isCursorHolding = false }
         }
 
         if (settings.isCursorVisible && settings.isTrackpadEnabled) {
@@ -440,6 +443,7 @@ fun CursorAndTrackpadLayer(
                 velX = cursorVelX,
                 velY = cursorVelY,
                 shape = cursorShape,
+                isHolding = isCursorHolding,
                 rippleToken = clickRippleToken,
                 rippleColor = clickRippleColor,
                 animationsEnabled = settings.cursorAnimationEnabled
@@ -467,20 +471,44 @@ private fun VirtualTrackpadOverlay(
     onScrollStart: () -> Long,
     onScrollMove: (Long, Float) -> Unit,
     onScrollEnd: (Long, Float) -> Unit,
+    onHoldingChanged: (Boolean) -> Unit,
     onHideTrackpad: () -> Unit
 ) {
     val density = LocalDensity.current
+    val trackpadScope = rememberCoroutineScope()
     var liveWidthDp by remember(widthDp) { mutableFloatStateOf(widthDp) }
     var liveHeightDp by remember(heightDp) { mutableFloatStateOf(heightDp) }
     var isDragClickHeld by remember { mutableStateOf(false) }
+    var isTouchpadHolding by remember { mutableStateOf(false) }
     var heldDownTime by remember { mutableLongStateOf(0L) }
+    var lastTapUpTimeMs by remember { mutableLongStateOf(0L) }
 
-    val shapeLabel = when (cursorShape) {
-        CursorShape.ARROW -> "Pointer"
-        CursorShape.HAND -> "Link / Click"
-        CursorShape.TEXT -> "Text Input"
-        CursorShape.MOVE -> "Move Window"
-        CursorShape.RESIZE -> "Resize"
+    val isHoldingNow = isDragClickHeld || isTouchpadHolding
+
+    LaunchedEffect(isHoldingNow) {
+        onHoldingChanged(isHoldingNow)
+    }
+
+    DisposableEffect(Unit) {
+        onDispose {
+            if (heldDownTime != 0L) {
+                onLeftButtonUp(heldDownTime)
+                heldDownTime = 0L
+            }
+            onHoldingChanged(false)
+        }
+    }
+
+    val shapeLabel = if (isHoldingNow) {
+        "Holding • Dragging"
+    } else {
+        when (cursorShape) {
+            CursorShape.ARROW -> "Pointer"
+            CursorShape.HAND -> "Link / Click"
+            CursorShape.TEXT -> "Text Input"
+            CursorShape.MOVE -> "Move Window"
+            CursorShape.RESIZE -> "Resize"
+        }
     }
 
     Column(
@@ -570,7 +598,7 @@ private fun VirtualTrackpadOverlay(
                 .padding(horizontal = 6.dp, vertical = 5.dp),
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            // Touchpad Surface
+            // Touchpad Surface (Slide = move cursor, Tap = click, Press & Hold = HOLD/DRAG state, 2-finger tap = Right click)
             Box(
                 modifier = Modifier
                     .weight(1f)
@@ -578,34 +606,99 @@ private fun VirtualTrackpadOverlay(
                     .clip(RoundedCornerShape(10.dp))
                     .background(
                         Brush.radialGradient(
-                            colors = listOf(
-                                Color(0xFF0E254B).copy(alpha = 0.85f),
-                                AbyssalMidnight.copy(alpha = 0.92f)
-                            )
-                        )
-                    )
-                    .border(
-                        width = 1.dp,
-                        color = if (isDragClickHeld) RoyalGold else HydroCardBorder.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(10.dp)
-                    )
-                    .pointerInput(sensitivity, isDragClickHeld) {
-                        detectDragGestures(
-                            onDrag = { change, dragAmount ->
-                                change.consume()
-                                onMoveCursor(
-                                    dragAmount.x * sensitivity,
-                                    dragAmount.y * sensitivity,
-                                    if (isDragClickHeld) heldDownTime else 0L
+                            colors = if (isHoldingNow) {
+                                listOf(
+                                    Color(0xFF342812).copy(alpha = 0.88f),
+                                    AbyssalMidnight.copy(alpha = 0.94f)
+                                )
+                            } else {
+                                listOf(
+                                    Color(0xFF0E254B).copy(alpha = 0.85f),
+                                    AbyssalMidnight.copy(alpha = 0.92f)
                                 )
                             }
                         )
-                    }
-                    .pointerInput(Unit) {
-                        detectTapGestures(
-                            onTap = { onLeftClick() },
-                            onLongPress = { onRightClick() }
-                        )
+                    )
+                    .border(
+                        width = if (isHoldingNow) 1.6.dp else 1.dp,
+                        color = if (isHoldingNow) RoyalGold else HydroCardBorder.copy(alpha = 0.55f),
+                        shape = RoundedCornerShape(10.dp)
+                    )
+                    .pointerInput(sensitivity) {
+                        val slop = viewConfiguration.touchSlop * 1.35f
+                        awaitEachGesture {
+                            val down = awaitFirstDown(requireUnconsumed = false)
+                            val downTimeMs = SystemClock.uptimeMillis()
+                            var totalMoveDist = 0f
+                            var lastPos = down.position
+                            var isHoldingThisGesture = false
+                            var hadSecondFinger = false
+
+                            // Hold-to-Drag: press & hold ~230ms (or tap-then-hold ~75ms) enters cursor hold state
+                            val sinceLastTap = downTimeMs - lastTapUpTimeMs
+                            val holdThresholdMs = if (sinceLastTap in 1L..260L) 75L else 230L
+
+                            val holdJob = trackpadScope.launch {
+                                delay(holdThresholdMs)
+                                if (!hadSecondFinger && !isHoldingThisGesture && !isDragClickHeld && totalMoveDist <= slop) {
+                                    isHoldingThisGesture = true
+                                    isTouchpadHolding = true
+                                    heldDownTime = onLeftButtonDown()
+                                }
+                            }
+
+                            try {
+                                while (true) {
+                                    val event = awaitPointerEvent()
+                                    val pressed = event.changes.filter { it.pressed }
+                                    if (pressed.size >= 2) {
+                                        hadSecondFinger = true
+                                        holdJob.cancel()
+                                    }
+                                    if (pressed.isEmpty()) break
+
+                                    val primary = event.changes.firstOrNull { it.id == down.id } ?: pressed.first()
+                                    val delta = primary.position - lastPos
+                                    lastPos = primary.position
+                                    val stepDist = hypot(delta.x.toDouble(), delta.y.toDouble()).toFloat()
+                                    totalMoveDist += stepDist
+
+                                    if (totalMoveDist > slop && !isHoldingThisGesture) {
+                                        holdJob.cancel()
+                                    }
+
+                                    if (delta != Offset.Zero) {
+                                        primary.consume()
+                                        val activeDt = if (isHoldingThisGesture || isDragClickHeld) heldDownTime else 0L
+                                        onMoveCursor(delta.x * sensitivity, delta.y * sensitivity, activeDt)
+                                    }
+                                }
+                            } finally {
+                                holdJob.cancel()
+                            }
+
+                            val upTimeMs = SystemClock.uptimeMillis()
+                            when {
+                                isHoldingThisGesture -> {
+                                    isTouchpadHolding = false
+                                    onLeftButtonUp(heldDownTime)
+                                    heldDownTime = 0L
+                                }
+                                hadSecondFinger && totalMoveDist <= slop * 2.5f && (upTimeMs - downTimeMs) < 380L -> {
+                                    onRightClick()
+                                }
+                                totalMoveDist <= slop && (upTimeMs - downTimeMs) < 260L -> {
+                                    if (isDragClickHeld) {
+                                        isDragClickHeld = false
+                                        onLeftButtonUp(heldDownTime)
+                                        heldDownTime = 0L
+                                    } else {
+                                        lastTapUpTimeMs = upTimeMs
+                                        onLeftClick()
+                                    }
+                                }
+                            }
+                        }
                     }
                     .testTag("trackpad_touch_surface")
             ) {
@@ -617,7 +710,7 @@ private fun VirtualTrackpadOverlay(
                         var x = step
                         while (x < size.width - 6f) {
                             drawCircle(
-                                color = HydroCyan.copy(alpha = 0.14f),
+                                color = (if (isHoldingNow) RoyalGold else HydroCyan).copy(alpha = if (isHoldingNow) 0.22f else 0.14f),
                                 radius = 1.2.dp.toPx(),
                                 center = Offset(x, y)
                             )
@@ -627,9 +720,10 @@ private fun VirtualTrackpadOverlay(
                     }
                 }
                 Text(
-                    text = if (isDragClickHeld) "DRAG MODE ACTIVE" else "Slide to move • Tap to click",
+                    text = if (isHoldingNow) "HOLD ACTIVE • Slide to drag" else "Slide • Tap click • Hold drag",
                     fontSize = 9.sp,
-                    color = if (isDragClickHeld) RoyalGold else TextMuted,
+                    fontWeight = if (isHoldingNow) FontWeight.SemiBold else FontWeight.Normal,
+                    color = if (isHoldingNow) RoyalGold else TextMuted,
                     modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                 )
             }
@@ -815,6 +909,7 @@ private fun PcCursorOverlay(
     velX: Float,
     velY: Float,
     shape: CursorShape,
+    isHolding: Boolean,
     rippleToken: Int,
     rippleColor: Color,
     animationsEnabled: Boolean
@@ -827,15 +922,19 @@ private fun PcCursorOverlay(
     var frameClockMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     var lastMoveMs by remember { mutableLongStateOf(0L) }
 
-    val isHoverInteractive = shape != CursorShape.ARROW
+    val isHoverInteractive = shape != CursorShape.ARROW || isHolding
     val hoverScale by animateFloatAsState(
-        targetValue = if (animationsEnabled && isHoverInteractive) 1.18f else 1.0f,
+        targetValue = when {
+            isHolding -> 0.94f
+            animationsEnabled && shape != CursorShape.ARROW -> 1.18f
+            else -> 1.0f
+        },
         animationSpec = spring(dampingRatio = 0.55f, stiffness = 460f),
         label = "cursor_hover_scale"
     )
 
     val hoverHaloExpand by animateFloatAsState(
-        targetValue = if (animationsEnabled && isHoverInteractive) 1f else 0f,
+        targetValue = if ((animationsEnabled && isHoverInteractive) || isHolding) 1f else 0f,
         animationSpec = spring(dampingRatio = 0.65f, stiffness = 360f),
         label = "cursor_halo_expand"
     )
@@ -1064,25 +1163,43 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 4. Orbital Fontaine Clockwork & Hydro Crest Halo on interactive hover
-        if (animationsEnabled && hoverHaloExpand > 0.05f) {
-            val outerR = 14.5.dp.toPx() * auraPulse * hoverHaloExpand
+        // 4. Orbital Fontaine Clockwork & Hold/Drag Halo
+        if ((animationsEnabled || isHolding) && hoverHaloExpand > 0.05f) {
+            val outerR = (if (isHolding) 16.dp.toPx() else 14.5.dp.toPx()) * auraPulse * hoverHaloExpand
             val innerR = 10.5.dp.toPx() * hoverHaloExpand
-            val auraColor = when (shape) {
-                CursorShape.HAND -> HydroCyan
-                CursorShape.TEXT -> PneumaIce
-                CursorShape.MOVE -> HydroCyan
-                CursorShape.RESIZE -> RoyalGold
-                CursorShape.ARROW -> HydroCyan
+            val auraColor = if (isHolding) {
+                RoyalGold
+            } else {
+                when (shape) {
+                    CursorShape.HAND -> HydroCyan
+                    CursorShape.TEXT -> PneumaIce
+                    CursorShape.MOVE -> HydroCyan
+                    CursorShape.RESIZE -> RoyalGold
+                    CursorShape.ARROW -> HydroCyan
+                }
             }
             drawCircle(
-                color = auraColor.copy(alpha = 0.18f * hoverHaloExpand),
+                color = auraColor.copy(alpha = (if (isHolding) 0.28f else 0.18f) * hoverHaloExpand),
                 radius = outerR,
                 center = Offset(xPx, yPx)
             )
-            // Outer rotating cyan arcs
+            if (isHolding) {
+                // Solid Hold anchor ring + locked pinpoint
+                drawCircle(
+                    color = RoyalGold.copy(alpha = 0.92f),
+                    radius = 12.dp.toPx() * hoverHaloExpand,
+                    center = Offset(xPx, yPx),
+                    style = Stroke(width = 2.0.dp.toPx())
+                )
+                drawCircle(
+                    color = RoyalGold,
+                    radius = 2.6.dp.toPx(),
+                    center = Offset(xPx, yPx)
+                )
+            }
+            // Outer rotating arcs
             drawArc(
-                color = auraColor.copy(alpha = 0.8f * hoverHaloExpand),
+                color = auraColor.copy(alpha = 0.85f * hoverHaloExpand),
                 startAngle = auraRotation,
                 sweepAngle = 105f,
                 useCenter = false,
@@ -1091,7 +1208,7 @@ private fun PcCursorOverlay(
                 style = Stroke(width = 1.7.dp.toPx(), cap = StrokeCap.Round)
             )
             drawArc(
-                color = RoyalGold.copy(alpha = 0.78f * hoverHaloExpand),
+                color = (if (isHolding) HydroCyan else RoyalGold).copy(alpha = 0.82f * hoverHaloExpand),
                 startAngle = auraRotation + 180f,
                 sweepAngle = 80f,
                 useCenter = false,
@@ -1106,8 +1223,8 @@ private fun PcCursorOverlay(
                 val ox = xPx + cos(rad).toFloat() * innerR
                 val oy = yPx + sin(rad).toFloat() * innerR
                 drawCircle(
-                    color = if (k == 0) RoyalGold else PneumaIce,
-                    radius = 1.6.dp.toPx() * hoverHaloExpand,
+                    color = if (k == 0 || isHolding) RoyalGold else PneumaIce,
+                    radius = 1.7.dp.toPx() * hoverHaloExpand,
                     center = Offset(ox, oy)
                 )
             }
@@ -1137,6 +1254,7 @@ private fun PcCursorOverlay(
 
         // 6. Foreground Fontaine Cursor Shape
         val scale = 1.15f * density * hoverScale
+        val outlineColor = if (isHolding) RoyalGold else Color(0xFF030A18)
         when (shape) {
             CursorShape.ARROW -> {
                 rotate(degrees = cursorTilt, pivot = Offset(xPx, yPx)) {
@@ -1150,18 +1268,22 @@ private fun PcCursorOverlay(
                         lineTo(xPx + 13.6f * scale, yPx + 12.3f * scale)
                         close()
                     }
-                    drawPath(arrow, color = Color(0xFF030A18), style = Stroke(width = 2.6f * scale, join = StrokeJoin.Round))
+                    drawPath(arrow, color = outlineColor, style = Stroke(width = 2.8f * scale, join = StrokeJoin.Round))
                     drawPath(
                         path = arrow,
                         brush = Brush.linearGradient(
-                            colors = listOf(Color.White, PneumaIce, Color(0xFFBAE6FD)),
+                            colors = if (isHolding) {
+                                listOf(Color(0xFFFFF7D6), RoyalGold, PneumaIce)
+                            } else {
+                                listOf(Color.White, PneumaIce, Color(0xFFBAE6FD))
+                            },
                             start = Offset(xPx, yPx),
                             end = Offset(xPx + 13f * scale, yPx + 20f * scale)
                         )
                     )
                     // Hydro prism gem highlight
-                    drawCircle(color = HydroCyan, radius = 1.7f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
-                    drawCircle(color = RoyalGold, radius = 0.85f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
+                    drawCircle(color = if (isHolding) RoyalGold else HydroCyan, radius = 1.7f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
+                    drawCircle(color = if (isHolding) Color.White else RoyalGold, radius = 0.85f * scale, center = Offset(xPx + 2.0f * scale, yPx + 4.0f * scale))
                 }
             }
 

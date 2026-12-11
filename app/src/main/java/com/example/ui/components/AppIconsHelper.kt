@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Brush
 import androidx.compose.material.icons.rounded.Calculate
 import androidx.compose.material.icons.rounded.Computer
 import androidx.compose.material.icons.rounded.DeleteOutline
@@ -94,7 +95,12 @@ fun PcAppIconBadge(
         )
         PcAppType.BROWSER -> Triple(
             Icons.Rounded.Language,
-            listOf(Color(0xFF0EA5E9), Color(0xFF2563EB)),
+            listOf(Color.White, Color(0xFFF1F5F9)),
+            Color(0xFF1A73E8)
+        )
+        PcAppType.PAINT -> Triple(
+            Icons.Rounded.Brush,
+            listOf(Color(0xFFEC4899), Color(0xFF06B6D4)),
             Color.White
         )
         PcAppType.TASK_MANAGER -> Triple(
@@ -107,6 +113,11 @@ fun PcAppIconBadge(
             listOf(Color(0xFF1E293B), Color(0xFF334155)),
             PneumaIce
         )
+    }
+
+    if (appType == PcAppType.BROWSER) {
+        ChromeEmblemIcon(size = size, modifier = modifier)
+        return
     }
 
     Box(
@@ -128,6 +139,51 @@ fun PcAppIconBadge(
             tint = tint,
             modifier = Modifier.size(size * 0.64f)
         )
+    }
+}
+
+@Composable
+fun ChromeEmblemIcon(size: Dp, modifier: Modifier = Modifier) {
+    Canvas(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size * 0.24f))
+            .background(Color.White)
+            .padding(size * 0.1f)
+    ) {
+        val r = this.size.minDimension / 2f
+        val center = Offset(this.size.width / 2f, this.size.height / 2f)
+        // Red top arc
+        drawArc(
+            color = Color(0xFFEA4335),
+            startAngle = -150f,
+            sweepAngle = 120f,
+            useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f)
+        )
+        // Yellow right/bottom arc
+        drawArc(
+            color = Color(0xFFFBBC05),
+            startAngle = -30f,
+            sweepAngle = 120f,
+            useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f)
+        )
+        // Green left arc
+        drawArc(
+            color = Color(0xFF34A853),
+            startAngle = 90f,
+            sweepAngle = 120f,
+            useCenter = true,
+            topLeft = Offset(center.x - r, center.y - r),
+            size = Size(r * 2f, r * 2f)
+        )
+        // White ring
+        drawCircle(color = Color.White, radius = r * 0.48f, center = center)
+        // Blue center core
+        drawCircle(color = Color(0xFF1A73E8), radius = r * 0.36f, center = center)
     }
 }
 

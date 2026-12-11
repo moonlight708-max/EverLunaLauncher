@@ -79,6 +79,7 @@ import com.example.ui.apps.CalculatorApp
 import com.example.ui.apps.MediaPlayerApp
 import com.example.ui.apps.MusicPlayerApp
 import com.example.ui.apps.NotepadApp
+import com.example.ui.apps.PaintApp
 import com.example.ui.apps.PhotosViewerApp
 import com.example.ui.apps.RecycleBinApp
 import com.example.ui.apps.SettingsApp
@@ -453,7 +454,18 @@ fun DesktopScreen(
                                     onFocusWindow = { viewModel.focusWindow(it) },
                                     onCloseWindow = { viewModel.closeWindow(it) }
                                 )
-                                PcAppType.BROWSER -> BrowserApp()
+                                PcAppType.BROWSER -> BrowserApp(
+                                    onOpenInExternalChrome = { url ->
+                                        if (!viewModel.repository.openInChrome(url)) {
+                                            viewModel.showToast("Chrome app not available on device")
+                                        }
+                                    }
+                                )
+                                PcAppType.PAINT -> PaintApp(
+                                    repository = viewModel.repository,
+                                    onSetWallpaperFromFile = { viewModel.setWallpaperFromFile(it) },
+                                    onShowToast = { viewModel.showToast(it) }
+                                )
                                 PcAppType.RECYCLE_BIN -> RecycleBinApp(
                                     entries = uiState.recycleBin,
                                     repository = viewModel.repository,

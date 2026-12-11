@@ -128,6 +128,7 @@ fun Windows11Taskbar(
     val pinnedBuiltIns = listOf(
         PcAppType.THIS_PC,
         PcAppType.BROWSER,
+        PcAppType.PAINT,
         PcAppType.PHOTOS,
         PcAppType.MEDIA_PLAYER,
         PcAppType.MUSIC_PLAYER,

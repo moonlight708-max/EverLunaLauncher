@@ -11,7 +11,8 @@ enum class PcAppType(val defaultTitle: String) {
     NOTEPAD("Notepad"),
     TERMINAL("HydroShell"),
     CALCULATOR("Calculator"),
-    BROWSER("HydroEdge"),
+    BROWSER("Chrome"),
+    PAINT("Hydro Paint"),
     TASK_MANAGER("Task Manager"),
     RECYCLE_BIN("Recycle Bin")
 }

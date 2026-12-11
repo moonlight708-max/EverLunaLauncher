@@ -6,6 +6,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
 import android.media.MediaMetadataRetriever
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
@@ -558,6 +559,40 @@ class SystemRepository(private val context: Context) {
         context.startActivity(Intent(Settings.ACTION_SETTINGS).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         })
+    }
+
+    fun openInChrome(url: String): Boolean {
+        val targetUrl = if (url.startsWith("http://") || url.startsWith("https://")) url else "https://www.google.com"
+        val chromeIntent = Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+            setPackage("com.android.chrome")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        return runCatching {
+            context.startActivity(chromeIntent)
+            true
+        }.getOrElse {
+            runCatching {
+                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(targetUrl)).apply {
+                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                })
+                true
+            }.getOrDefault(false)
+        }
+    }
+
+    fun savePaintBitmap(bitmap: Bitmap, fileName: String): Result<String> = runCatching {
+        val targetDir = if (hasAllFilesAccess()) {
+            File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES), "EverLuna Paint")
+        } else {
+            File(context.filesDir, "paint_artworks")
+        }
+        targetDir.mkdirs()
+        val safeName = if (fileName.endsWith(".png", ignoreCase = true)) fileName else "$fileName.png"
+        val outFile = File(targetDir, safeName)
+        outFile.outputStream().use { stream ->
+            bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)
+        }
+        outFile.absolutePath
     }
 
     fun readTelemetry(): SystemTelemetry {

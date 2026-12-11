@@ -102,7 +102,8 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
         DesktopShortcut("sc_photos", "Hydro Photos", PcAppType.PHOTOS, col = 0, row = 1),
         DesktopShortcut("sc_media", "Media Player", PcAppType.MEDIA_PLAYER, col = 0, row = 2),
         DesktopShortcut("sc_music", "Hydro Music", PcAppType.MUSIC_PLAYER, col = 0, row = 3),
-        DesktopShortcut("sc_browser", "HydroEdge", PcAppType.BROWSER, col = 1, row = 0),
+        DesktopShortcut("sc_browser", "Chrome", PcAppType.BROWSER, col = 1, row = 0),
+        DesktopShortcut("sc_paint", "Hydro Paint", PcAppType.PAINT, col = 2, row = 3),
         DesktopShortcut("sc_settings", "Settings", PcAppType.SETTINGS, col = 1, row = 1),
         DesktopShortcut("sc_notepad", "Notepad", PcAppType.NOTEPAD, col = 1, row = 2),
         DesktopShortcut("sc_terminal", "HydroShell", PcAppType.TERMINAL, col = 1, row = 3),
@@ -214,6 +215,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
             PcAppType.PHOTOS, PcAppType.MEDIA_PLAYER -> 760f to 460f
             PcAppType.MUSIC_PLAYER -> 740f to 460f
             PcAppType.BROWSER -> 840f to 480f
+            PcAppType.PAINT -> 830f to 485f
             PcAppType.TERMINAL -> 680f to 400f
             PcAppType.NOTEPAD -> 640f to 420f
             PcAppType.TASK_MANAGER -> 700f to 440f
