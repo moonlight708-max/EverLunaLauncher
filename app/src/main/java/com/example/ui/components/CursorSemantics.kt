@@ -141,6 +141,7 @@ data class ThunderShockwaveEvent(
     val powerLevel: Float = 1f,
     val isFormTwo: Boolean = false,
     val cursorForm: Int = if (isFormTwo) 2 else 1,
+    val effectStyle: Int = 0,
     val triggeredAtMs: Long = 0L
 )
 
@@ -154,6 +155,7 @@ class ThunderShockwaveHostState {
     var powerLevel by mutableFloatStateOf(1f)
     var isFormTwo by mutableStateOf(false)
     var cursorForm by mutableStateOf(1)
+    var effectStyle by mutableStateOf(0)
     var waveSpeedPxPerMs by mutableFloatStateOf(2.0f)
     var waveStartUptimeMs by mutableLongStateOf(0L)
     var frameUptimeMs by mutableLongStateOf(0L)
@@ -162,7 +164,8 @@ class ThunderShockwaveHostState {
 val LocalThunderShockwave = compositionLocalOf<ThunderShockwaveHostState?> { null }
 
 /**
- * Reacts physically and electrically when the cursor's Thunder Shockwave sweeps past this composable's
+ * Reacts physically and electrically when the cursor's Thunder Shockwave (style 0)
+ * or Form 3 Exclusive Celestial Starfall Judgment (style 1) sweeps past this composable's
  * physical screen coordinates—without triggering Compose recompositions during the wave.
  */
 fun Modifier.thunderShockwaveReactive(
@@ -186,6 +189,31 @@ fun Modifier.thunderShockwaveReactive(
             val center = itemCenterPx
             if (activeHost == null || !activeHost.isActive || center == null) return@graphicsLayer
 
+            val power = activeHost.powerLevel.coerceIn(1f, 3f)
+            if (activeHost.effectStyle == 1) {
+                // Form 3 Exclusive Skill 2: Top-to-Bottom Starfall Levitation & Celestial Chime Pulse
+                val cascadeDelayMs = ((center.y * 0.42f + kotlin.math.abs(center.x - activeHost.originXpx) * 0.25f) /
+                    activeHost.waveSpeedPxPerMs.coerceAtLeast(0.45f)).toLong().coerceIn(80L, 1150L)
+                val elapsedAfterHitMs = activeHost.frameUptimeMs - (activeHost.waveStartUptimeMs + cascadeDelayMs)
+                if (elapsedAfterHitMs < 0L) return@graphicsLayer
+
+                val levNorm = (elapsedAfterHitMs / 760f).coerceIn(0f, 1f)
+                if (levNorm >= 1f) return@graphicsLayer
+
+                val powerMult = 1f + (power - 1f) * 0.45f
+                val riseEnv = sin(levNorm * PI).toFloat()
+                val floatHarmonic = sin(levNorm * PI * 3.0).toFloat() * (1f - levNorm)
+                val dirFromCursor = if (center.x >= activeHost.originXpx) 1f else -1f
+
+                translationY = (-16.dp.toPx() * intensity * powerMult * riseEnv) + (3.dp.toPx() * intensity * floatHarmonic)
+                translationX = dirFromCursor * 3.5.dp.toPx() * intensity * floatHarmonic
+                val sc = 1f + (0.20f * intensity * powerMult * riseEnv).coerceAtMost(0.34f)
+                scaleX = sc
+                scaleY = sc
+                rotationZ = dirFromCursor * 5.5f * intensity * floatHarmonic
+                return@graphicsLayer
+            }
+
             val dx = center.x - activeHost.originXpx
             val dy = center.y - activeHost.originYpx
             val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
@@ -196,7 +224,6 @@ fun Modifier.thunderShockwaveReactive(
             val kickNorm = (elapsedAfterHitMs / 540f).coerceIn(0f, 1f)
             if (kickNorm >= 1f) return@graphicsLayer
 
-            val power = activeHost.powerLevel.coerceIn(1f, 3f)
             val powerMult = 1f + (power - 1f) * 0.62f
             val env = (1f - kickNorm) * (1f - kickNorm)
             val kickWave = sin(kickNorm * PI * 2.7).toFloat() * env
@@ -222,6 +249,54 @@ fun Modifier.thunderShockwaveReactive(
             val center = itemCenterPx
             if (activeHost == null || !activeHost.isActive || center == null) return@drawWithContent
 
+            val power = activeHost.powerLevel.coerceIn(1f, 3f)
+            val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
+
+            if (activeHost.effectStyle == 1) {
+                // Form 3 Exclusive Skill 2: Golden-Cyan-Rose Celestial Crown Flash & Descending Starlight Glint
+                val cascadeDelayMs = ((center.y * 0.42f + kotlin.math.abs(center.x - activeHost.originXpx) * 0.25f) /
+                    activeHost.waveSpeedPxPerMs.coerceAtLeast(0.45f)).toLong().coerceIn(80L, 1150L)
+                val elapsedAfterHitMs = activeHost.frameUptimeMs - (activeHost.waveStartUptimeMs + cascadeDelayMs)
+                if (elapsedAfterHitMs < 0L) return@drawWithContent
+
+                val levNorm = (elapsedAfterHitMs / 760f).coerceIn(0f, 1f)
+                if (levNorm >= 1f) return@drawWithContent
+
+                val starAlpha = sin(levNorm * PI).toFloat().coerceIn(0f, 1f)
+                val cyanGoddess = Color(0xFF38F3FF)
+                val roseGoddess = Color(0xFFFF6EC7)
+                val goldGoddess = Color(0xFFFFDF73)
+                val strength = (intensity * (1f + (power - 1f) * 0.35f)).coerceIn(0.5f, 1.8f)
+
+                drawRoundRect(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(
+                            goldGoddess.copy(alpha = (starAlpha * 0.36f * strength).coerceAtMost(0.75f)),
+                            cyanGoddess.copy(alpha = (starAlpha * 0.28f * strength).coerceAtMost(0.65f)),
+                            roseGoddess.copy(alpha = (starAlpha * 0.24f * strength).coerceAtMost(0.60f))
+                        )
+                    ),
+                    cornerRadius = cr
+                )
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            goldGoddess.copy(alpha = starAlpha * 0.96f),
+                            cyanGoddess.copy(alpha = starAlpha * 0.94f),
+                            roseGoddess.copy(alpha = starAlpha * 0.94f)
+                        )
+                    ),
+                    cornerRadius = cr,
+                    style = Stroke(width = (2.4.dp.toPx() * strength).coerceIn(1.2.dp.toPx(), 4.0.dp.toPx()))
+                )
+
+                val crownTop = Offset(size.width * 0.5f, 3.dp.toPx())
+                val starR = 6.2.dp.toPx() * strength * (1f - levNorm * 0.3f)
+                drawLine(Color.White.copy(alpha = starAlpha * 0.95f), Offset(crownTop.x - starR, crownTop.y), Offset(crownTop.x + starR, crownTop.y), strokeWidth = 1.6.dp.toPx())
+                drawLine(goldGoddess.copy(alpha = starAlpha * 0.95f), Offset(crownTop.x, crownTop.y - starR), Offset(crownTop.x, crownTop.y + starR), strokeWidth = 1.6.dp.toPx())
+                return@drawWithContent
+            }
+
             val dx = center.x - activeHost.originXpx
             val dy = center.y - activeHost.originYpx
             val dist = hypot(dx.toDouble(), dy.toDouble()).toFloat().coerceAtLeast(1f)
@@ -232,7 +307,6 @@ fun Modifier.thunderShockwaveReactive(
             val surgeNorm = (elapsedAfterHitMs / 520f).coerceIn(0f, 1f)
             if (surgeNorm >= 1f) return@drawWithContent
 
-            val power = activeHost.powerLevel.coerceIn(1f, 3f)
             val form = activeHost.cursorForm
             val isGoddess = form == 3
             val isSovereign = form == 2
@@ -245,7 +319,6 @@ fun Modifier.thunderShockwaveReactive(
             val surgeAlpha = (sin(surgeNorm * PI).toFloat() * (1f - surgeNorm * 0.42f)).coerceIn(0f, 1f)
             if (surgeAlpha <= 0.01f) return@drawWithContent
 
-            val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
             val effectiveStrength = (intensity * powerMult).coerceIn(0.45f, 1.95f)
 
             drawRoundRect(

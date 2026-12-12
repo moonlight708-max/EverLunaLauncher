@@ -50,9 +50,12 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Bolt
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.Mouse
+import androidx.compose.material.icons.rounded.NearMe
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Remove
+import androidx.compose.material.icons.rounded.Star
 import androidx.compose.material.icons.rounded.SwapVert
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -260,6 +263,14 @@ private object CursorClickAudioEngine {
         createStaticTrack(buildGoddessBeamShockwaveSamples(seedOffset = 6199))
     }
 
+    private val goddessJudgmentSkillTrack: AudioTrack? by lazy {
+        createStaticTrack(buildGoddessJudgmentSamples(seedOffset = 7331))
+    }
+
+    private val goddessWarpTrack: AudioTrack? by lazy {
+        createStaticTrack(buildGoddessWarpSamples(seedOffset = 8191))
+    }
+
     private val tier1ReadyTrack: AudioTrack? by lazy {
         createStaticTrack(buildChargeReadySamples(baseHz = 1120.0, endHz = 1660.0, seedOffset = 773))
     }
@@ -346,6 +357,65 @@ private object CursorClickAudioEngine {
             val beamResonance = (sin(2.0 * PI * sweepHz * t) * 0.18 + sin(2.0 * PI * (sweepHz * 1.5) * t) * 0.10) * beamEnv
             val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.88 + beamResonance
             out[i] = (tanh(mixed * 1.15) * 0.94 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+        return out
+    }
+
+    private fun buildGoddessJudgmentSamples(seedOffset: Int): ShortArray {
+        val baseThunder = buildRealisticThunderSamples(
+            durationMs = 2100,
+            hasPreLeader = true,
+            doubleStrike = true,
+            echoTapsMs = listOf(95.0, 210.0, 360.0, 560.0, 820.0, 1140.0),
+            decayRate = 1.40,
+            crackIntensity = 1.48,
+            rumbleIntensity = 1.75,
+            amplitude = 0.92,
+            seedOffset = seedOffset
+        )
+        val count = baseThunder.size
+        val out = ShortArray(count)
+        // Ascending Celestial Starfall Harp Arpeggio + Staggered Lance Resonances
+        val notesHz = listOf(523.25, 659.25, 783.99, 987.77, 1318.51, 1567.98)
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val norm = i.toDouble() / count.toDouble()
+            var starChime = 0.0
+            notesHz.forEachIndexed { idx, freq ->
+                val onset = 0.04 + idx * 0.065
+                if (norm >= onset) {
+                    val localT = norm - onset
+                    val env = (localT / 0.02).coerceIn(0.0, 1.0) * exp(-localT * 5.2)
+                    starChime += (sin(2.0 * PI * freq * t) * 0.14 + sin(2.0 * PI * freq * 2.0 * t) * 0.05) * env
+                }
+            }
+            val mixed = (baseThunder[i].toDouble() / Short.MAX_VALUE) * 0.82 + starChime
+            out[i] = (tanh(mixed * 1.14) * 0.94 * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
+                .toShort()
+        }
+        return out
+    }
+
+    private fun buildGoddessWarpSamples(seedOffset: Int): ShortArray {
+        val durationMs = 290
+        val count = (SAMPLE_RATE * durationMs) / 1000
+        val out = ShortArray(count)
+        var prev = 0.0
+        for (i in 0 until count) {
+            val t = i.toDouble() / SAMPLE_RATE.toDouble()
+            val norm = i.toDouble() / count.toDouble()
+            val noise = deterministicNoise(i, seedOffset)
+            val snap = (noise - prev) * 0.55 * exp(-norm * 18.0)
+            prev = noise
+            val env = (norm / 0.05).coerceIn(0.0, 1.0) * exp(-norm * 5.4)
+            val chime = (sin(2.0 * PI * 1174.66 * t) * 0.34 +
+                sin(2.0 * PI * 1760.0 * t) * 0.24 +
+                sin(2.0 * PI * 2349.32 * t) * 0.14) * env
+            val mixed = tanh((snap + chime) * 1.15) * 0.82
+            out[i] = (mixed * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
                 .toShort()
         }
@@ -571,6 +641,14 @@ private object CursorClickAudioEngine {
             else -> triggerTrack(shockwaveTier1Track)
         }
     }
+
+    fun playGoddessJudgmentSkill() {
+        triggerTrack(goddessJudgmentSkillTrack)
+    }
+
+    fun playGoddessWarp() {
+        triggerTrack(goddessWarpTrack)
+    }
 }
 
 private data class FormVisualPalette(
@@ -723,7 +801,8 @@ fun CursorAndTrackpadLayer(
     onResizeTrackpad: (Float, Float) -> Unit,
     onToggleFormTwo: (Boolean) -> Unit = {},
     onSelectCursorForm: (Int) -> Unit = { form -> onToggleFormTwo(form == 2) },
-    onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> }
+    onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> },
+    onTriggerJudgmentSkill: (Float, Float, Float) -> Unit = { _, _, _ -> }
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -749,6 +828,21 @@ fun CursorAndTrackpadLayer(
         var shockwavePowerLevel by remember { mutableFloatStateOf(1f) }
         var shockwaveCursorForm by remember { mutableIntStateOf(currentCursorForm) }
         var shockwaveAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+
+        // Exclusive Form III states (never shown in Forms I or II)
+        var isGoddessDomainActive by remember { mutableStateOf(true) }
+        val judgmentFxProgress = remember { Animatable(1f) }
+        var judgmentFxToken by remember { mutableIntStateOf(0) }
+        var judgmentAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+        var judgmentPowerLevel by remember { mutableFloatStateOf(1f) }
+        val warpFxProgress = remember { Animatable(1f) }
+        var warpFxToken by remember { mutableIntStateOf(0) }
+        var warpFromPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+        var warpToPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+        var warpZoneIndex by remember { mutableIntStateOf(0) }
+        val domainClickArcProgress = remember { Animatable(1f) }
+        var domainClickArcToken by remember { mutableIntStateOf(0) }
+        var domainClickArcPosPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
 
         // Trackpad floating position in dp
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
@@ -1040,6 +1134,17 @@ fun CursorAndTrackpadLayer(
             y = (padYDp + settings.trackpadHeightDp * 0.5f) * density.density
         )
 
+        // Exclusive Form III Feature 1: Celestial Sanctuary Ambient Domain (strictly hidden in Forms I & II)
+        if (displayedCursorForm == 3 &&
+            isGoddessDomainActive &&
+            settings.cursorAnimationEnabled &&
+            (settings.isTrackpadEnabled || shouldShowCursor)
+        ) {
+            GoddessDomainAmbientOverlay(
+                cursorPosPx = Offset(cursorXpx, cursorYpx)
+            )
+        }
+
         if (settings.isTrackpadEnabled || trackpadPresence.value > 0.015f) {
             VirtualTrackpadOverlay(
                 xDp = padXDp,
@@ -1052,6 +1157,7 @@ fun CursorAndTrackpadLayer(
                 cursorShape = cursorShape,
                 sensitivity = settings.cursorSensitivity,
                 cursorForm = displayedCursorForm,
+                isGoddessDomainActive = isGoddessDomainActive,
                 onMovePad = { dxDp, dyDp, currentW, currentH ->
                     padXDp = (padXDp + dxDp).coerceIn(0f, (screenWidthDp - currentW).coerceAtLeast(0f))
                     padYDp = (padYDp + dyDp).coerceIn(0f, (screenHeightDp - currentH).coerceAtLeast(0f))
@@ -1076,6 +1182,14 @@ fun CursorAndTrackpadLayer(
                         else -> HydroCyan
                     }
                     clickRippleToken++
+                    if (displayedCursorForm == 3 && isGoddessDomainActive && settings.cursorAnimationEnabled) {
+                        domainClickArcPosPx = Offset(cursorXpx, cursorYpx)
+                        domainClickArcToken++
+                        scope.launch {
+                            domainClickArcProgress.snapTo(0f)
+                            domainClickArcProgress.animateTo(1f, animationSpec = tween(durationMillis = 340, easing = LinearEasing))
+                        }
+                    }
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchClick(desktopRootView, cursorXpx, cursorYpx)
                 },
@@ -1086,6 +1200,14 @@ fun CursorAndTrackpadLayer(
                         else -> RoyalGold
                     }
                     clickRippleToken++
+                    if (displayedCursorForm == 3 && isGoddessDomainActive && settings.cursorAnimationEnabled) {
+                        domainClickArcPosPx = Offset(cursorXpx, cursorYpx)
+                        domainClickArcToken++
+                        scope.launch {
+                            domainClickArcProgress.snapTo(0f)
+                            domainClickArcProgress.animateTo(1f, animationSpec = tween(durationMillis = 340, easing = LinearEasing))
+                        }
+                    }
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playRightClick()
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
@@ -1117,6 +1239,59 @@ fun CursorAndTrackpadLayer(
                 onHoldingChanged = { isCursorHolding = it },
                 onHideTrackpad = { onToggleTrackpad(false) },
                 onCycleCursorForm = { onSelectCursorForm((currentCursorForm % 3) + 1) },
+                onToggleGoddessDomain = {
+                    if (displayedCursorForm == 3) {
+                        isGoddessDomainActive = !isGoddessDomainActive
+                    }
+                },
+                onTriggerWarp = {
+                    if (displayedCursorForm == 3) {
+                        val targets = listOf(
+                            Offset(screenWidthPx * 0.16f, screenHeightPx * 0.25f),
+                            Offset(screenWidthPx * 0.50f, (screenHeightPx - 24f * density.density).coerceAtLeast(48f)),
+                            Offset(screenWidthPx * 0.50f, screenHeightPx * 0.45f)
+                        )
+                        val dest = targets[warpZoneIndex % targets.size]
+                        warpZoneIndex = (warpZoneIndex + 1) % targets.size
+                        warpFromPx = Offset(cursorXpx, cursorYpx)
+                        warpToPx = dest
+                        cursorXpx = dest.x
+                        cursorYpx = dest.y
+                        cursorVelX = 0f
+                        cursorVelY = 0f
+                        cursorShape = detectCursorShapeAt(desktopRootView, cursorXpx, cursorYpx)
+                        warpFxToken++
+                        clickRippleColor = Color(0xFFFFDF73)
+                        clickRippleToken++
+                        if (settings.cursorSoundEnabled) CursorClickAudioEngine.playGoddessWarp()
+                        if (settings.cursorAnimationEnabled) {
+                            scope.launch {
+                                warpFxProgress.snapTo(0f)
+                                warpFxProgress.animateTo(1f, animationSpec = tween(durationMillis = 520, easing = LinearEasing))
+                            }
+                        }
+                    }
+                },
+                onTriggerJudgmentSkill = { powerLevel ->
+                    if (displayedCursorForm == 3) {
+                        val clampedPower = powerLevel.coerceIn(1f, 2f)
+                        judgmentAnchorPx = Offset(cursorXpx, cursorYpx)
+                        judgmentPowerLevel = clampedPower
+                        judgmentFxToken++
+                        if (settings.cursorSoundEnabled) CursorClickAudioEngine.playGoddessJudgmentSkill()
+                        onTriggerJudgmentSkill(cursorXpx, cursorYpx, clampedPower)
+                        scope.launch {
+                            judgmentFxProgress.snapTo(0f)
+                            judgmentFxProgress.animateTo(
+                                targetValue = 1f,
+                                animationSpec = tween(
+                                    durationMillis = (2050 + ((clampedPower - 1f) * 280)).toInt(),
+                                    easing = LinearEasing
+                                )
+                            )
+                        }
+                    }
+                },
                 onSkillChargeChanged = { skillChargeProgress = it },
                 onSkillTierReached = { tier ->
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeTierUp(tier)
@@ -1193,6 +1368,23 @@ fun CursorAndTrackpadLayer(
             )
         }
 
+        // Exclusive Form III Chain-Lightning Click Arcs & Warp Blink FX
+        if (displayedCursorForm == 3 && settings.cursorAnimationEnabled && domainClickArcProgress.value < 1f) {
+            GoddessDomainClickArcOverlay(
+                progress = domainClickArcProgress.value,
+                fxToken = domainClickArcToken,
+                clickPosPx = domainClickArcPosPx
+            )
+        }
+        if (displayedCursorForm == 3 && settings.cursorAnimationEnabled && warpFxProgress.value < 1f) {
+            GoddessWarpFxOverlay(
+                progress = warpFxProgress.value,
+                fxToken = warpFxToken,
+                fromPosPx = warpFromPx,
+                toPosPx = warpToPx
+            )
+        }
+
         // Full-Screen Lightning Shockwave / Form III Divine Energy Beam Barrage at 100%..300% Skill Charge
         if (shockwaveFxProgress.value < 1f) {
             CursorShockwaveOverlay(
@@ -1201,6 +1393,16 @@ fun CursorAndTrackpadLayer(
                 originPx = shockwaveAnchorPx,
                 powerLevel = shockwavePowerLevel,
                 cursorForm = shockwaveCursorForm
+            )
+        }
+
+        // Brand-New Exclusive Form III Skill 2: Celestial Starfall Judgment
+        if (judgmentFxProgress.value < 1f) {
+            GoddessJudgmentSkillOverlay(
+                progress = judgmentFxProgress.value,
+                fxToken = judgmentFxToken,
+                originPx = judgmentAnchorPx,
+                powerLevel = judgmentPowerLevel
             )
         }
 
@@ -1224,7 +1426,7 @@ fun CursorAndTrackpadLayer(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBranchedSkyBolt(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBranchedSkyBolt(
     start: Offset,
     end: Offset,
     boltColor: Color,
@@ -1284,7 +1486,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawBranchedSkyBolt
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRuneCircle(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRuneCircle(
     center: Offset,
     radius: Float,
     rotationDeg: Float,
@@ -1324,7 +1526,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRuneCircle(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointStar(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointStar(
     center: Offset,
     radius: Float,
     rotationDeg: Float,
@@ -1354,7 +1556,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawFourPointStar(
     }
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGoddessLotusCrest(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGoddessLotusCrest(
     center: Offset,
     radius: Float,
     rotationDeg: Float,
@@ -1412,7 +1614,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawGoddessLotusCre
     )
 }
 
-private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLightningEnergyBeam(
+internal fun androidx.compose.ui.graphics.drawscope.DrawScope.drawLightningEnergyBeam(
     start: Offset,
     end: Offset,
     beamColor: Color,
@@ -2687,19 +2889,29 @@ private fun ThunderEyesTransformOverlay(
                     close()
                 }
 
-                // Fierce Electro-Eyebrow Energy Crest arching above each eye
+                // Fierce Electro-Eyebrow Energy Crest + Double-Arc Plasma Flare arching above each eye
                 if (rawOpen > 0.18f) {
                     val browPath = Path().apply {
                         moveTo(innerCorner.x - dirSign * 4.dp.toPx(), innerCorner.y - 7.dp.toPx())
                         quadraticTo(
                             topApex.x,
                             topApex.y - eyeHalfH * 0.95f - 8.dp.toPx(),
-                            outerCorner.x + dirSign * 14.dp.toPx(),
-                            outerCorner.y - 10.dp.toPx()
+                            outerCorner.x + dirSign * 16.dp.toPx(),
+                            outerCorner.y - 11.dp.toPx()
                         )
                     }
-                    drawPath(browPath, color = primaryGlow.copy(alpha = masterAlpha * 0.38f), style = Stroke(width = 4.2.dp.toPx(), cap = StrokeCap.Round))
-                    drawPath(browPath, color = irisGold.copy(alpha = masterAlpha * 0.85f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
+                    val upperFlareBrow = Path().apply {
+                        moveTo(eyePos.x, eyePos.y - eyeHalfH - 8.dp.toPx())
+                        quadraticTo(
+                            outerCorner.x + dirSign * 6.dp.toPx(),
+                            outerCorner.y - 14.dp.toPx(),
+                            outerCorner.x + dirSign * 22.dp.toPx(),
+                            outerCorner.y - 17.dp.toPx()
+                        )
+                    }
+                    drawPath(browPath, color = primaryGlow.copy(alpha = masterAlpha * 0.44f), style = Stroke(width = 4.5.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(browPath, color = irisGold.copy(alpha = masterAlpha * 0.92f), style = Stroke(width = 1.6.dp.toPx(), cap = StrokeCap.Round))
+                    drawPath(upperFlareBrow, color = (if (toFormTwo) irisEdge else primaryGlow).copy(alpha = masterAlpha * 0.72f), style = Stroke(width = 1.3.dp.toPx(), cap = StrokeCap.Round))
                 }
 
                 // Luminous Sclera Outline Aura
@@ -3070,25 +3282,41 @@ private fun GoddessLightningTransformOverlay(
                 center = haloCenter,
                 style = Stroke(width = 1.0.dp.toPx())
             )
+            val orbPoints = ArrayList<Offset>(8)
             for (orbIdx in 0 until 8) {
                 val orbAng = (orbIdx * 45.0 + p * 68.0) * PI / 180.0
                 val orbPos = Offset(
                     haloCenter.x + cos(orbAng).toFloat() * (haloRadius * 1.18f),
                     haloCenter.y + sin(orbAng).toFloat() * (haloRadius * 1.18f)
                 )
+                orbPoints.add(orbPos)
+            }
+            // Constellation Lattice connecting the 8 Raijin Star Orbs
+            for (orbIdx in 0 until 8) {
+                val pA = orbPoints[orbIdx]
+                val pB = orbPoints[(orbIdx + 3) % 8]
+                drawLine(
+                    color = (if (orbIdx % 2 == 0) cyan else gold).copy(alpha = goddessAlpha * 0.28f),
+                    start = pA,
+                    end = pB,
+                    strokeWidth = 0.95.dp.toPx()
+                )
+            }
+            for (orbIdx in 0 until 8) {
+                val orbPos = orbPoints[orbIdx]
                 val orbCol = when (orbIdx % 3) {
                     0 -> cyan
                     1 -> rose
                     else -> gold
                 }
-                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.36f), radius = 11.5f * figUnit, center = orbPos)
-                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.92f), radius = 5.6f * figUnit, center = orbPos, style = Stroke(width = 1.5.dp.toPx()))
+                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.38f), radius = 12.0f * figUnit, center = orbPos)
+                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.94f), radius = 5.8f * figUnit, center = orbPos, style = Stroke(width = 1.55.dp.toPx()))
                 drawFourPointStar(
                     center = orbPos,
-                    radius = 4.9f * figUnit,
+                    radius = 5.2f * figUnit,
                     rotationDeg = p * 180f + orbIdx * 30f,
                     color = orbCol,
-                    alpha = goddessAlpha * 0.96f
+                    alpha = goddessAlpha * 0.98f
                 )
             }
         }
@@ -3246,17 +3474,41 @@ private fun GoddessLightningTransformOverlay(
                 )
                 drawCircle(color = rose.copy(alpha = goddessAlpha * 0.88f), radius = 2.8f * figUnit, center = Offset(goddessCenter.x, goddessCenter.y + 60f * figUnit))
 
-                // Twin-Tier Seraph-Lightning Shoulder Wings
+                // Curved Multi-Plume Celestial Seraph-Lightning Shoulder Wings (Upgraded VIP Silhouette)
                 listOf(-1f, 1f).forEach { side ->
-                    for (wLayer in 0..2) {
+                    val wingLift = sin(p * 10f) * 3.5f * figUnit
+                    for (wLayer in 0..3) {
+                        val base = Offset(
+                            goddessCenter.x + side * 32f * figUnit,
+                            goddessCenter.y + (44f + wLayer * 8.5f) * figUnit
+                        )
+                        val tip = Offset(
+                            goddessCenter.x + side * (96f - wLayer * 11f) * figUnit,
+                            goddessCenter.y + (12f + wLayer * 15f) * figUnit + wingLift * (1f - wLayer * 0.15f)
+                        )
+                        val innerRoot = Offset(
+                            goddessCenter.x + side * (46f - wLayer * 3f) * figUnit,
+                            goddessCenter.y + (56f + wLayer * 8.5f) * figUnit
+                        )
                         val wing = Path().apply {
-                            val base = Offset(goddessCenter.x + side * 34f * figUnit, goddessCenter.y + (46f + wLayer * 10f) * figUnit)
                             moveTo(base.x, base.y)
-                            lineTo(goddessCenter.x + side * (84f - wLayer * 11f) * figUnit, goddessCenter.y + (20f + wLayer * 14f) * figUnit)
-                            lineTo(goddessCenter.x + side * (68f - wLayer * 9f) * figUnit, goddessCenter.y + (50f + wLayer * 12f) * figUnit)
+                            cubicTo(
+                                goddessCenter.x + side * (58f - wLayer * 5f) * figUnit,
+                                goddessCenter.y + (22f + wLayer * 11f) * figUnit,
+                                goddessCenter.x + side * (82f - wLayer * 8f) * figUnit,
+                                goddessCenter.y + (8f + wLayer * 14f) * figUnit + wingLift,
+                                tip.x,
+                                tip.y
+                            )
+                            quadraticTo(
+                                goddessCenter.x + side * (72f - wLayer * 8f) * figUnit,
+                                goddessCenter.y + (44f + wLayer * 12f) * figUnit + wingLift * 0.4f,
+                                innerRoot.x,
+                                innerRoot.y
+                            )
                             close()
                         }
-                        val wCol = when (wLayer) {
+                        val wCol = when (wLayer % 3) {
                             0 -> cyan
                             1 -> rose
                             else -> gold
@@ -3264,10 +3516,19 @@ private fun GoddessLightningTransformOverlay(
                         drawPath(
                             path = wing,
                             brush = Brush.linearGradient(
-                                colors = listOf(Color.White.copy(alpha = goddessAlpha * 0.86f), wCol.copy(alpha = goddessAlpha * 0.72f))
+                                colors = listOf(Color.White.copy(alpha = goddessAlpha * 0.88f), wCol.copy(alpha = goddessAlpha * 0.68f)),
+                                start = base,
+                                end = tip
                             )
                         )
-                        drawPath(wing, color = gold.copy(alpha = goddessAlpha * 0.86f), style = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round))
+                        drawPath(wing, color = gold.copy(alpha = goddessAlpha * 0.86f), style = Stroke(width = 1.15.dp.toPx(), join = StrokeJoin.Round))
+                        drawLine(
+                            color = Color.White.copy(alpha = goddessAlpha * 0.65f),
+                            start = base,
+                            end = tip,
+                            strokeWidth = 0.85.dp.toPx(),
+                            cap = StrokeCap.Round
+                        )
                     }
                 }
 
@@ -4145,6 +4406,7 @@ private fun VirtualTrackpadOverlay(
     cursorShape: CursorShape,
     sensitivity: Float,
     cursorForm: Int = 1,
+    isGoddessDomainActive: Boolean = true,
     onMovePad: (Float, Float, Float, Float) -> Unit,
     onResizePad: (Float, Float) -> Unit,
     onMoveCursor: (dxPx: Float, dyPx: Float, activeDragDownTime: Long) -> Unit,
@@ -4159,6 +4421,9 @@ private fun VirtualTrackpadOverlay(
     onHoldingChanged: (Boolean) -> Unit,
     onHideTrackpad: () -> Unit,
     onCycleCursorForm: () -> Unit = {},
+    onToggleGoddessDomain: () -> Unit = {},
+    onTriggerWarp: () -> Unit = {},
+    onTriggerJudgmentSkill: (Float) -> Unit = {},
     onSkillChargeChanged: (Float) -> Unit,
     onSkillTierReached: (Int) -> Unit,
     onReleaseShockwaveSkill: (Float) -> Unit
@@ -4177,6 +4442,8 @@ private fun VirtualTrackpadOverlay(
     var lastSparkEmitPos by remember { mutableStateOf<Offset?>(null) }
     var isSkillCharging by remember { mutableStateOf(false) }
     var skillCharge by remember { mutableFloatStateOf(0f) }
+    var isJudgmentCharging by remember { mutableStateOf(false) }
+    var judgmentCharge by remember { mutableFloatStateOf(0f) }
 
     var padDragVelX by remember { mutableFloatStateOf(0f) }
     var isDraggingPad by remember { mutableStateOf(false) }
@@ -4725,18 +4992,18 @@ private fun VirtualTrackpadOverlay(
                             row++
                         }
 
-                        // Form I Storm Compass / Form II Sovereign Emblem / Form III Goddess Celestial Astrolabe Crest Watermark
+                        // Form I VIP Storm Compass / Form II Imperial Crown-Octagram / Form III Goddess Celestial Astrolabe Crest Watermark
                         val padCenter = Offset(size.width * 0.5f, size.height * 0.5f)
                         if (isFormThree) {
-                            val r = minOf(size.width, size.height) * 0.36f
+                            val r = minOf(size.width, size.height) * 0.37f
                             drawRoundRect(
                                 brush = Brush.linearGradient(
-                                    colors = listOf(accentPrimary.copy(alpha = 0.14f), accentSpark.copy(alpha = 0.10f), accentGold.copy(alpha = 0.14f))
+                                    colors = listOf(accentPrimary.copy(alpha = 0.18f), accentSpark.copy(alpha = 0.14f), accentGold.copy(alpha = 0.18f))
                                 ),
                                 topLeft = Offset(4.dp.toPx(), 4.dp.toPx()),
                                 size = Size(size.width - 8.dp.toPx(), size.height - 8.dp.toPx()),
                                 cornerRadius = CornerRadius(7.dp.toPx(), 7.dp.toPx()),
-                                style = Stroke(width = 1.dp.toPx())
+                                style = Stroke(width = 1.1.dp.toPx())
                             )
                             drawGoddessLotusCrest(
                                 center = padCenter,
@@ -4745,46 +5012,58 @@ private fun VirtualTrackpadOverlay(
                                 primaryColor = accentPrimary,
                                 secondaryColor = accentSpark,
                                 goldColor = accentGold,
-                                alpha = 0.36f * padPulse,
-                                strokePx = 1.2.dp.toPx()
+                                alpha = 0.40f * padPulse,
+                                strokePx = 1.25.dp.toPx()
                             )
                             drawRuneCircle(
                                 center = padCenter,
-                                radius = r * 0.62f,
+                                radius = r * 0.64f,
                                 rotationDeg = -padCycle * 5.4f,
                                 primaryColor = accentSpark,
                                 secondaryColor = accentGold,
-                                alpha = 0.24f * padPulse,
-                                strokePx = 0.95.dp.toPx()
+                                alpha = 0.28f * padPulse,
+                                strokePx = 1.0.dp.toPx()
                             )
+                            val orbList = ArrayList<Offset>(6)
                             for (orb in 0 until 6) {
                                 val orbAng = (padCycle * 3.6f + orb * 60f) * PI / 180.0
                                 val orbPt = Offset(
-                                    padCenter.x + cos(orbAng).toFloat() * (r * 0.92f),
-                                    padCenter.y + sin(orbAng).toFloat() * (r * 0.92f)
+                                    padCenter.x + cos(orbAng).toFloat() * (r * 0.94f),
+                                    padCenter.y + sin(orbAng).toFloat() * (r * 0.94f)
+                                )
+                                orbList.add(orbPt)
+                            }
+                            for (orb in 0 until 6) {
+                                val pA = orbList[orb]
+                                val pB = orbList[(orb + 2) % 6]
+                                drawLine(
+                                    color = accentGold.copy(alpha = 0.16f * padPulse),
+                                    start = pA,
+                                    end = pB,
+                                    strokeWidth = 0.75.dp.toPx()
                                 )
                                 drawFourPointStar(
-                                    center = orbPt,
-                                    radius = if (orb % 2 == 0) 3.8.dp.toPx() else 2.8.dp.toPx(),
+                                    center = pA,
+                                    radius = if (orb % 2 == 0) 4.0.dp.toPx() else 3.0.dp.toPx(),
                                     rotationDeg = -padCycle * 7.2f + orb * 30f,
                                     color = when (orb % 3) {
                                         0 -> accentPrimary
                                         1 -> accentGold
                                         else -> accentSpark
                                     },
-                                    alpha = 0.48f * padPulse
+                                    alpha = 0.54f * padPulse
                                 )
                             }
                         } else if (isFormTwo) {
-                            val r = minOf(size.width, size.height) * 0.30f
+                            val r = minOf(size.width, size.height) * 0.32f
                             drawRuneCircle(
                                 center = padCenter,
                                 radius = r,
                                 rotationDeg = padCycle * 3.6f,
                                 primaryColor = accentPrimary,
                                 secondaryColor = accentGold,
-                                alpha = 0.32f * padPulse,
-                                strokePx = 1.2.dp.toPx()
+                                alpha = 0.36f * padPulse,
+                                strokePx = 1.25.dp.toPx()
                             )
                             drawRuneCircle(
                                 center = padCenter,
@@ -4792,11 +5071,11 @@ private fun VirtualTrackpadOverlay(
                                 rotationDeg = -padCycle * 4.8f,
                                 primaryColor = accentSpark,
                                 secondaryColor = accentGold,
-                                alpha = 0.24f * padPulse,
-                                strokePx = 0.95.dp.toPx()
+                                alpha = 0.28f * padPulse,
+                                strokePx = 1.0.dp.toPx()
                             )
-                            val starR = r * 0.50f
-                            val starInner = starR * 0.26f
+                            val starR = r * 0.54f
+                            val starInner = starR * 0.25f
                             val crest = Path().apply {
                                 moveTo(padCenter.x, padCenter.y - starR)
                                 lineTo(padCenter.x + starInner, padCenter.y - starInner)
@@ -4808,7 +5087,8 @@ private fun VirtualTrackpadOverlay(
                                 lineTo(padCenter.x - starInner, padCenter.y - starInner)
                                 close()
                             }
-                            drawPath(crest, color = accentGold.copy(alpha = 0.28f * padPulse))
+                            drawPath(crest, color = accentGold.copy(alpha = 0.32f * padPulse))
+                            drawPath(crest, color = accentSpark.copy(alpha = 0.24f * padPulse), style = Stroke(width = 0.85.dp.toPx()))
                             for (orb in 0 until 4) {
                                 val orbAng = (padCycle * 4.2f + orb * 90f) * PI / 180.0
                                 val orbPt = Offset(
@@ -4817,46 +5097,53 @@ private fun VirtualTrackpadOverlay(
                                 )
                                 drawFourPointStar(
                                     center = orbPt,
-                                    radius = 3.0.dp.toPx(),
+                                    radius = 3.2.dp.toPx(),
                                     rotationDeg = padCycle * 6f + orb * 45f,
                                     color = if (orb % 2 == 0) accentSpark else accentGold,
-                                    alpha = 0.38f * padPulse
+                                    alpha = 0.44f * padPulse
                                 )
                             }
                         } else {
-                            // Form I Upgrade: Sleek Storm Compass & Twin Rune Watermark
-                            val r = minOf(size.width, size.height) * 0.25f
+                            // Form I VIP Upgrade: 8-Point Storm Compass + Dual Orbital Arcs + Compass Nodes
+                            val r = minOf(size.width, size.height) * 0.28f
                             drawRuneCircle(
                                 center = padCenter,
                                 radius = r,
-                                rotationDeg = padCycle * 2.8f,
+                                rotationDeg = padCycle * 3.0f,
                                 primaryColor = accentPrimary,
                                 secondaryColor = accentGold,
-                                alpha = 0.22f * padPulse,
-                                strokePx = 1.0.dp.toPx()
+                                alpha = 0.26f * padPulse,
+                                strokePx = 1.05.dp.toPx()
                             )
-                            val compassR = r * 0.52f
+                            val compassR = r * 0.62f
                             drawLine(
-                                color = accentPrimary.copy(alpha = 0.20f * padPulse),
+                                color = accentPrimary.copy(alpha = 0.24f * padPulse),
                                 start = Offset(padCenter.x - compassR, padCenter.y),
                                 end = Offset(padCenter.x + compassR, padCenter.y),
-                                strokeWidth = 0.9.dp.toPx()
+                                strokeWidth = 1.0.dp.toPx()
                             )
                             drawLine(
-                                color = accentGold.copy(alpha = 0.20f * padPulse),
+                                color = accentGold.copy(alpha = 0.24f * padPulse),
                                 start = Offset(padCenter.x, padCenter.y - compassR),
                                 end = Offset(padCenter.x, padCenter.y + compassR),
-                                strokeWidth = 0.9.dp.toPx()
+                                strokeWidth = 1.0.dp.toPx()
                             )
-                            for (orb in 0 until 2) {
-                                val orbAng = (padCycle * 3.6f + orb * 180f) * PI / 180.0
+                            drawFourPointStar(
+                                center = padCenter,
+                                radius = r * 0.30f,
+                                rotationDeg = -padCycle * 2.4f,
+                                color = accentPrimary,
+                                alpha = 0.28f * padPulse
+                            )
+                            for (orb in 0 until 4) {
+                                val orbAng = (padCycle * 3.6f + orb * 90f) * PI / 180.0
                                 val orbPt = Offset(
                                     padCenter.x + cos(orbAng).toFloat() * (r * 0.96f),
                                     padCenter.y + sin(orbAng).toFloat() * (r * 0.96f)
                                 )
                                 drawCircle(
-                                    color = (if (orb == 0) accentPrimary else accentGold).copy(alpha = 0.34f * padPulse),
-                                    radius = 2.2.dp.toPx(),
+                                    color = (if (orb % 2 == 0) accentPrimary else accentGold).copy(alpha = 0.38f * padPulse),
+                                    radius = 2.4.dp.toPx(),
                                     center = orbPt
                                 )
                             }
@@ -5232,6 +5519,200 @@ private fun VirtualTrackpadOverlay(
                     }
                 }
             }
+
+            // Exclusive Form III Command Strip (Skill 2: Starfall Judgment, Domain Toggle, Celestial Warp)
+            // Strictly hidden in Forms I & II.
+            if (isFormThree) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(if (liveHeightDp < 148f) 22.dp else 25.dp)
+                        .padding(start = 6.dp, end = 6.dp, bottom = 4.dp)
+                ) {
+                    // Exclusive Skill 2: Celestial Starfall Judgment (Tap for 1.0x or Hold to charge up to 2.0x)
+                    val isJudgmentOverdrive = isJudgmentCharging && judgmentCharge >= 1.45f
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1.32f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(
+                                        Color(0xFF280B4D).copy(alpha = 0.96f),
+                                        Color(0xFF531347).copy(alpha = 0.96f)
+                                    )
+                                )
+                            )
+                            .border(
+                                width = if (isJudgmentCharging) 1.35.dp else 1.dp,
+                                brush = Brush.horizontalGradient(
+                                    if (isJudgmentOverdrive) listOf(Color.White, accentGold, accentSpark)
+                                    else listOf(accentGold, accentSpark, accentPrimary)
+                                ),
+                                shape = RoundedCornerShape(7.dp)
+                            )
+                            .pointerInput(Unit) {
+                                awaitEachGesture {
+                                    awaitFirstDown(requireUnconsumed = false)
+                                    isJudgmentCharging = true
+                                    judgmentCharge = 1.0f
+                                    val startMs = SystemClock.uptimeMillis()
+                                    var notifiedTier2 = false
+                                    val job = trackpadScope.launch {
+                                        while (true) {
+                                            val elapsed = (SystemClock.uptimeMillis() - startMs).toFloat()
+                                            val charge = if (elapsed <= 200f) {
+                                                1.0f
+                                            } else {
+                                                (1.0f + (elapsed - 200f) / 850f).coerceIn(1.0f, 2.0f)
+                                            }
+                                            judgmentCharge = charge
+                                            if (charge >= 1.98f && !notifiedTier2) {
+                                                notifiedTier2 = true
+                                                onSkillTierReached(3)
+                                            }
+                                            delay(16L)
+                                        }
+                                    }
+                                    try {
+                                        do {
+                                            val event = awaitPointerEvent()
+                                        } while (event.changes.any { it.pressed })
+                                    } finally {
+                                        job.cancel()
+                                        val finalP = judgmentCharge.coerceIn(1.0f, 2.0f)
+                                        isJudgmentCharging = false
+                                        judgmentCharge = 0f
+                                        onTriggerJudgmentSkill(finalP)
+                                    }
+                                }
+                            }
+                            .testTag("trackpad_form3_skill2")
+                    ) {
+                        if (isJudgmentCharging) {
+                            val barFrac = (judgmentCharge - 1f).coerceIn(0.08f, 1f)
+                            Box(
+                                modifier = Modifier
+                                    .fillMaxHeight()
+                                    .fillMaxWidth(barFrac)
+                                    .align(Alignment.CenterStart)
+                                    .background(
+                                        Brush.horizontalGradient(
+                                            listOf(
+                                                accentGold.copy(alpha = 0.45f),
+                                                accentSpark.copy(alpha = 0.65f)
+                                            )
+                                        )
+                                    )
+                            )
+                        }
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Flare,
+                                contentDescription = "Starfall Judgment Skill",
+                                tint = if (isJudgmentOverdrive) Color.White else accentGold,
+                                modifier = Modifier.size(11.dp)
+                            )
+                            Text(
+                                text = when {
+                                    isJudgmentCharging && judgmentCharge >= 1.95f -> "200%!"
+                                    isJudgmentCharging -> "${(judgmentCharge * 100).toInt()}%"
+                                    else -> "Starfall"
+                                },
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Exclusive Feature 1: Goddess Celestial Domain & Chain-Lightning Arcs Toggle
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(1.05f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                if (isGoddessDomainActive) {
+                                    Brush.horizontalGradient(listOf(Color(0xFF142A4C), Color(0xFF33145C)))
+                                } else {
+                                    Brush.horizontalGradient(listOf(Color(0xFF1A0A32), Color(0xFF1A0A32)))
+                                }
+                            )
+                            .border(
+                                width = 1.dp,
+                                color = if (isGoddessDomainActive) accentPrimary else accentPrimary.copy(alpha = 0.35f),
+                                shape = RoundedCornerShape(7.dp)
+                            )
+                            .clickable(onClick = onToggleGoddessDomain)
+                            .testTag("trackpad_form3_domain_toggle")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Star,
+                                contentDescription = "Toggle Celestial Domain",
+                                tint = if (isGoddessDomainActive) accentPrimary else TextMuted,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = if (isGoddessDomainActive) "Domain" else "Aura Off",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = if (isGoddessDomainActive) paleCore else TextMuted,
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    // Exclusive Feature 2: Instant Celestial Lightning Warp Teleport
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .weight(0.90f)
+                            .fillMaxHeight()
+                            .clip(RoundedCornerShape(7.dp))
+                            .background(
+                                Brush.horizontalGradient(
+                                    listOf(Color(0xFF2E125E), Color(0xFF47124C))
+                                )
+                            )
+                            .border(1.dp, accentSpark.copy(alpha = 0.78f), RoundedCornerShape(7.dp))
+                            .clickable(onClick = onTriggerWarp)
+                            .testTag("trackpad_form3_warp")
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.NearMe,
+                                contentDescription = "Celestial Lightning Warp",
+                                tint = accentSpark,
+                                modifier = Modifier.size(10.dp)
+                            )
+                            Text(
+                                text = "Warp",
+                                fontSize = 9.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = accentGold,
+                                maxLines = 1
+                            )
+                        }
+                    }
+                }
+            }
         }
 
         // Animated Perimeter Lightning Arcs + Ambient Energy Sheen + Corner Corona Sparks on Trackpad
@@ -5381,7 +5862,7 @@ private data class WakeRibbonPoint(
     val bornAtMs: Long
 )
 
-private fun lightningJitter(seed: Int): Float {
+internal fun lightningJitter(seed: Int): Float {
     var x = seed * 747796405 + 289133645
     x = ((x ushr ((x ushr 28) + 4)) xor x) * 277803737
     x = (x ushr 22) xor x
@@ -6439,7 +6920,7 @@ private fun PcCursorOverlay(
                         CursorShape.ARROW -> {
                             rotate(degrees = cursorTilt, pivot = Offset(xPx, yPx)) {
                                 if (isFormThree) {
-                                    // Final Form III: Goddess of Lightning Celestial Valkyrie Spear (Triple Seraph Plume Wings + Pearlescent Spine + Star Heart Gem + Crescent Hilt Sigil)
+                                    // Final Form III VIP: Goddess Celestial Valkyrie Spear (Curved 3-Tier Feathered Seraph Plumes + Crown Starlet + Crescent Hilt)
                                     val goddessSpear = Path().apply {
                                         moveTo(xPx, yPx)
                                         lineTo(xPx + 0.5f * scaleFactor, yPx + 22.0f * scaleFactor)
@@ -6450,56 +6931,87 @@ private fun PcCursorOverlay(
                                         lineTo(xPx + 16.2f * scaleFactor, yPx + 12.6f * scaleFactor)
                                         close()
                                     }
-                                    val wingBreath = 1f + (auraPulse - 1f) * 0.55f + moveEnergy * 0.18f
-                                    // Left & Right Floating Celestial Lightning Wings (Triple-Plume Seraph Silhouette)
+                                    val wingBreath = 1f + (auraPulse - 1f) * 0.62f + moveEnergy * 0.20f
+                                    // Left & Right Floating Curved Celestial Seraph Plume Wings
                                     val leftUpperWing = Path().apply {
-                                        moveTo(xPx - 1.3f * scaleFactor * wingBreath, yPx + 4.4f * scaleFactor)
-                                        lineTo(xPx - 6.4f * scaleFactor * wingBreath, yPx + 9.0f * scaleFactor)
-                                        lineTo(xPx - 3.2f * scaleFactor * wingBreath, yPx + 14.2f * scaleFactor)
-                                        lineTo(xPx - 1.0f * scaleFactor * wingBreath, yPx + 16.6f * scaleFactor)
+                                        moveTo(xPx - 1.1f * scaleFactor * wingBreath, yPx + 4.4f * scaleFactor)
+                                        cubicTo(
+                                            xPx - 5.8f * scaleFactor * wingBreath, yPx + 6.2f * scaleFactor,
+                                            xPx - 7.8f * scaleFactor * wingBreath, yPx + 9.4f * scaleFactor,
+                                            xPx - 6.8f * scaleFactor * wingBreath, yPx + 11.4f * scaleFactor
+                                        )
+                                        quadraticTo(
+                                            xPx - 3.6f * scaleFactor * wingBreath, yPx + 14.0f * scaleFactor,
+                                            xPx - 1.0f * scaleFactor * wingBreath, yPx + 16.6f * scaleFactor
+                                        )
                                         close()
                                     }
                                     val leftLowerPinion = Path().apply {
-                                        moveTo(xPx - 1.6f * scaleFactor * wingBreath, yPx + 12.4f * scaleFactor)
-                                        lineTo(xPx - 5.0f * scaleFactor * wingBreath, yPx + 17.8f * scaleFactor)
-                                        lineTo(xPx - 1.3f * scaleFactor * wingBreath, yPx + 19.9f * scaleFactor)
+                                        moveTo(xPx - 1.5f * scaleFactor * wingBreath, yPx + 12.4f * scaleFactor)
+                                        cubicTo(
+                                            xPx - 5.2f * scaleFactor * wingBreath, yPx + 14.4f * scaleFactor,
+                                            xPx - 5.8f * scaleFactor * wingBreath, yPx + 17.4f * scaleFactor,
+                                            xPx - 5.2f * scaleFactor * wingBreath, yPx + 18.6f * scaleFactor
+                                        )
+                                        quadraticTo(
+                                            xPx - 2.6f * scaleFactor * wingBreath, yPx + 19.2f * scaleFactor,
+                                            xPx - 1.2f * scaleFactor * wingBreath, yPx + 20.0f * scaleFactor
+                                        )
                                         close()
                                     }
                                     val leftMicroPlume = Path().apply {
-                                        moveTo(xPx - 2.0f * scaleFactor * wingBreath, yPx + 17.6f * scaleFactor)
-                                        lineTo(xPx - 4.0f * scaleFactor * wingBreath, yPx + 21.6f * scaleFactor)
-                                        lineTo(xPx - 1.2f * scaleFactor * wingBreath, yPx + 22.0f * scaleFactor)
+                                        moveTo(xPx - 1.9f * scaleFactor * wingBreath, yPx + 17.6f * scaleFactor)
+                                        quadraticTo(
+                                            xPx - 4.5f * scaleFactor * wingBreath, yPx + 19.8f * scaleFactor,
+                                            xPx - 4.2f * scaleFactor * wingBreath, yPx + 22.0f * scaleFactor
+                                        )
+                                        lineTo(xPx - 1.2f * scaleFactor * wingBreath, yPx + 22.2f * scaleFactor)
                                         close()
                                     }
                                     val rightUpperWing = Path().apply {
                                         moveTo(xPx + 6.4f * scaleFactor * wingBreath, yPx + 2.2f * scaleFactor)
-                                        lineTo(xPx + 16.8f * scaleFactor * wingBreath, yPx + 5.6f * scaleFactor)
-                                        lineTo(xPx + 13.0f * scaleFactor * wingBreath, yPx + 9.2f * scaleFactor)
-                                        lineTo(xPx + 10.6f * scaleFactor * wingBreath, yPx + 10.4f * scaleFactor)
+                                        cubicTo(
+                                            xPx + 12.2f * scaleFactor * wingBreath, yPx + 2.8f * scaleFactor,
+                                            xPx + 16.6f * scaleFactor * wingBreath, yPx + 4.4f * scaleFactor,
+                                            xPx + 17.6f * scaleFactor * wingBreath, yPx + 6.2f * scaleFactor
+                                        )
+                                        quadraticTo(
+                                            xPx + 13.8f * scaleFactor * wingBreath, yPx + 9.2f * scaleFactor,
+                                            xPx + 10.6f * scaleFactor * wingBreath, yPx + 10.4f * scaleFactor
+                                        )
                                         close()
                                     }
                                     val rightLowerPinion = Path().apply {
                                         moveTo(xPx + 11.0f * scaleFactor * wingBreath, yPx + 7.1f * scaleFactor)
-                                        lineTo(xPx + 17.8f * scaleFactor * wingBreath, yPx + 10.1f * scaleFactor)
-                                        lineTo(xPx + 13.8f * scaleFactor * wingBreath, yPx + 11.5f * scaleFactor)
+                                        cubicTo(
+                                            xPx + 15.2f * scaleFactor * wingBreath, yPx + 7.6f * scaleFactor,
+                                            xPx + 18.0f * scaleFactor * wingBreath, yPx + 9.4f * scaleFactor,
+                                            xPx + 18.4f * scaleFactor * wingBreath, yPx + 10.6f * scaleFactor
+                                        )
+                                        quadraticTo(
+                                            xPx + 15.4f * scaleFactor * wingBreath, yPx + 11.4f * scaleFactor,
+                                            xPx + 13.8f * scaleFactor * wingBreath, yPx + 11.6f * scaleFactor
+                                        )
                                         close()
                                     }
                                     val rightMicroPlume = Path().apply {
                                         moveTo(xPx + 12.6f * scaleFactor * wingBreath, yPx + 10.4f * scaleFactor)
-                                        lineTo(xPx + 17.4f * scaleFactor * wingBreath, yPx + 13.0f * scaleFactor)
+                                        quadraticTo(
+                                            xPx + 16.4f * scaleFactor * wingBreath, yPx + 11.6f * scaleFactor,
+                                            xPx + 17.8f * scaleFactor * wingBreath, yPx + 13.2f * scaleFactor
+                                        )
                                         lineTo(xPx + 14.0f * scaleFactor * wingBreath, yPx + 13.6f * scaleFactor)
                                         close()
                                     }
                                     if (animationsEnabled) {
                                         drawPath(
                                             goddessSpear,
-                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.52f + moveEnergy * 0.45f) * cursorAnimAlpha),
-                                            style = Stroke(width = 5.6f * scaleFactor, join = StrokeJoin.Round)
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.56f + moveEnergy * 0.44f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.8f * scaleFactor, join = StrokeJoin.Round)
                                         )
-                                        drawPath(leftUpperWing, color = electricPrimary.copy(alpha = 0.52f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
-                                        drawPath(rightUpperWing, color = accentEdge.copy(alpha = 0.52f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(leftUpperWing, color = electricPrimary.copy(alpha = 0.54f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(rightUpperWing, color = accentEdge.copy(alpha = 0.54f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
                                     }
-                                    // Draw Floating 3-Tier Seraph Wings
                                     listOf(
                                         leftUpperWing to Pair(electricPrimary, Color(0xFF4A148C)),
                                         leftLowerPinion to Pair(electricGold, accentEdge),
@@ -6510,8 +7022,8 @@ private fun PcCursorOverlay(
                                             path = wPath,
                                             alpha = cursorAnimAlpha,
                                             brush = Brush.linearGradient(
-                                                colors = listOf(cols.first, cols.second),
-                                                start = Offset(xPx - 6f * scaleFactor, yPx + 4f * scaleFactor),
+                                                colors = listOf(Color.White.copy(alpha = 0.85f), cols.first, cols.second),
+                                                start = Offset(xPx - 7f * scaleFactor, yPx + 4f * scaleFactor),
                                                 end = Offset(xPx, yPx + 22f * scaleFactor)
                                             )
                                         )
@@ -6526,7 +7038,7 @@ private fun PcCursorOverlay(
                                             path = wPath,
                                             alpha = cursorAnimAlpha,
                                             brush = Brush.linearGradient(
-                                                colors = listOf(cols.first, cols.second),
+                                                colors = listOf(Color.White.copy(alpha = 0.85f), cols.first, cols.second),
                                                 start = Offset(xPx + 6f * scaleFactor, yPx + 2f * scaleFactor),
                                                 end = Offset(xPx + 18f * scaleFactor, yPx + 13f * scaleFactor)
                                             )
@@ -6560,20 +7072,20 @@ private fun PcCursorOverlay(
                                         path = goddessSpine,
                                         alpha = cursorAnimAlpha,
                                         brush = Brush.linearGradient(
-                                            colors = listOf(electricGold.copy(alpha = 0.96f), electricPrimary.copy(alpha = 0.72f), accentEdge.copy(alpha = 0.52f)),
+                                            colors = listOf(electricGold.copy(alpha = 0.98f), electricPrimary.copy(alpha = 0.78f), accentEdge.copy(alpha = 0.56f)),
                                             start = Offset(xPx, yPx + 2f * scaleFactor),
                                             end = Offset(xPx + 11f * scaleFactor, yPx + 12f * scaleFactor)
                                         )
                                     )
                                     // Sacred Crescent Arc framing the Goddess Hilt + Crown Halo Arc near Tip
                                     drawArc(
-                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.90f),
+                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.94f),
                                         startAngle = 15f,
                                         sweepAngle = 140f,
                                         useCenter = false,
                                         topLeft = Offset(xPx + 4.4f * scaleFactor, yPx + 15.2f * scaleFactor),
                                         size = Size(8.4f * scaleFactor, 6.2f * scaleFactor),
-                                        style = Stroke(width = 1.25f * scaleFactor, cap = StrokeCap.Round)
+                                        style = Stroke(width = 1.30f * scaleFactor, cap = StrokeCap.Round)
                                     )
                                     drawArc(
                                         brush = Brush.horizontalGradient(listOf(electricPrimary, electricGold, accentEdge)),
@@ -6582,11 +7094,19 @@ private fun PcCursorOverlay(
                                         useCenter = false,
                                         topLeft = Offset(xPx - 2.6f * scaleFactor, yPx - 2.4f * scaleFactor),
                                         size = Size(9.2f * scaleFactor, 9.2f * scaleFactor),
-                                        style = Stroke(width = 1.05f * scaleFactor, cap = StrokeCap.Round)
+                                        style = Stroke(width = 1.15f * scaleFactor, cap = StrokeCap.Round)
+                                    )
+                                    // Tiny orbiting Crown Starlet over the Spearhead
+                                    drawFourPointStar(
+                                        center = Offset(xPx + 2.2f * scaleFactor, yPx - 2.8f * scaleFactor),
+                                        radius = 1.85f * scaleFactor,
+                                        rotationDeg = auraRotation * 0.8f,
+                                        color = electricGold,
+                                        alpha = cursorAnimAlpha * 0.92f
                                     )
                                     // Rose-Magenta + Cyan Lightning Hilt Vein along tail
                                     drawLine(
-                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.94f),
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.96f),
                                         start = Offset(xPx + 5.8f * scaleFactor, yPx + 14.6f * scaleFactor),
                                         end = Offset(xPx + 10.4f * scaleFactor, yPx + 22.6f * scaleFactor),
                                         strokeWidth = 1.65f * scaleFactor,
@@ -6596,60 +7116,59 @@ private fun PcCursorOverlay(
                                     val gemCenter = Offset(xPx + 3.2f * scaleFactor, yPx + 6.4f * scaleFactor)
                                     drawFourPointStar(
                                         center = gemCenter,
-                                        radius = 2.9f * scaleFactor,
+                                        radius = 3.0f * scaleFactor,
                                         rotationDeg = auraRotation * 0.45f,
                                         color = electricGold,
                                         alpha = cursorAnimAlpha
                                     )
-                                    drawCircle(color = electricPrimary.copy(alpha = cursorAnimAlpha * 0.76f), radius = 1.3f * scaleFactor, center = gemCenter)
-                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.78f * scaleFactor, center = gemCenter)
+                                    drawCircle(color = electricPrimary.copy(alpha = cursorAnimAlpha * 0.78f), radius = 1.35f * scaleFactor, center = gemCenter)
+                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.80f * scaleFactor, center = gemCenter)
                                 } else if (isFormTwo) {
-                                    // VIP Form II: Dual-Tier Imperial Winged Lightning Spear (Obsidian-Platinum + Gold Spine + Dual Detached Cyber-Winglets)
+                                    // VIP Form II Upgraded: Dual-Tier Imperial Winged Lightning Spear (Obsidian-Platinum + Gold-Crimson Spine + Cyber-Winglet Glints)
                                     val spear = Path().apply {
                                         moveTo(xPx, yPx)
-                                        lineTo(xPx + 0.6f * scaleFactor, yPx + 20.5f * scaleFactor)
+                                        lineTo(xPx + 0.6f * scaleFactor, yPx + 20.8f * scaleFactor)
                                         lineTo(xPx + 4.9f * scaleFactor, yPx + 14.8f * scaleFactor)
-                                        lineTo(xPx + 8.6f * scaleFactor, yPx + 22.8f * scaleFactor)
+                                        lineTo(xPx + 8.6f * scaleFactor, yPx + 23.0f * scaleFactor)
                                         lineTo(xPx + 11.4f * scaleFactor, yPx + 21.1f * scaleFactor)
                                         lineTo(xPx + 7.9f * scaleFactor, yPx + 13.5f * scaleFactor)
-                                        lineTo(xPx + 15.0f * scaleFactor, yPx + 12.2f * scaleFactor)
+                                        lineTo(xPx + 15.2f * scaleFactor, yPx + 12.2f * scaleFactor)
                                         close()
                                     }
-                                    val wingSpread = (1f + (auraPulse - 1f) * 0.45f + moveEnergy * 0.14f)
+                                    val wingSpread = (1f + (auraPulse - 1f) * 0.50f + moveEnergy * 0.16f)
                                     val leftWing = Path().apply {
                                         moveTo(xPx - 1.4f * scaleFactor * wingSpread, yPx + 5.8f * scaleFactor)
-                                        lineTo(xPx - 4.6f * scaleFactor * wingSpread, yPx + 12.6f * scaleFactor)
+                                        lineTo(xPx - 4.9f * scaleFactor * wingSpread, yPx + 12.6f * scaleFactor)
                                         lineTo(xPx - 1.2f * scaleFactor * wingSpread, yPx + 15.8f * scaleFactor)
                                         close()
                                     }
                                     val leftLowerWing = Path().apply {
                                         moveTo(xPx - 1.5f * scaleFactor * wingSpread, yPx + 13.6f * scaleFactor)
-                                        lineTo(xPx - 3.8f * scaleFactor * wingSpread, yPx + 18.2f * scaleFactor)
+                                        lineTo(xPx - 4.0f * scaleFactor * wingSpread, yPx + 18.4f * scaleFactor)
                                         lineTo(xPx - 1.0f * scaleFactor * wingSpread, yPx + 19.2f * scaleFactor)
                                         close()
                                     }
                                     val rightWing = Path().apply {
                                         moveTo(xPx + 6.6f * scaleFactor * wingSpread, yPx + 2.9f * scaleFactor)
-                                        lineTo(xPx + 14.8f * scaleFactor * wingSpread, yPx + 6.8f * scaleFactor)
+                                        lineTo(xPx + 15.1f * scaleFactor * wingSpread, yPx + 6.8f * scaleFactor)
                                         lineTo(xPx + 11.8f * scaleFactor * wingSpread, yPx + 9.8f * scaleFactor)
                                         close()
                                     }
                                     val rightLowerWing = Path().apply {
                                         moveTo(xPx + 10.6f * scaleFactor * wingSpread, yPx + 7.8f * scaleFactor)
-                                        lineTo(xPx + 15.4f * scaleFactor * wingSpread, yPx + 10.4f * scaleFactor)
+                                        lineTo(xPx + 15.7f * scaleFactor * wingSpread, yPx + 10.4f * scaleFactor)
                                         lineTo(xPx + 12.2f * scaleFactor * wingSpread, yPx + 11.6f * scaleFactor)
                                         close()
                                     }
                                     if (animationsEnabled) {
                                         drawPath(
                                             spear,
-                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.48f + moveEnergy * 0.45f) * cursorAnimAlpha),
-                                            style = Stroke(width = 5.2f * scaleFactor, join = StrokeJoin.Round)
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.52f + moveEnergy * 0.45f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.4f * scaleFactor, join = StrokeJoin.Round)
                                         )
-                                        drawPath(leftWing, color = electricPrimary.copy(alpha = 0.48f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
-                                        drawPath(rightWing, color = accentEdge.copy(alpha = 0.48f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(leftWing, color = electricPrimary.copy(alpha = 0.50f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                        drawPath(rightWing, color = accentEdge.copy(alpha = 0.50f * cursorAnimAlpha), style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
                                     }
-                                    // Dual-Tier Floating Cyber-Winglets
                                     listOf(
                                         leftWing to Pair(electricPrimary, Color(0xFF4A148C)),
                                         leftLowerWing to Pair(accentEdge, electricPrimary)
@@ -6659,8 +7178,8 @@ private fun PcCursorOverlay(
                                             path = wPath,
                                             alpha = cursorAnimAlpha,
                                             brush = Brush.linearGradient(
-                                                colors = listOf(cols.first, cols.second),
-                                                start = Offset(xPx - 4f * scaleFactor, yPx + 6f * scaleFactor),
+                                                colors = listOf(Color.White.copy(alpha = 0.72f), cols.first, cols.second),
+                                                start = Offset(xPx - 5f * scaleFactor, yPx + 6f * scaleFactor),
                                                 end = Offset(xPx, yPx + 19f * scaleFactor)
                                             )
                                         )
@@ -6674,7 +7193,7 @@ private fun PcCursorOverlay(
                                             path = wPath,
                                             alpha = cursorAnimAlpha,
                                             brush = Brush.linearGradient(
-                                                colors = listOf(cols.first, cols.second),
+                                                colors = listOf(Color.White.copy(alpha = 0.72f), cols.first, cols.second),
                                                 start = Offset(xPx + 6f * scaleFactor, yPx + 3f * scaleFactor),
                                                 end = Offset(xPx + 15f * scaleFactor, yPx + 11f * scaleFactor)
                                             )
@@ -6708,65 +7227,90 @@ private fun PcCursorOverlay(
                                         path = spine,
                                         alpha = cursorAnimAlpha,
                                         brush = Brush.linearGradient(
-                                            colors = listOf(electricGold.copy(alpha = 0.94f), electricPrimary.copy(alpha = 0.58f), accentEdge.copy(alpha = 0.42f)),
+                                            colors = listOf(electricGold.copy(alpha = 0.96f), electricPrimary.copy(alpha = 0.64f), accentEdge.copy(alpha = 0.48f)),
                                             start = Offset(xPx, yPx + 2f * scaleFactor),
                                             end = Offset(xPx + 10f * scaleFactor, yPx + 12f * scaleFactor)
                                         )
                                     )
+                                    drawArc(
+                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.85f),
+                                        startAngle = 215f,
+                                        sweepAngle = 125f,
+                                        useCenter = false,
+                                        topLeft = Offset(xPx - 2.2f * scaleFactor, yPx - 2.0f * scaleFactor),
+                                        size = Size(7.8f * scaleFactor, 7.8f * scaleFactor),
+                                        style = Stroke(width = 0.95f * scaleFactor, cap = StrokeCap.Round)
+                                    )
                                     // Plasma hilt core strip along tail
                                     drawLine(
-                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.94f),
+                                        color = accentEdge.copy(alpha = cursorAnimAlpha * 0.96f),
                                         start = Offset(xPx + 5.6f * scaleFactor, yPx + 14.0f * scaleFactor),
-                                        end = Offset(xPx + 9.8f * scaleFactor, yPx + 21.4f * scaleFactor),
-                                        strokeWidth = 1.6f * scaleFactor,
+                                        end = Offset(xPx + 9.8f * scaleFactor, yPx + 21.6f * scaleFactor),
+                                        strokeWidth = 1.65f * scaleFactor,
                                         cap = StrokeCap.Round
                                     )
                                     // Blazing Spinning 4-point Sovereign Star Gem near spearhead
                                     val gemCenter = Offset(xPx + 3.0f * scaleFactor, yPx + 6.2f * scaleFactor)
                                     drawFourPointStar(
                                         center = gemCenter,
-                                        radius = 2.55f * scaleFactor,
+                                        radius = 2.65f * scaleFactor,
                                         rotationDeg = auraRotation * 0.35f,
                                         color = electricGold,
                                         alpha = cursorAnimAlpha
                                     )
-                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.85f * scaleFactor, center = gemCenter)
+                                    drawCircle(color = Color.White.copy(alpha = cursorAnimAlpha), radius = 0.88f * scaleFactor, center = gemCenter)
                                 } else {
-                                    // Form I Upgrade: Sleek Azure-Gold Lightning Winged Crystal Arrow
+                                    // Form I VIP Upgrade: Sleek Azure-Gold Winged Lightning Crystal Arrow
                                     val arrow = Path().apply {
                                         moveTo(xPx, yPx)
-                                        lineTo(xPx, yPx + 19.0f * scaleFactor)
+                                        lineTo(xPx, yPx + 19.2f * scaleFactor)
                                         lineTo(xPx + 4.8f * scaleFactor, yPx + 14.2f * scaleFactor)
-                                        lineTo(xPx + 8.4f * scaleFactor, yPx + 21.6f * scaleFactor)
+                                        lineTo(xPx + 8.4f * scaleFactor, yPx + 21.8f * scaleFactor)
                                         lineTo(xPx + 11.2f * scaleFactor, yPx + 20.0f * scaleFactor)
                                         lineTo(xPx + 7.6f * scaleFactor, yPx + 13.0f * scaleFactor)
-                                        lineTo(xPx + 14.0f * scaleFactor, yPx + 12.3f * scaleFactor)
+                                        lineTo(xPx + 14.2f * scaleFactor, yPx + 12.3f * scaleFactor)
                                         close()
                                     }
-                                    val f1Spread = 1f + (auraPulse - 1f) * 0.35f + moveEnergy * 0.10f
+                                    val f1Spread = 1f + (auraPulse - 1f) * 0.42f + moveEnergy * 0.12f
                                     val f1LeftFin = Path().apply {
-                                        moveTo(xPx - 1.2f * scaleFactor * f1Spread, yPx + 7.4f * scaleFactor)
-                                        lineTo(xPx - 3.4f * scaleFactor * f1Spread, yPx + 12.6f * scaleFactor)
-                                        lineTo(xPx - 1.1f * scaleFactor * f1Spread, yPx + 14.8f * scaleFactor)
+                                        moveTo(xPx - 1.2f * scaleFactor * f1Spread, yPx + 7.2f * scaleFactor)
+                                        lineTo(xPx - 3.8f * scaleFactor * f1Spread, yPx + 12.8f * scaleFactor)
+                                        lineTo(xPx - 1.1f * scaleFactor * f1Spread, yPx + 15.0f * scaleFactor)
                                         close()
                                     }
                                     val f1RightFin = Path().apply {
                                         moveTo(xPx + 7.0f * scaleFactor * f1Spread, yPx + 4.0f * scaleFactor)
-                                        lineTo(xPx + 13.0f * scaleFactor * f1Spread, yPx + 7.6f * scaleFactor)
+                                        lineTo(xPx + 13.4f * scaleFactor * f1Spread, yPx + 7.6f * scaleFactor)
                                         lineTo(xPx + 10.2f * scaleFactor * f1Spread, yPx + 9.4f * scaleFactor)
                                         close()
                                     }
                                     if (animationsEnabled) {
                                         drawPath(
                                             arrow,
-                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.42f + moveEnergy * 0.45f) * cursorAnimAlpha),
-                                            style = Stroke(width = 4.8f * scaleFactor, join = StrokeJoin.Round)
+                                            color = (if (isHolding) electricGold else electricPrimary).copy(alpha = (0.46f + moveEnergy * 0.45f) * cursorAnimAlpha),
+                                            style = Stroke(width = 5.0f * scaleFactor, join = StrokeJoin.Round)
                                         )
                                     }
-                                    drawPath(f1LeftFin, color = outlineColor, style = Stroke(width = 1.4f * scaleFactor, join = StrokeJoin.Round))
-                                    drawPath(f1LeftFin, color = electricPrimary.copy(alpha = cursorAnimAlpha * 0.92f))
-                                    drawPath(f1RightFin, color = outlineColor, style = Stroke(width = 1.4f * scaleFactor, join = StrokeJoin.Round))
-                                    drawPath(f1RightFin, color = electricGold.copy(alpha = cursorAnimAlpha * 0.92f))
+                                    drawPath(f1LeftFin, color = outlineColor, style = Stroke(width = 1.45f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = f1LeftFin,
+                                        alpha = cursorAnimAlpha * 0.94f,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(Color.White.copy(alpha = 0.72f), electricPrimary, Color(0xFF0A4D8C)),
+                                            start = Offset(xPx - 4f * scaleFactor, yPx + 8f * scaleFactor),
+                                            end = Offset(xPx, yPx + 15f * scaleFactor)
+                                        )
+                                    )
+                                    drawPath(f1RightFin, color = outlineColor, style = Stroke(width = 1.45f * scaleFactor, join = StrokeJoin.Round))
+                                    drawPath(
+                                        path = f1RightFin,
+                                        alpha = cursorAnimAlpha * 0.94f,
+                                        brush = Brush.linearGradient(
+                                            colors = listOf(Color.White.copy(alpha = 0.72f), electricGold, Color(0xFFD98200)),
+                                            start = Offset(xPx + 7f * scaleFactor, yPx + 4f * scaleFactor),
+                                            end = Offset(xPx + 13f * scaleFactor, yPx + 9f * scaleFactor)
+                                        )
+                                    )
 
                                     drawPath(arrow, color = outlineColor, style = Stroke(width = 2.8f * scaleFactor, join = StrokeJoin.Round))
                                     drawPath(
@@ -6776,7 +7320,7 @@ private fun PcCursorOverlay(
                                             colors = if (isHolding) {
                                                 listOf(paleCore, electricGold, PneumaIce)
                                             } else {
-                                                listOf(Color.White, PneumaIce, Color(0xFF93D8FA))
+                                                listOf(Color.White, PneumaIce, Color(0xFF7FD2FA))
                                             },
                                             start = Offset(xPx, yPx),
                                             end = Offset(xPx + 13f * scaleFactor, yPx + 20f * scaleFactor)
@@ -6793,29 +7337,29 @@ private fun PcCursorOverlay(
                                         path = facet,
                                         alpha = cursorAnimAlpha,
                                         brush = Brush.verticalGradient(
-                                            colors = listOf(Color.White.copy(alpha = 0.78f), electricPrimary.copy(alpha = 0.36f)),
+                                            colors = listOf(Color.White.copy(alpha = 0.86f), electricPrimary.copy(alpha = 0.45f)),
                                             startY = yPx,
                                             endY = yPx + 14f * scaleFactor
                                         )
                                     )
                                     drawLine(
-                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.88f),
+                                        color = electricGold.copy(alpha = cursorAnimAlpha * 0.92f),
                                         start = Offset(xPx + 5.4f * scaleFactor, yPx + 13.8f * scaleFactor),
-                                        end = Offset(xPx + 9.4f * scaleFactor, yPx + 20.4f * scaleFactor),
-                                        strokeWidth = 1.35f * scaleFactor,
+                                        end = Offset(xPx + 9.4f * scaleFactor, yPx + 20.6f * scaleFactor),
+                                        strokeWidth = 1.45f * scaleFactor,
                                         cap = StrokeCap.Round
                                     )
                                     val f1GemCenter = Offset(xPx + 2.6f * scaleFactor, yPx + 5.2f * scaleFactor)
                                     drawFourPointStar(
                                         center = f1GemCenter,
-                                        radius = 2.1f * scaleFactor,
+                                        radius = 2.25f * scaleFactor,
                                         rotationDeg = auraRotation * 0.25f,
                                         color = if (isHolding) electricGold else electricPrimary,
                                         alpha = cursorAnimAlpha
                                     )
                                     drawCircle(
                                         color = (if (isHolding) Color.White else RoyalGold).copy(alpha = cursorAnimAlpha),
-                                        radius = 0.85f * scaleFactor,
+                                        radius = 0.88f * scaleFactor,
                                         center = f1GemCenter
                                     )
                                 }

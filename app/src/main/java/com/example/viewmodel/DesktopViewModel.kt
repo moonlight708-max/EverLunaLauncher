@@ -104,7 +104,12 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
     private val _shockwaveEvent = MutableStateFlow(ThunderShockwaveEvent())
     val shockwaveEvent: StateFlow<ThunderShockwaveEvent> = _shockwaveEvent.asStateFlow()
 
-    fun triggerCursorShockwave(originXpx: Float, originYpx: Float, powerLevel: Float = 1f) {
+    fun triggerCursorShockwave(
+        originXpx: Float,
+        originYpx: Float,
+        powerLevel: Float = 1f,
+        effectStyle: Int = 0
+    ) {
         val currentForm = settings.value.cursorForm.coerceIn(1, 3)
         _shockwaveEvent.update { current ->
             ThunderShockwaveEvent(
@@ -114,6 +119,7 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
                 powerLevel = powerLevel.coerceIn(1f, 3f),
                 isFormTwo = currentForm == 2,
                 cursorForm = currentForm,
+                effectStyle = effectStyle,
                 triggeredAtMs = SystemClock.uptimeMillis()
             )
         }

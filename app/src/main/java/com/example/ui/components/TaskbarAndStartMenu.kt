@@ -136,22 +136,52 @@ fun Windows11Taskbar(
         PcAppType.SETTINGS
     )
 
+    val isGoddessForm = settings.cursorForm == 3
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .height(48.dp)
             .background(
                 Brush.verticalGradient(
-                    listOf(
-                        FontaineNavy.copy(alpha = 0.88f),
-                        AbyssalMidnight.copy(alpha = 0.94f)
-                    )
+                    if (isGoddessForm) {
+                        listOf(
+                            Color(0xFF1E0B3B).copy(alpha = 0.91f),
+                            Color(0xFF0A051D).copy(alpha = 0.96f)
+                        )
+                    } else {
+                        listOf(
+                            FontaineNavy.copy(alpha = 0.88f),
+                            AbyssalMidnight.copy(alpha = 0.94f)
+                        )
+                    }
                 )
             )
-            .border(width = 1.dp, color = HydroCardBorder.copy(alpha = 0.45f))
+            .border(
+                width = 1.dp,
+                color = if (isGoddessForm) Color(0xFFFFDF73).copy(alpha = 0.42f) else HydroCardBorder.copy(alpha = 0.45f)
+            )
             .cursorOccluding()
             .padding(horizontal = 8.dp)
     ) {
+        if (isGoddessForm) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.TopCenter)
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFF38F3FF).copy(alpha = 0.85f),
+                                Color(0xFFFFDF73).copy(alpha = 0.95f),
+                                Color(0xFFFF6EC7).copy(alpha = 0.88f),
+                                Color(0xFF38F3FF).copy(alpha = 0.85f)
+                            )
+                        )
+                    )
+            )
+        }
         // Left side indicator (Desktop Name or mini weather/status)
         if (settings.taskbarAlignment == TaskbarAlignment.CENTER) {
             Row(
@@ -347,12 +377,27 @@ fun Windows11Taskbar(
                     .thunderShockwaveReactive(intensity = 0.85f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
-                        if (settings.isTrackpadEnabled) HydroCyan.copy(alpha = 0.22f)
-                        else Color.White.copy(alpha = 0.05f)
+                        when {
+                            settings.isTrackpadEnabled && isGoddessForm -> Brush.horizontalGradient(
+                                listOf(
+                                    Color(0xFF38F3FF).copy(alpha = 0.24f),
+                                    Color(0xFFFF6EC7).copy(alpha = 0.22f),
+                                    Color(0xFFFFDF73).copy(alpha = 0.20f)
+                                )
+                            )
+                            settings.isTrackpadEnabled -> SolidColor(HydroCyan.copy(alpha = 0.22f))
+                            else -> SolidColor(Color.White.copy(alpha = 0.05f))
+                        }
                     )
                     .border(
                         width = 1.dp,
-                        color = if (settings.isTrackpadEnabled) HydroCyan else HydroCardBorder.copy(alpha = 0.5f),
+                        brush = when {
+                            settings.isTrackpadEnabled && isGoddessForm -> Brush.horizontalGradient(
+                                listOf(Color(0xFF38F3FF), Color(0xFFFFDF73), Color(0xFFFF6EC7))
+                            )
+                            settings.isTrackpadEnabled -> SolidColor(HydroCyan)
+                            else -> SolidColor(HydroCardBorder.copy(alpha = 0.5f))
+                        },
                         shape = RoundedCornerShape(8.dp)
                     )
                     .clickable(onClick = onToggleTrackpad)
@@ -363,13 +408,26 @@ fun Windows11Taskbar(
                     Icon(
                         imageVector = Icons.Rounded.Mouse,
                         contentDescription = "Toggle Virtual Trackpad",
-                        tint = if (settings.isTrackpadEnabled) HydroCyan else TextSecondary,
+                        tint = when {
+                            settings.isTrackpadEnabled && isGoddessForm -> Color(0xFFFFDF73)
+                            settings.isTrackpadEnabled -> HydroCyan
+                            else -> TextSecondary
+                        },
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (settings.isTrackpadEnabled) "Pad ON" else "Pad",
+                        text = when {
+                            settings.isTrackpadEnabled && isGoddessForm -> "Pad III"
+                            settings.isTrackpadEnabled -> "Pad ON"
+                            else -> "Pad"
+                        },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (settings.isTrackpadEnabled) HydroCyan else TextSecondary
+                        fontWeight = if (settings.isTrackpadEnabled && isGoddessForm) FontWeight.SemiBold else FontWeight.Medium,
+                        color = when {
+                            settings.isTrackpadEnabled && isGoddessForm -> Color(0xFF38F3FF)
+                            settings.isTrackpadEnabled -> HydroCyan
+                            else -> TextSecondary
+                        }
                     )
                 }
             }
