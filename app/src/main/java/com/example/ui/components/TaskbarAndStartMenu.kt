@@ -146,8 +146,8 @@ fun Windows11Taskbar(
                 Brush.verticalGradient(
                     if (isGoddessForm) {
                         listOf(
-                            Color(0xFF1E0B3B).copy(alpha = 0.91f),
-                            Color(0xFF0A051D).copy(alpha = 0.96f)
+                            Color(0xFF170736).copy(alpha = 0.93f),
+                            Color(0xFF09031C).copy(alpha = 0.97f)
                         )
                     } else {
                         listOf(
@@ -159,7 +159,7 @@ fun Windows11Taskbar(
             )
             .border(
                 width = 1.dp,
-                color = if (isGoddessForm) Color(0xFFFFDF73).copy(alpha = 0.42f) else HydroCardBorder.copy(alpha = 0.45f)
+                color = if (isGoddessForm) Color(0xFFFFE066).copy(alpha = 0.46f) else HydroCardBorder.copy(alpha = 0.45f)
             )
             .cursorOccluding()
             .padding(horizontal = 8.dp)
@@ -169,14 +169,15 @@ fun Windows11Taskbar(
                 modifier = Modifier
                     .align(Alignment.TopCenter)
                     .fillMaxWidth()
-                    .height(1.5.dp)
+                    .height(1.8.dp)
                     .background(
                         Brush.horizontalGradient(
                             listOf(
-                                Color(0xFF38F3FF).copy(alpha = 0.85f),
-                                Color(0xFFFFDF73).copy(alpha = 0.95f),
-                                Color(0xFFFF6EC7).copy(alpha = 0.88f),
-                                Color(0xFF38F3FF).copy(alpha = 0.85f)
+                                Color(0xFF00F5FF).copy(alpha = 0.90f),
+                                Color(0xFFFFE066).copy(alpha = 0.96f),
+                                Color(0xFFFF4ECD).copy(alpha = 0.92f),
+                                Color(0xFFFFE066).copy(alpha = 0.96f),
+                                Color(0xFF00F5FF).copy(alpha = 0.90f)
                             )
                         )
                     )
@@ -380,9 +381,9 @@ fun Windows11Taskbar(
                         when {
                             settings.isTrackpadEnabled && isGoddessForm -> Brush.horizontalGradient(
                                 listOf(
-                                    Color(0xFF38F3FF).copy(alpha = 0.24f),
-                                    Color(0xFFFF6EC7).copy(alpha = 0.22f),
-                                    Color(0xFFFFDF73).copy(alpha = 0.20f)
+                                    Color(0xFF00F5FF).copy(alpha = 0.25f),
+                                    Color(0xFFFF4ECD).copy(alpha = 0.23f),
+                                    Color(0xFFFFE066).copy(alpha = 0.22f)
                                 )
                             )
                             settings.isTrackpadEnabled -> SolidColor(HydroCyan.copy(alpha = 0.22f))
@@ -393,7 +394,7 @@ fun Windows11Taskbar(
                         width = 1.dp,
                         brush = when {
                             settings.isTrackpadEnabled && isGoddessForm -> Brush.horizontalGradient(
-                                listOf(Color(0xFF38F3FF), Color(0xFFFFDF73), Color(0xFFFF6EC7))
+                                listOf(Color(0xFF00F5FF), Color(0xFFFFE066), Color(0xFFFF4ECD))
                             )
                             settings.isTrackpadEnabled -> SolidColor(HydroCyan)
                             else -> SolidColor(HydroCardBorder.copy(alpha = 0.5f))
@@ -409,7 +410,7 @@ fun Windows11Taskbar(
                         imageVector = Icons.Rounded.Mouse,
                         contentDescription = "Toggle Virtual Trackpad",
                         tint = when {
-                            settings.isTrackpadEnabled && isGoddessForm -> Color(0xFFFFDF73)
+                            settings.isTrackpadEnabled && isGoddessForm -> Color(0xFFFFE066)
                             settings.isTrackpadEnabled -> HydroCyan
                             else -> TextSecondary
                         },

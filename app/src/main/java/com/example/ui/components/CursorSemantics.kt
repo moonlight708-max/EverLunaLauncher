@@ -59,17 +59,17 @@ fun shockwavePaletteForCharge(
 ): ShockwaveColorPalette {
     val c = chargeLevel.coerceIn(0f, 3.0f)
     val basePrimary = when (cursorForm) {
-        3 -> Color(0xFF38F3FF)
+        3 -> Color(0xFF00F5FF)
         2 -> Color(0xFFD500F9)
         else -> Color(0xFF00E5FF)
     }
     val baseSecondary = when (cursorForm) {
-        3 -> Color(0xFFFF6EC7)
+        3 -> Color(0xFFFF4ECD)
         2 -> Color(0xFFFFD740)
         else -> Color(0xFFFFD54F)
     }
     val baseCore = when (cursorForm) {
-        3 -> Color(0xFFFFDF73)
+        3 -> Color(0xFFFFE066)
         2 -> Color(0xFFFFF5E1)
         else -> Color(0xFFFFF8D6)
     }
