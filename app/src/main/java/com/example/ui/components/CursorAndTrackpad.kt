@@ -903,30 +903,30 @@ fun CursorAndTrackpadLayer(
                         goddessTransformProgress.snapTo(0f)
                         goddessTransformProgress.animateTo(
                             targetValue = 1f,
-                            animationSpec = tween(durationMillis = 3150, easing = LinearEasing)
+                            animationSpec = tween(durationMillis = 2950, easing = LinearEasing)
                         )
                     }
-                    // Pre-transformation resonance surge on current Cursor & Trackpad BEFORE Supreme Goddess beams hit
+                    // Pre-transformation harmonic resonance on current Cursor & Trackpad while Cosmic Eclipse Astrolabe converges
                     if (settings.isTrackpadEnabled) {
                         launch {
-                            trackpadPresence.animateTo(1.07f, animationSpec = tween(durationMillis = 740, easing = FastOutSlowInEasing))
-                            trackpadPresence.animateTo(0.88f, animationSpec = tween(durationMillis = 740, easing = FastOutSlowInEasing))
+                            trackpadPresence.animateTo(1.07f, animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing))
+                            trackpadPresence.animateTo(0.86f, animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing))
                         }
                     }
                     if (shouldShowCursor) {
                         launch {
-                            cursorPresence.animateTo(1.14f, animationSpec = tween(durationMillis = 740, easing = FastOutSlowInEasing))
-                            cursorPresence.animateTo(0.82f, animationSpec = tween(durationMillis = 740, easing = FastOutSlowInEasing))
+                            cursorPresence.animateTo(1.14f, animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing))
+                            cursorPresence.animateTo(0.80f, animationSpec = tween(durationMillis = 700, easing = FastOutSlowInEasing))
                         }
                     }
-                    // Wait until Supreme Goddess manifests & unleashes twin Supreme Astral Beams onto Cursor & Trackpad (~48% mark)
-                    delay(1520L)
+                    // Wait until Supreme Astral Halberd locks the Eclipse Core & Supernova Lotus Wave sweeps the screen (~48% mark)
+                    delay(1420L)
                     displayedCursorForm = 3
                     clickRippleColor = Color(0xFF00F5FF)
                     clickRippleToken++
                     if (settings.isTrackpadEnabled) {
                         launch {
-                            trackpadPresence.snapTo(0.72f)
+                            trackpadPresence.snapTo(0.70f)
                             trackpadPresence.animateTo(
                                 targetValue = 1f,
                                 animationSpec = spring(dampingRatio = 0.42f, stiffness = 320f)
@@ -935,7 +935,7 @@ fun CursorAndTrackpadLayer(
                     }
                     if (shouldShowCursor) {
                         launch {
-                            cursorPresence.snapTo(0.52f)
+                            cursorPresence.snapTo(0.48f)
                             cursorPresence.animateTo(
                                 targetValue = 1f,
                                 animationSpec = spring(dampingRatio = 0.38f, stiffness = 340f)
@@ -3397,11 +3397,14 @@ private fun ThunderEyesTransformOverlay(
 }
 
 /**
- * Pure-code (zero AI images) Celestial Goddess of Lightning transformation animation for Final Form III.
- * Multi-stage VIP choreography (~2820ms):
- * 1) Pre-appearance Astral Storm Gathering (p = 0.00..0.28): rotating magic circles, sky lightning & ascending resonance wisps from Cursor/Trackpad BEFORE the Goddess reveals herself.
- * 2) Radiant & Alluring Goddess Manifestation (p = 0.16..0.52): sculpted pearlescent-moonlight silhouette, collarbone & hourglass celestial silk gown with gold filigree, rosy blush, fuller rose-pearl lips, seductive almond starlight eyes with winged lashes, swaying thunder-silk hair locks, crystal earrings & Raijin lotus halo.
- * 3) Ascension Beam Metamorphosis (p = 0.46..0.94): twin hand-orbs blast Divine Lightning Energy Beams down to morph Cursor & Trackpad right at impact!
+ * Pure-code (zero AI images) Supreme Cosmic Eclipse & Astral Valkyrie Blade-Wing Metamorphosis for Final Form III.
+ * Replaces the character-beam shooting sequence with an architectural celestial relic & eclipse supernova ritual (~2950ms):
+ * 1) Cosmic Eclipse Convergence (p = 0.00..0.48): Dual tilted 3D astrolabe rings & golden constellation spirals draw resonance
+ *    threads inward from Cursor & Trackpad into a central obsidian-gold Solar-Lunar Eclipse Seal.
+ * 2) Astral Valkyrie Halberd-Scepter & 6-Tier Seraph Wings Unfurl (p = 0.16..0.90): A colossal sculpted Supreme Halberd-Sword
+ *    descends and locks into the Eclipse Core as 6-tier iridescent Seraph Wings and a twin tilted Crown Halo unfurl wide.
+ * 3) Supernova 12-Petal Lotus Resonance Wave (p = 0.47..1.00): At lock-in, a radial 12-petal supernova lotus wave & light-pillar
+ *    rune seals sweep across the viewport to crystallize Cursor & Trackpad into Final Form III.
  */
 @Composable
 private fun GoddessLightningTransformOverlay(
@@ -3412,983 +3415,559 @@ private fun GoddessLightningTransformOverlay(
 ) {
     val cyan = Color(0xFF00F5FF)
     val rose = Color(0xFFFF4ECD)
-    val softBlush = Color(0xFFFF7EB6)
     val gold = Color(0xFFFFE066)
     val cosmosVeil = Color(0xFF050112)
-    val hairTop = Color(0xFFFFF8FF)
-    val hairMid = Color(0xFFD5B0FF)
-    val hairDeep = Color(0xFF3E187C)
+    val deepViolet = Color(0xFF280B5C)
+    val eclipseCore = Color(0xFF09021A)
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val p = progress.coerceIn(0f, 1f)
-        val tick = (p * 56f).toInt() + fxToken * 101
-
         val masterAlpha = when {
-            p < 0.09f -> (p / 0.09f).coerceIn(0f, 1f)
-            p > 0.88f -> (1f - (p - 0.88f) / 0.12f).coerceIn(0f, 1f)
+            p < 0.08f -> (p / 0.08f).coerceIn(0f, 1f)
+            p > 0.87f -> (1f - (p - 0.87f) / 0.13f).coerceIn(0f, 1f)
             else -> 1f
         }
-        // Stage 2 Supreme Goddess revelation (p = 0.16..0.42)
-        val goddessReveal = ((p - 0.16f) / 0.24f).coerceIn(0f, 1f)
-        val easedReveal = 1f - (1f - goddessReveal) * (1f - goddessReveal)
-        val goddessAlpha = masterAlpha * easedReveal
-        val appearScale = 0.88f + 0.12f * easedReveal
+        val figUnit = (minOf(size.width, size.height) * 0.00355f).coerceIn(1.0f.dp.toPx(), 1.95f.dp.toPx())
+        val hoverY = sin(p * 10f) * 3.5.dp.toPx()
+        val sealCenter = Offset(size.width * 0.5f, size.height * 0.36f + hoverY)
 
-        val floatY = sin(p * 11f) * 3.8.dp.toPx() - (1f - easedReveal) * 20.dp.toPx()
-        val goddessCenter = Offset(size.width * 0.5f, size.height * 0.30f + floatY)
-        val figUnit = (minOf(size.width, size.height) * 0.00348f).coerceIn(0.98f.dp.toPx(), 1.90f.dp.toPx())
-
-        // 1. Deep Cosmic Astral Eclipse Backdrop & Tri-Color Aurora Curtains
+        // 1. Deep Cosmic Veil, Nebula Bloom & Flowing Horizontal Aurora Ribbons
         drawRect(color = cosmosVeil.copy(alpha = masterAlpha * 0.78f))
         drawCircle(
             brush = Brush.radialGradient(
                 colors = listOf(
-                    Color(0xFF280B5C).copy(alpha = masterAlpha * 0.62f),
-                    cyan.copy(alpha = masterAlpha * 0.30f),
+                    deepViolet.copy(alpha = masterAlpha * 0.66f),
+                    cyan.copy(alpha = masterAlpha * 0.28f),
                     rose.copy(alpha = masterAlpha * 0.24f),
                     gold.copy(alpha = masterAlpha * 0.14f),
                     Color.Transparent
                 ),
-                center = goddessCenter,
+                center = sealCenter,
                 radius = maxOf(size.width, size.height) * 0.78f
             ),
             radius = maxOf(size.width, size.height) * 0.78f,
-            center = goddessCenter
+            center = sealCenter
         )
 
         for (aIdx in 0..3) {
             val auroraPath = Path().apply {
-                val yBase = goddessCenter.y + (aIdx - 1.5f) * 28f * figUnit
-                moveTo(-24f, yBase + 40f * figUnit)
+                val yBase = sealCenter.y + (aIdx - 1.5f) * 30f * figUnit
+                moveTo(-24f, yBase + 36f * figUnit)
                 cubicTo(
                     size.width * 0.28f,
-                    yBase - 72f * figUnit + sin(p * 9.5f + aIdx * 1.3f) * 22f * figUnit,
+                    yBase - 68f * figUnit + sin(p * 9f + aIdx * 1.2f) * 20f * figUnit,
                     size.width * 0.72f,
-                    yBase + 72f * figUnit - cos(p * 9.5f + aIdx * 1.3f) * 22f * figUnit,
+                    yBase + 68f * figUnit - cos(p * 9f + aIdx * 1.2f) * 20f * figUnit,
                     size.width + 24f,
-                    yBase - 34f * figUnit
+                    yBase - 32f * figUnit
                 )
             }
             drawPath(
                 path = auroraPath,
                 brush = Brush.horizontalGradient(
                     colors = when (aIdx % 3) {
-                        0 -> listOf(Color.Transparent, cyan.copy(alpha = masterAlpha * 0.26f), rose.copy(alpha = masterAlpha * 0.28f), Color.Transparent)
-                        1 -> listOf(Color.Transparent, gold.copy(alpha = masterAlpha * 0.24f), cyan.copy(alpha = masterAlpha * 0.22f), Color.Transparent)
-                        else -> listOf(Color.Transparent, rose.copy(alpha = masterAlpha * 0.24f), gold.copy(alpha = masterAlpha * 0.20f), Color.Transparent)
+                        0 -> listOf(Color.Transparent, cyan.copy(alpha = masterAlpha * 0.24f), rose.copy(alpha = masterAlpha * 0.26f), Color.Transparent)
+                        1 -> listOf(Color.Transparent, gold.copy(alpha = masterAlpha * 0.22f), cyan.copy(alpha = masterAlpha * 0.20f), Color.Transparent)
+                        else -> listOf(Color.Transparent, rose.copy(alpha = masterAlpha * 0.22f), gold.copy(alpha = masterAlpha * 0.18f), Color.Transparent)
                     }
                 ),
-                style = Stroke(width = 20f * figUnit, cap = StrokeCap.Round)
+                style = Stroke(width = 18f * figUnit, cap = StrokeCap.Round)
             )
         }
 
-        // 1b. STAGE 1: Supreme Cosmic Eclipse Portal & Converging Energy Threads (p = 0.00..0.48)
-        val ritualCenter = Offset(size.width * 0.5f, size.height * 0.30f)
-        if (p < 0.52f) {
-            val preT = (p / 0.52f).coerceIn(0f, 1f)
-            val preEnv = sin(preT * PI).toFloat()
-            val summonR = (48f + 92f * (1f - (1f - preT) * (1f - preT))) * figUnit
+        // 2. STAGE 1: Cosmic Astrolabe Portal & Inward Constellation Spirals from Cursor + Trackpad (p = 0.00..0.52)
+        val gatherFade = if (p < 0.52f) {
+            val t = (p / 0.52f).coerceIn(0f, 1f)
+            sin(t * PI).toFloat()
+        } else {
+            0f
+        }
+        val astrolabeExpand = (1f - (1f - (p / 0.48f).coerceIn(0f, 1f)) * (1f - (p / 0.48f).coerceIn(0f, 1f)))
+        val sealRadius = (62f + 78f * astrolabeExpand) * figUnit
 
-            // Cosmic Dark Eclipse Disc + Gold Corona Ring
-            drawCircle(
-                color = Color(0xFF0A021D).copy(alpha = preEnv * 0.78f),
-                radius = summonR * 0.52f,
-                center = ritualCenter
-            )
-            drawCircle(
-                color = gold.copy(alpha = preEnv * 0.88f),
-                radius = summonR * 0.54f,
-                center = ritualCenter,
-                style = Stroke(width = 2.6.dp.toPx())
-            )
-            drawOval(
-                color = cyan.copy(alpha = preEnv * 0.76f),
-                topLeft = Offset(ritualCenter.x - summonR * 1.45f, ritualCenter.y - summonR * 0.36f),
-                size = Size(summonR * 2.90f, summonR * 0.72f),
-                style = Stroke(width = 2.1.dp.toPx())
-            )
-            drawOval(
-                color = rose.copy(alpha = preEnv * 0.72f),
-                topLeft = Offset(ritualCenter.x - summonR * 1.04f, ritualCenter.y - summonR * 0.26f),
-                size = Size(summonR * 2.08f, summonR * 0.52f),
-                style = Stroke(width = 1.6.dp.toPx())
-            )
-            drawGoddessLotusCrest(
-                center = ritualCenter,
-                radius = summonR * 0.90f,
-                rotationDeg = p * 240f,
-                primaryColor = cyan,
-                secondaryColor = rose,
-                goldColor = gold,
-                alpha = preEnv * 0.84f,
-                strokePx = 1.65.dp.toPx()
-            )
-            // Ascending lightning threads rising from Cursor & Trackpad into the Supreme Eclipse Gate
-            listOf(cursorPosPx to cyan, padCenterPx to rose).forEachIndexed { idx, (anchorPt, col) ->
+        // Twin Tilted 3D Perspective Astrolabe Rings surrounding the Eclipse Gate
+        listOf(-18f to cyan, 18f to rose).forEachIndexed { ringIdx, (tiltDeg, ringCol) ->
+            val rotSpin = p * (if (ringIdx == 0) 84f else -84f)
+            rotate(degrees = tiltDeg + sin(p * 6f) * 4f, pivot = sealCenter) {
+                val rx = sealRadius * (1.58f - ringIdx * 0.16f)
+                val ry = sealRadius * (0.42f + ringIdx * 0.06f)
+                drawOval(
+                    color = ringCol.copy(alpha = masterAlpha * 0.62f),
+                    topLeft = Offset(sealCenter.x - rx, sealCenter.y - ry),
+                    size = Size(rx * 2f, ry * 2f),
+                    style = Stroke(width = 2.0.dp.toPx())
+                )
+                drawOval(
+                    color = gold.copy(alpha = masterAlpha * 0.52f),
+                    topLeft = Offset(sealCenter.x - rx * 0.84f, sealCenter.y - ry * 0.84f),
+                    size = Size(rx * 1.68f, ry * 1.68f),
+                    style = Stroke(width = 1.1.dp.toPx())
+                )
+                for (n in 0 until 3) {
+                    val orbA = (rotSpin * 2.2f + n * 120f) * PI / 180.0
+                    val orbPt = Offset(sealCenter.x + cos(orbA).toFloat() * rx, sealCenter.y + sin(orbA).toFloat() * ry)
+                    drawFourPointStar(
+                        center = orbPt,
+                        radius = 4.6f * figUnit,
+                        rotationDeg = p * 220f + n * 40f,
+                        color = gold,
+                        alpha = masterAlpha * 0.92f
+                    )
+                }
+            }
+        }
+
+        // Curved Golden & Cyan-Rose Resonance Ribbons streaming inward from Cursor & Trackpad into the Eclipse Core
+        if (gatherFade > 0.02f) {
+            val convT = (p / 0.48f).coerceIn(0f, 1f)
+            listOf(cursorPosPx to cyan, padCenterPx to rose).forEachIndexed { idx, (anchorPt, streamCol) ->
+                val sideSign = if (anchorPt.x < sealCenter.x) -1f else 1f
                 drawGoddessLotusCrest(
                     center = anchorPt,
-                    radius = (22.dp.toPx() + 58.dp.toPx() * (1f - preT)),
-                    rotationDeg = p * (if (idx == 0) 290f else -290f),
-                    primaryColor = col,
+                    radius = (20f + 56f * (1f - convT)) * figUnit,
+                    rotationDeg = p * (if (idx == 0) 260f else -260f),
+                    primaryColor = streamCol,
                     secondaryColor = gold,
                     goldColor = gold,
-                    alpha = preEnv * 0.88f,
-                    strokePx = 1.4.dp.toPx()
+                    alpha = gatherFade * 0.90f,
+                    strokePx = 1.45.dp.toPx()
                 )
-                drawBranchedSkyBolt(
-                    start = anchorPt,
-                    end = Offset(ritualCenter.x + (if (idx == 0) -68f else 68f) * figUnit, ritualCenter.y + 34f * figUnit),
-                    boltColor = col,
-                    coreColor = Color.White,
-                    strokePx = 2.0.dp.toPx(),
-                    jitterAmpPx = 19.dp.toPx(),
-                    alpha = preEnv * 0.82f,
-                    seed = tick * 23 + idx * 71,
-                    spawnForks = true
+                val midCtrlA = Offset(
+                    anchorPt.x + (sealCenter.x - anchorPt.x) * 0.34f + sideSign * 64f * figUnit,
+                    anchorPt.y + (sealCenter.y - anchorPt.y) * 0.16f - 44f * figUnit
+                )
+                val midCtrlB = Offset(
+                    sealCenter.x + sideSign * 42f * figUnit,
+                    sealCenter.y + (anchorPt.y - sealCenter.y) * 0.42f + 24f * figUnit
+                )
+                val streamPath = Path().apply {
+                    moveTo(anchorPt.x, anchorPt.y)
+                    cubicTo(midCtrlA.x, midCtrlA.y, midCtrlB.x, midCtrlB.y, sealCenter.x, sealCenter.y)
+                }
+                drawPath(
+                    path = streamPath,
+                    brush = Brush.linearGradient(
+                        colors = listOf(streamCol.copy(alpha = gatherFade * 0.85f), gold.copy(alpha = gatherFade * 0.92f), Color.White.copy(alpha = gatherFade * 0.95f)),
+                        start = anchorPt,
+                        end = sealCenter
+                    ),
+                    style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+                )
+                drawPath(
+                    path = streamPath,
+                    color = streamCol.copy(alpha = gatherFade * 0.28f),
+                    style = Stroke(width = 9.5.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Traveling starlight wisps riding the spiral curves into the Eclipse Seal
+                for (w in 0 until 4) {
+                    val wt = ((convT * 1.45f + w * 0.22f) % 1f).coerceIn(0f, 1f)
+                    val inv = 1f - wt
+                    val px = inv * inv * inv * anchorPt.x +
+                        3f * inv * inv * wt * midCtrlA.x +
+                        3f * inv * wt * wt * midCtrlB.x +
+                        wt * wt * wt * sealCenter.x
+                    val py = inv * inv * inv * anchorPt.y +
+                        3f * inv * inv * wt * midCtrlA.y +
+                        3f * inv * wt * wt * midCtrlB.y +
+                        wt * wt * wt * sealCenter.y
+                    drawCircle(color = streamCol.copy(alpha = gatherFade * 0.45f), radius = 7.5f * figUnit, center = Offset(px, py))
+                    drawFourPointStar(
+                        center = Offset(px, py),
+                        radius = 4.6f * figUnit,
+                        rotationDeg = p * 340f + w * 45f,
+                        color = if (w % 2 == 0) gold else Color.White,
+                        alpha = gatherFade * 0.96f
+                    )
+                }
+            }
+        }
+
+        // 3. Central Solar-Lunar Eclipse Seal, 8-Star Constellation Octagram & Counter-Rotating Rune Rings
+        val eclipseR = sealRadius * 0.44f
+        drawCircle(
+            brush = Brush.radialGradient(
+                colors = listOf(
+                    eclipseCore.copy(alpha = masterAlpha * 0.96f),
+                    deepViolet.copy(alpha = masterAlpha * 0.82f),
+                    Color.Transparent
+                ),
+                center = sealCenter,
+                radius = sealRadius * 1.10f
+            ),
+            radius = sealRadius * 1.10f,
+            center = sealCenter
+        )
+        drawGoddessLotusCrest(
+            center = sealCenter,
+            radius = sealRadius * 0.96f,
+            rotationDeg = p * 96f,
+            primaryColor = cyan,
+            secondaryColor = rose,
+            goldColor = gold,
+            alpha = masterAlpha * 0.88f,
+            strokePx = 1.75.dp.toPx()
+        )
+        drawRuneCircle(
+            center = sealCenter,
+            radius = sealRadius * 1.24f,
+            rotationDeg = -p * 72f,
+            primaryColor = gold,
+            secondaryColor = rose,
+            alpha = masterAlpha * 0.72f,
+            strokePx = 1.35.dp.toPx()
+        )
+        // Eclipse Dark Moon Disc + Blazing Golden Corona Rim
+        drawCircle(color = eclipseCore.copy(alpha = masterAlpha * 0.94f), radius = eclipseR, center = sealCenter)
+        drawCircle(color = gold.copy(alpha = masterAlpha * 0.96f), radius = eclipseR * 1.04f, center = sealCenter, style = Stroke(width = 2.8.dp.toPx()))
+        drawCircle(color = cyan.copy(alpha = masterAlpha * 0.72f), radius = eclipseR * 1.14f, center = sealCenter, style = Stroke(width = 1.3.dp.toPx()))
+
+        val octPoints = ArrayList<Offset>(8)
+        for (idx in 0 until 8) {
+            val ang = (idx * 45.0 + p * 68.0) * PI / 180.0
+            octPoints.add(
+                Offset(
+                    sealCenter.x + cos(ang).toFloat() * (sealRadius * 1.16f),
+                    sealCenter.y + sin(ang).toFloat() * (sealRadius * 1.16f)
+                )
+            )
+        }
+        for (idx in 0 until 8) {
+            drawLine(
+                color = (if (idx % 2 == 0) cyan else gold).copy(alpha = masterAlpha * 0.36f),
+                start = octPoints[idx],
+                end = octPoints[(idx + 3) % 8],
+                strokeWidth = 1.05.dp.toPx()
+            )
+            val oPos = octPoints[idx]
+            val oCol = when (idx % 3) {
+                0 -> cyan
+                1 -> rose
+                else -> gold
+            }
+            drawCircle(color = oCol.copy(alpha = masterAlpha * 0.42f), radius = 10.5f * figUnit, center = oPos)
+            drawFourPointStar(
+                center = oPos,
+                radius = 5.2f * figUnit,
+                rotationDeg = p * 180f + idx * 30f,
+                color = oCol,
+                alpha = masterAlpha * 0.96f
+            )
+        }
+
+        // 4. STAGE 2: 6-Tier Iridescent Seraph Wings Unfurling & Supreme Astral Valkyrie Halberd-Scepter Descent (p = 0.16..0.92)
+        val relicReveal = ((p - 0.16f) / 0.28f).coerceIn(0f, 1f)
+        val relicEase = 1f - (1f - relicReveal) * (1f - relicReveal) * (1f - relicReveal)
+        val relicAlpha = masterAlpha * relicEase
+
+        if (relicAlpha > 0.02f) {
+            // 4a. Twin Ribbon Celestial Light Veil arcing behind the wings
+            val veilSway = sin(p * 11f) * 6.5f * figUnit
+            val celestialMantle = Path().apply {
+                moveTo(sealCenter.x - 165f * figUnit * relicEase, sealCenter.y + 62f * figUnit + veilSway)
+                cubicTo(
+                    sealCenter.x - 102f * figUnit * relicEase, sealCenter.y - 68f * figUnit,
+                    sealCenter.x + 102f * figUnit * relicEase, sealCenter.y - 68f * figUnit,
+                    sealCenter.x + 165f * figUnit * relicEase, sealCenter.y + 62f * figUnit - veilSway
+                )
+            }
+            drawPath(
+                path = celestialMantle,
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, cyan.copy(alpha = relicAlpha * 0.45f), rose.copy(alpha = relicAlpha * 0.54f), gold.copy(alpha = relicAlpha * 0.48f), Color.Transparent)),
+                style = Stroke(width = 16f * figUnit, cap = StrokeCap.Round)
+            )
+            drawPath(
+                path = celestialMantle,
+                brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = relicAlpha * 0.82f), gold.copy(alpha = relicAlpha * 0.80f), Color.Transparent)),
+                style = Stroke(width = 2.6f * figUnit, cap = StrokeCap.Round)
+            )
+
+            // 4b. Grand 6-Layer Curved Celestial Seraph Wings (3 upper sweeping pinions + 3 lower tail plumes per side)
+            val wingSpread = 0.25f + 0.75f * relicEase
+            val wingLift = sin(p * 10.5f) * 4.2f * figUnit
+            listOf(-1f, 1f).forEach { side ->
+                for (wLayer in 0..5) {
+                    val isUpper = wLayer < 3
+                    val localIdx = if (isUpper) wLayer else wLayer - 3
+                    val base = Offset(
+                        sealCenter.x + side * (18f + localIdx * 3f) * figUnit,
+                        sealCenter.y + (if (isUpper) -8f + localIdx * 10f else 18f + localIdx * 10f) * figUnit
+                    )
+                    val tip = Offset(
+                        sealCenter.x + side * (if (isUpper) 156f - localIdx * 18f else 124f - localIdx * 16f) * figUnit * wingSpread,
+                        sealCenter.y + (if (isUpper) -62f + localIdx * 22f else 20f + localIdx * 23f) * figUnit + wingLift * (1f - localIdx * 0.14f)
+                    )
+                    val innerRoot = Offset(
+                        sealCenter.x + side * (34f - localIdx * 3f) * figUnit,
+                        sealCenter.y + (if (isUpper) 8f + localIdx * 10f else 34f + localIdx * 10f) * figUnit
+                    )
+                    val wing = Path().apply {
+                        moveTo(base.x, base.y)
+                        cubicTo(
+                            sealCenter.x + side * (if (isUpper) 72f - localIdx * 7f else 62f - localIdx * 6f) * figUnit * wingSpread,
+                            sealCenter.y + (if (isUpper) -42f + localIdx * 14f else 6f + localIdx * 15f) * figUnit,
+                            sealCenter.x + side * (if (isUpper) 122f - localIdx * 12f else 98f - localIdx * 11f) * figUnit * wingSpread,
+                            sealCenter.y + (if (isUpper) -64f + localIdx * 19f else 8f + localIdx * 20f) * figUnit + wingLift,
+                            tip.x,
+                            tip.y
+                        )
+                        quadraticTo(
+                            sealCenter.x + side * (if (isUpper) 96f - localIdx * 10f else 82f - localIdx * 10f) * figUnit * wingSpread,
+                            sealCenter.y + (if (isUpper) -4f + localIdx * 16f else 38f + localIdx * 17f) * figUnit + wingLift * 0.4f,
+                            innerRoot.x,
+                            innerRoot.y
+                        )
+                        close()
+                    }
+                    val wCol = when (wLayer % 3) {
+                        0 -> cyan
+                        1 -> rose
+                        else -> gold
+                    }
+                    drawPath(
+                        path = wing,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.White.copy(alpha = relicAlpha * 0.92f), wCol.copy(alpha = relicAlpha * 0.78f)),
+                            start = base,
+                            end = tip
+                        )
+                    )
+                    drawPath(wing, color = gold.copy(alpha = relicAlpha * 0.90f), style = Stroke(width = 1.25.dp.toPx(), join = StrokeJoin.Round))
+                    drawLine(
+                        color = Color.White.copy(alpha = relicAlpha * 0.78f),
+                        start = base,
+                        end = tip,
+                        strokeWidth = 0.9.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
+            }
+
+            // 4c. Supreme Astral Valkyrie Halberd-Scepter Blade descending & locking into the Eclipse Core at p = 0.48
+            val dropT = ((p - 0.22f) / 0.26f).coerceIn(0f, 1f)
+            val dropEase = 1f - (1f - dropT) * (1f - dropT) * (1f - dropT)
+            val bladeOffsetY = -(1f - dropEase) * 118f * figUnit
+            val bladeAlpha = (masterAlpha * ((p - 0.20f) / 0.14f).coerceIn(0f, 1f)).coerceIn(0f, 1f)
+            val bladeCenter = Offset(sealCenter.x, sealCenter.y + bladeOffsetY)
+
+            if (bladeAlpha > 0.02f) {
+                val bladeLen = 136f * figUnit
+                // Glowing vertical light shaft behind the Halberd-Scepter
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, cyan.copy(alpha = bladeAlpha * 0.56f), gold.copy(alpha = bladeAlpha * 0.62f), Color.Transparent),
+                        startY = bladeCenter.y - bladeLen * 1.15f,
+                        endY = bladeCenter.y + bladeLen * 1.25f
+                    ),
+                    start = Offset(bladeCenter.x, bladeCenter.y - bladeLen * 1.15f),
+                    end = Offset(bladeCenter.x, bladeCenter.y + bladeLen * 1.25f),
+                    strokeWidth = 14f * figUnit,
+                    cap = StrokeCap.Round
+                )
+
+                // Crown Halo Arch hovering above the Halberd Pommel
+                drawArc(
+                    brush = Brush.horizontalGradient(listOf(cyan, gold, rose)),
+                    startAngle = 195f,
+                    sweepAngle = 150f,
+                    useCenter = false,
+                    topLeft = Offset(bladeCenter.x - 42f * figUnit, bladeCenter.y - 108f * figUnit),
+                    size = Size(84f * figUnit, 34f * figUnit),
+                    alpha = bladeAlpha * 0.95f,
+                    style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+                )
+
+                // Sculpted Twin Crescent Scythe-Axe Guard Wings on both sides of the Core
+                listOf(-1f, 1f).forEach { side ->
+                    val crescentAxe = Path().apply {
+                        moveTo(bladeCenter.x + side * 6f * figUnit, bladeCenter.y - 30f * figUnit)
+                        cubicTo(
+                            bladeCenter.x + side * 40f * figUnit, bladeCenter.y - 54f * figUnit,
+                            bladeCenter.x + side * 62f * figUnit, bladeCenter.y - 24f * figUnit,
+                            bladeCenter.x + side * 52f * figUnit, bladeCenter.y + 18f * figUnit
+                        )
+                        quadraticTo(
+                            bladeCenter.x + side * 34f * figUnit, bladeCenter.y - 4f * figUnit,
+                            bladeCenter.x + side * 12f * figUnit, bladeCenter.y + 4f * figUnit
+                        )
+                        close()
+                    }
+                    drawPath(
+                        path = crescentAxe,
+                        brush = Brush.linearGradient(
+                            colors = listOf(Color.White.copy(alpha = bladeAlpha), cyan.copy(alpha = bladeAlpha * 0.92f), rose.copy(alpha = bladeAlpha * 0.88f)),
+                            start = Offset(bladeCenter.x, bladeCenter.y - 36f * figUnit),
+                            end = Offset(bladeCenter.x + side * 54f * figUnit, bladeCenter.y + 18f * figUnit)
+                        )
+                    )
+                    drawPath(crescentAxe, color = gold.copy(alpha = bladeAlpha * 0.96f), style = Stroke(width = 1.6.dp.toPx(), join = StrokeJoin.Round))
+                }
+
+                // Upper Sovereign Crown Spire + Long Lower Piercing Spear Blade
+                val upperSpire = Path().apply {
+                    moveTo(bladeCenter.x, bladeCenter.y - 90f * figUnit)
+                    lineTo(bladeCenter.x + 11f * figUnit, bladeCenter.y - 34f * figUnit)
+                    lineTo(bladeCenter.x, bladeCenter.y - 16f * figUnit)
+                    lineTo(bladeCenter.x - 11f * figUnit, bladeCenter.y - 34f * figUnit)
+                    close()
+                }
+                drawPath(
+                    path = upperSpire,
+                    brush = Brush.verticalGradient(listOf(gold.copy(alpha = bladeAlpha), Color.White.copy(alpha = bladeAlpha)))
+                )
+                drawPath(upperSpire, color = Color.White.copy(alpha = bladeAlpha * 0.95f), style = Stroke(width = 1.3.dp.toPx(), join = StrokeJoin.Round))
+
+                val lowerSpear = Path().apply {
+                    moveTo(bladeCenter.x - 13f * figUnit, bladeCenter.y + 6f * figUnit)
+                    lineTo(bladeCenter.x, bladeCenter.y - 6f * figUnit)
+                    lineTo(bladeCenter.x + 13f * figUnit, bladeCenter.y + 6f * figUnit)
+                    lineTo(bladeCenter.x + 7f * figUnit, bladeCenter.y + 52f * figUnit)
+                    lineTo(bladeCenter.x, bladeCenter.y + 106f * figUnit)
+                    lineTo(bladeCenter.x - 7f * figUnit, bladeCenter.y + 52f * figUnit)
+                    close()
+                }
+                drawPath(
+                    path = lowerSpear,
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.White.copy(alpha = bladeAlpha), cyan.copy(alpha = bladeAlpha * 0.95f), Color(0xFF491580).copy(alpha = bladeAlpha * 0.95f)),
+                        startY = bladeCenter.y - 6f * figUnit,
+                        endY = bladeCenter.y + 106f * figUnit
+                    )
+                )
+                drawPath(lowerSpear, color = gold.copy(alpha = bladeAlpha * 0.95f), style = Stroke(width = 1.65.dp.toPx(), join = StrokeJoin.Round))
+                drawLine(
+                    color = Color.White.copy(alpha = bladeAlpha * 0.94f),
+                    start = Offset(bladeCenter.x, bladeCenter.y - 80f * figUnit),
+                    end = Offset(bladeCenter.x, bladeCenter.y + 98f * figUnit),
+                    strokeWidth = 1.5.dp.toPx(),
+                    cap = StrokeCap.Round
+                )
+
+                // Blazing Star-Jewel Heart Locking into the Eclipse Core
+                drawCircle(color = cyan.copy(alpha = bladeAlpha * 0.55f), radius = 16f * figUnit, center = bladeCenter)
+                drawFourPointStar(
+                    center = bladeCenter,
+                    radius = 12f * figUnit,
+                    rotationDeg = p * 95f,
+                    color = gold,
+                    alpha = bladeAlpha
                 )
             }
         }
 
-        // 2. Grand Supreme Empress Cosmic Eclipse Halo & 8 Constellation Star-Orbs
-        val haloCenter = Offset(goddessCenter.x, goddessCenter.y - 4f * figUnit)
-        val haloRadius = 112f * figUnit * appearScale
-        if (goddessAlpha > 0.02f) {
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        Color(0xFF1A0745).copy(alpha = goddessAlpha * 0.72f),
-                        Color(0xFF330C68).copy(alpha = goddessAlpha * 0.44f),
-                        Color.Transparent
+        // 5. STAGE 3: Supernova 12-Petal Lotus Resonance Wave & Harmonic Awakening Seals (p = 0.47..1.00)
+        // Zero shooting beams — radial cosmic supernova blooms outward over Cursor & Trackpad!
+        if (p >= 0.47f) {
+            val waveT = ((p - 0.47f) / 0.53f).coerceIn(0f, 1f)
+            val waveEase = 1f - (1f - waveT) * (1f - waveT)
+            val waveAlpha = sin(waveT * PI).toFloat()
+            val maxDiag = hypot(size.width.toDouble(), size.height.toDouble()).toFloat()
+
+            // Flash core burst right at Halberd Lock-In (p = 0.47..0.64)
+            if (p < 0.66f) {
+                val burstT = ((p - 0.47f) / 0.19f).coerceIn(0f, 1f)
+                val burstAlpha = sin(burstT * PI).toFloat()
+                drawCircle(
+                    brush = Brush.radialGradient(
+                        colors = listOf(Color.White.copy(alpha = burstAlpha * 0.92f), cyan.copy(alpha = burstAlpha * 0.64f), gold.copy(alpha = burstAlpha * 0.36f), Color.Transparent),
+                        center = sealCenter,
+                        radius = (56f + 160f * burstT) * figUnit
                     ),
-                    center = haloCenter,
-                    radius = haloRadius * 1.15f
-                ),
-                radius = haloRadius * 1.15f,
-                center = haloCenter
-            )
-            drawGoddessLotusCrest(
-                center = haloCenter,
-                radius = haloRadius,
-                rotationDeg = p * 78f,
-                primaryColor = cyan,
-                secondaryColor = rose,
-                goldColor = gold,
-                alpha = goddessAlpha * 0.86f,
-                strokePx = 1.75.dp.toPx()
-            )
-            drawCircle(
-                color = gold.copy(alpha = goddessAlpha * 0.72f),
-                radius = haloRadius * 1.20f,
-                center = haloCenter,
-                style = Stroke(width = 1.75.dp.toPx())
-            )
-            drawCircle(
-                color = rose.copy(alpha = goddessAlpha * 0.52f),
-                radius = haloRadius * 1.32f,
-                center = haloCenter,
-                style = Stroke(width = 1.15.dp.toPx())
-            )
-            val orbPoints = ArrayList<Offset>(8)
-            for (orbIdx in 0 until 8) {
-                val orbAng = (orbIdx * 45.0 + p * 74.0) * PI / 180.0
-                orbPoints.add(
-                    Offset(
-                        haloCenter.x + cos(orbAng).toFloat() * (haloRadius * 1.20f),
-                        haloCenter.y + sin(orbAng).toFloat() * (haloRadius * 1.20f)
-                    )
+                    radius = (56f + 160f * burstT) * figUnit,
+                    center = sealCenter
                 )
             }
-            for (orbIdx in 0 until 8) {
-                drawLine(
-                    color = (if (orbIdx % 2 == 0) cyan else gold).copy(alpha = goddessAlpha * 0.34f),
-                    start = orbPoints[orbIdx],
-                    end = orbPoints[(orbIdx + 3) % 8],
-                    strokeWidth = 1.05.dp.toPx()
-                )
-                drawLine(
-                    color = rose.copy(alpha = goddessAlpha * 0.22f),
-                    start = orbPoints[orbIdx],
-                    end = orbPoints[(orbIdx + 2) % 8],
-                    strokeWidth = 0.8.dp.toPx()
-                )
-            }
-            for (orbIdx in 0 until 8) {
-                val orbPos = orbPoints[orbIdx]
-                val orbCol = when (orbIdx % 3) {
+
+            // Dual Concentric Expanding Supernova Rings across the entire screen
+            val outerR = maxDiag * 0.78f * waveEase
+            val innerR = maxDiag * 0.62f * waveEase
+            drawCircle(
+                color = cyan.copy(alpha = waveAlpha * 0.88f),
+                radius = outerR.coerceAtLeast(8f),
+                center = sealCenter,
+                style = Stroke(width = (10f * (1f - waveT * 0.65f)).dp.toPx())
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = waveAlpha * 0.85f),
+                radius = (outerR * 0.985f).coerceAtLeast(6f),
+                center = sealCenter,
+                style = Stroke(width = 2.4.dp.toPx())
+            )
+            drawCircle(
+                color = rose.copy(alpha = waveAlpha * 0.78f),
+                radius = innerR.coerceAtLeast(6f),
+                center = sealCenter,
+                style = Stroke(width = (6.5f * (1f - waveT * 0.5f)).dp.toPx())
+            )
+
+            // Blooming 12-Petal Supernova Lotus expanding radially from the Eclipse Core
+            val bloomBaseR = 26f * figUnit + maxDiag * 0.20f * waveEase
+            val bloomTipR = bloomBaseR + (74f + 190f * waveEase) * figUnit
+            for (pIdx in 0 until 12) {
+                val pAng = (pIdx * 30.0 + waveT * 42.0) * PI / 180.0
+                val perp = pAng + PI * 0.5
+                val midR = (bloomBaseR + bloomTipR) * 0.52f
+                val pHalfW = (18f + 22f * waveEase) * figUnit
+                val pBase = Offset(sealCenter.x + cos(pAng).toFloat() * bloomBaseR, sealCenter.y + sin(pAng).toFloat() * bloomBaseR)
+                val pTip = Offset(sealCenter.x + cos(pAng).toFloat() * bloomTipR, sealCenter.y + sin(pAng).toFloat() * bloomTipR)
+                val c1 = Offset(sealCenter.x + cos(pAng).toFloat() * midR + cos(perp).toFloat() * pHalfW, sealCenter.y + sin(pAng).toFloat() * midR + sin(perp).toFloat() * pHalfW)
+                val c2 = Offset(sealCenter.x + cos(pAng).toFloat() * midR - cos(perp).toFloat() * pHalfW, sealCenter.y + sin(pAng).toFloat() * midR - sin(perp).toFloat() * pHalfW)
+                val petalPath = Path().apply {
+                    moveTo(pBase.x, pBase.y)
+                    quadraticTo(c1.x, c1.y, pTip.x, pTip.y)
+                    quadraticTo(c2.x, c2.y, pBase.x, pBase.y)
+                    close()
+                }
+                val petalCol = when (pIdx % 3) {
                     0 -> cyan
                     1 -> rose
                     else -> gold
                 }
-                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.44f), radius = 12.5f * figUnit, center = orbPos)
-                drawCircle(color = orbCol.copy(alpha = goddessAlpha * 0.96f), radius = 6.2f * figUnit, center = orbPos, style = Stroke(width = 1.65.dp.toPx()))
+                drawPath(petalPath, color = petalCol.copy(alpha = waveAlpha * 0.24f))
+                drawPath(petalPath, color = gold.copy(alpha = waveAlpha * 0.72f), style = Stroke(width = 1.4.dp.toPx(), join = StrokeJoin.Round))
+            }
+
+            // Harmonic Light-Pillars & Golden Lotus Awakening Seals directly blossoming over Cursor & Trackpad
+            listOf(cursorPosPx to cyan, padCenterPx to rose).forEachIndexed { aIdx, (anchorPt, anchorCol) ->
+                val sealR = 28.dp.toPx() + 92.dp.toPx() * waveEase
+                // Gentle vertical celestial light beam rising through Cursor & Trackpad
+                drawLine(
+                    brush = Brush.verticalGradient(
+                        colors = listOf(Color.Transparent, anchorCol.copy(alpha = waveAlpha * 0.45f), gold.copy(alpha = waveAlpha * 0.55f), Color.Transparent),
+                        startY = anchorPt.y - 160.dp.toPx(),
+                        endY = anchorPt.y + 80.dp.toPx()
+                    ),
+                    start = Offset(anchorPt.x, anchorPt.y - 160.dp.toPx()),
+                    end = Offset(anchorPt.x, anchorPt.y + 80.dp.toPx()),
+                    strokeWidth = (28.dp.toPx() * (1f - waveT * 0.45f)).coerceAtLeast(4f),
+                    cap = StrokeCap.Round
+                )
+                drawGoddessLotusCrest(
+                    center = anchorPt,
+                    radius = sealR,
+                    rotationDeg = waveT * (if (aIdx == 0) 240f else -240f),
+                    primaryColor = cyan,
+                    secondaryColor = rose,
+                    goldColor = gold,
+                    alpha = waveAlpha * 0.94f,
+                    strokePx = 1.75.dp.toPx()
+                )
                 drawFourPointStar(
-                    center = orbPos,
-                    radius = 5.6f * figUnit,
-                    rotationDeg = p * 200f + orbIdx * 30f,
-                    color = orbCol,
-                    alpha = goddessAlpha
+                    center = anchorPt,
+                    radius = 12.dp.toPx() * waveAlpha,
+                    rotationDeg = p * 260f,
+                    color = gold,
+                    alpha = waveAlpha * 0.96f
                 )
             }
         }
 
-        // 3. Rebuilt Supreme Ultimate Celestial Empress Silhouette & Enchanting Portrait
-        if (goddessAlpha > 0.02f) {
-            scale(scale = appearScale, pivot = goddessCenter) {
-                val hairSway = sin(p * 11.5f) * 7.6f * figUnit
-                val hairSwayB = cos(p * 9.2f) * 5.8f * figUnit
-
-                // 3a. Twin-Ribbon Ethereal Hagoromo Silk Halo Mantle framing her entire upper form
-                val hagoromoOuter = Path().apply {
-                    moveTo(goddessCenter.x - 134f * figUnit, goddessCenter.y + 98f * figUnit + hairSwayB)
-                    cubicTo(
-                        goddessCenter.x - 94f * figUnit, goddessCenter.y - 46f * figUnit,
-                        goddessCenter.x + 94f * figUnit, goddessCenter.y - 46f * figUnit,
-                        goddessCenter.x + 134f * figUnit, goddessCenter.y + 98f * figUnit - hairSwayB
-                    )
-                }
-                drawPath(
-                    path = hagoromoOuter,
-                    brush = Brush.horizontalGradient(listOf(Color.Transparent, cyan.copy(alpha = goddessAlpha * 0.48f), rose.copy(alpha = goddessAlpha * 0.56f), gold.copy(alpha = goddessAlpha * 0.48f), Color.Transparent)),
-                    style = Stroke(width = 15f * figUnit, cap = StrokeCap.Round)
-                )
-                drawPath(
-                    path = hagoromoOuter,
-                    brush = Brush.horizontalGradient(listOf(Color.Transparent, Color.White.copy(alpha = goddessAlpha * 0.84f), gold.copy(alpha = goddessAlpha * 0.80f), Color.Transparent)),
-                    style = Stroke(width = 2.8f * figUnit, cap = StrokeCap.Round)
-                )
-
-                // 3b. Grand 6-Layer Curved Celestial Seraph Wings (3 upper + 3 sweeping lower plumes per side)
-                listOf(-1f, 1f).forEach { side ->
-                    val wingLift = sin(p * 10.5f) * 4.0f * figUnit
-                    for (wLayer in 0..5) {
-                        val isUpper = wLayer < 3
-                        val localIdx = if (isUpper) wLayer else wLayer - 3
-                        val base = Offset(
-                            goddessCenter.x + side * (26f + localIdx * 2f) * figUnit,
-                            goddessCenter.y + (if (isUpper) 40f + localIdx * 8f else 66f + localIdx * 9f) * figUnit
-                        )
-                        val tip = Offset(
-                            goddessCenter.x + side * (if (isUpper) 114f - localIdx * 13f else 92f - localIdx * 12f) * figUnit,
-                            goddessCenter.y + (if (isUpper) 4f + localIdx * 15f else 56f + localIdx * 18f) * figUnit + wingLift * (1f - localIdx * 0.14f)
-                        )
-                        val innerRoot = Offset(
-                            goddessCenter.x + side * (42f - localIdx * 3f) * figUnit,
-                            goddessCenter.y + (if (isUpper) 52f + localIdx * 8f else 78f + localIdx * 9f) * figUnit
-                        )
-                        val wing = Path().apply {
-                            moveTo(base.x, base.y)
-                            cubicTo(
-                                goddessCenter.x + side * (if (isUpper) 62f - localIdx * 6f else 54f - localIdx * 5f) * figUnit,
-                                goddessCenter.y + (if (isUpper) 16f + localIdx * 11f else 48f + localIdx * 13f) * figUnit,
-                                goddessCenter.x + side * (if (isUpper) 92f - localIdx * 9f else 76f - localIdx * 8f) * figUnit,
-                                goddessCenter.y + (if (isUpper) 2f + localIdx * 14f else 46f + localIdx * 15f) * figUnit + wingLift,
-                                tip.x,
-                                tip.y
-                            )
-                            quadraticTo(
-                                goddessCenter.x + side * (if (isUpper) 78f - localIdx * 8f else 66f - localIdx * 8f) * figUnit,
-                                goddessCenter.y + (if (isUpper) 42f + localIdx * 12f else 74f + localIdx * 13f) * figUnit + wingLift * 0.4f,
-                                innerRoot.x,
-                                innerRoot.y
-                            )
-                            close()
-                        }
-                        val wCol = when (wLayer % 3) {
-                            0 -> cyan
-                            1 -> rose
-                            else -> gold
-                        }
-                        drawPath(
-                            path = wing,
-                            brush = Brush.linearGradient(
-                                colors = listOf(Color.White.copy(alpha = goddessAlpha * 0.90f), wCol.copy(alpha = goddessAlpha * 0.72f)),
-                                start = base,
-                                end = tip
-                            )
-                        )
-                        drawPath(wing, color = gold.copy(alpha = goddessAlpha * 0.88f), style = Stroke(width = 1.15.dp.toPx(), join = StrokeJoin.Round))
-                        drawLine(
-                            color = Color.White.copy(alpha = goddessAlpha * 0.72f),
-                            start = base,
-                            end = tip,
-                            strokeWidth = 0.85.dp.toPx(),
-                            cap = StrokeCap.Round
-                        )
-                    }
-                }
-
-                // 3c. Lush Waist-Length Silvery-Lavender-to-Violet-Cyan Flowing Goddess Hair
-                listOf(-1f, 1f).forEach { side ->
-                    val backHair = Path().apply {
-                        moveTo(goddessCenter.x + side * 5f * figUnit, goddessCenter.y - 58f * figUnit)
-                        cubicTo(
-                            goddessCenter.x + side * 58f * figUnit, goddessCenter.y - 54f * figUnit,
-                            goddessCenter.x + side * (86f * figUnit + hairSway * side), goddessCenter.y + 18f * figUnit,
-                            goddessCenter.x + side * (98f * figUnit + hairSway * side), goddessCenter.y + 104f * figUnit
-                        )
-                        cubicTo(
-                            goddessCenter.x + side * 66f * figUnit, goddessCenter.y + 84f * figUnit,
-                            goddessCenter.x + side * 46f * figUnit, goddessCenter.y + 114f * figUnit + hairSwayB,
-                            goddessCenter.x + side * 22f * figUnit, goddessCenter.y + 102f * figUnit
-                        )
-                        close()
-                    }
-                    drawPath(
-                        path = backHair,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                hairTop.copy(alpha = goddessAlpha * 0.98f),
-                                hairMid.copy(alpha = goddessAlpha * 0.95f),
-                                hairDeep.copy(alpha = goddessAlpha * 0.92f),
-                                (if (side < 0) cyan else rose).copy(alpha = goddessAlpha * 0.82f)
-                            ),
-                            startY = goddessCenter.y - 58f * figUnit,
-                            endY = goddessCenter.y + 114f * figUnit
-                        )
-                    )
-                    drawPath(
-                        path = backHair,
-                        color = (if (side < 0) cyan else rose).copy(alpha = goddessAlpha * 0.68f),
-                        style = Stroke(width = 1.5.dp.toPx(), join = StrokeJoin.Round)
-                    )
-                    drawBranchedSkyBolt(
-                        start = Offset(goddessCenter.x + side * 54f * figUnit, goddessCenter.y + 34f * figUnit),
-                        end = Offset(goddessCenter.x + side * (114f * figUnit + hairSway * side), goddessCenter.y + 86f * figUnit),
-                        boltColor = if (side < 0) cyan else rose,
-                        coreColor = Color.White,
-                        strokePx = 1.65.dp.toPx(),
-                        jitterAmpPx = 7.dp.toPx(),
-                        alpha = goddessAlpha * 0.84f,
-                        seed = tick * 19 + (if (side < 0) 13 else 79),
-                        spawnForks = true
-                    )
-                }
-
-                // 3d. Graceful Extended Goddess Arms & Slender Hands Lifting Twin Cosmic Orbs
-                val leftOrb = Offset(goddessCenter.x - 80f * figUnit, goddessCenter.y + 42f * figUnit)
-                val rightOrb = Offset(goddessCenter.x + 80f * figUnit, goddessCenter.y + 42f * figUnit)
-                listOf(-1f to leftOrb, 1f to rightOrb).forEach { (side, orbPos) ->
-                    val shoulderPt = Offset(goddessCenter.x + side * 28f * figUnit, goddessCenter.y + 42f * figUnit)
-                    val elbowPt = Offset(goddessCenter.x + side * 52f * figUnit, goddessCenter.y + 56f * figUnit)
-                    val wristPt = Offset(orbPos.x - side * 8f * figUnit, orbPos.y + 9f * figUnit)
-                    val armPath = Path().apply {
-                        moveTo(shoulderPt.x, shoulderPt.y - 4f * figUnit)
-                        quadraticTo(elbowPt.x, elbowPt.y - 5f * figUnit, wristPt.x, wristPt.y - 3f * figUnit)
-                        lineTo(wristPt.x, wristPt.y + 3.4f * figUnit)
-                        quadraticTo(elbowPt.x - side * 2f * figUnit, elbowPt.y + 5f * figUnit, shoulderPt.x - side * 2f * figUnit, shoulderPt.y + 5f * figUnit)
-                        close()
-                    }
-                    drawPath(
-                        path = armPath,
-                        brush = Brush.linearGradient(
-                            colors = listOf(Color(0xFFFFF8FC).copy(alpha = goddessAlpha), Color(0xFFECD5FA).copy(alpha = goddessAlpha)),
-                            start = shoulderPt,
-                            end = wristPt
-                        )
-                    )
-                    // Translucent celestial wrist silk cuff + golden bangle
-                    drawCircle(
-                        color = gold.copy(alpha = goddessAlpha * 0.94f),
-                        radius = 4.2f * figUnit,
-                        center = wristPt,
-                        style = Stroke(width = 1.35.dp.toPx())
-                    )
-                    drawCircle(
-                        color = (if (side < 0) cyan else rose).copy(alpha = goddessAlpha * 0.42f),
-                        radius = 6.5f * figUnit,
-                        center = wristPt
-                    )
-                }
-
-                // 3e. Sculpted Feminine Torso, Exposed Shoulders, Imperial Silk Corset, High-Slit Gown & Luminous Thigh Silhouette
-                // Luminous Lower Hip & Graceful Slender Thighs peeking cleanly beneath high-slit celestial skirt
-                listOf(-1f, 1f).forEach { side ->
-                    val thigh = Path().apply {
-                        moveTo(goddessCenter.x + side * 5f * figUnit, goddessCenter.y + 94f * figUnit)
-                        cubicTo(
-                            goddessCenter.x + side * 26f * figUnit, goddessCenter.y + 96f * figUnit,
-                            goddessCenter.x + side * 28f * figUnit, goddessCenter.y + 114f * figUnit,
-                            goddessCenter.x + side * 21f * figUnit, goddessCenter.y + 132f * figUnit
-                        )
-                        lineTo(goddessCenter.x + side * 4f * figUnit, goddessCenter.y + 132f * figUnit)
-                        cubicTo(
-                            goddessCenter.x + side * 5f * figUnit, goddessCenter.y + 114f * figUnit,
-                            goddessCenter.x + side * 4f * figUnit, goddessCenter.y + 104f * figUnit,
-                            goddessCenter.x + side * 5f * figUnit, goddessCenter.y + 94f * figUnit
-                        )
-                        close()
-                    }
-                    drawPath(
-                        path = thigh,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(
-                                Color(0xFFFFF6FB).copy(alpha = goddessAlpha * 0.96f),
-                                Color(0xFFF0D5FA).copy(alpha = goddessAlpha * 0.90f),
-                                Color.Transparent
-                            ),
-                            startY = goddessCenter.y + 94f * figUnit,
-                            endY = goddessCenter.y + 132f * figUnit
-                        )
-                    )
-                    // Delicate golden-cyan astral garter band & star jewel
-                    val garterY = goddessCenter.y + 112f * figUnit
-                    drawLine(
-                        color = gold.copy(alpha = goddessAlpha * 0.90f),
-                        start = Offset(goddessCenter.x + side * 5.5f * figUnit, garterY),
-                        end = Offset(goddessCenter.x + side * 25.5f * figUnit, garterY + 1.5f * figUnit),
-                        strokeWidth = 1.55.dp.toPx(),
-                        cap = StrokeCap.Round
-                    )
-                    drawFourPointStar(
-                        center = Offset(goddessCenter.x + side * 22f * figUnit, garterY + 1.2f * figUnit),
-                        radius = 3.2f * figUnit,
-                        rotationDeg = p * 90f,
-                        color = if (side < 0) cyan else rose,
-                        alpha = goddessAlpha * 0.95f
-                    )
-                }
-
-                // Luminous Bare Upper Chest / Shoulders & Delicate Collarbones
-                val upperBust = Path().apply {
-                    moveTo(goddessCenter.x - 10f * figUnit, goddessCenter.y + 24f * figUnit)
-                    cubicTo(
-                        goddessCenter.x - 22f * figUnit, goddessCenter.y + 32f * figUnit,
-                        goddessCenter.x - 35f * figUnit, goddessCenter.y + 37f * figUnit,
-                        goddessCenter.x - 36f * figUnit, goddessCenter.y + 51f * figUnit
-                    )
-                    lineTo(goddessCenter.x + 36f * figUnit, goddessCenter.y + 51f * figUnit)
-                    cubicTo(
-                        goddessCenter.x + 35f * figUnit, goddessCenter.y + 37f * figUnit,
-                        goddessCenter.x + 22f * figUnit, goddessCenter.y + 32f * figUnit,
-                        goddessCenter.x + 10f * figUnit, goddessCenter.y + 24f * figUnit
-                    )
-                    close()
-                }
-                drawPath(
-                    path = upperBust,
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFFBFE).copy(alpha = goddessAlpha), Color(0xFFF6E3FA).copy(alpha = goddessAlpha * 0.96f)),
-                        center = Offset(goddessCenter.x, goddessCenter.y + 42f * figUnit),
-                        radius = 34f * figUnit
-                    )
-                )
-
-                // Sculpted Imperial Sweetheart Corset Bodice & Flowing High-Slit Silk Skirt Panels
-                val imperialCorset = Path().apply {
-                    moveTo(goddessCenter.x - 29f * figUnit, goddessCenter.y + 47f * figUnit)
-                    quadraticTo(goddessCenter.x - 13f * figUnit, goddessCenter.y + 43f * figUnit, goddessCenter.x, goddessCenter.y + 55f * figUnit)
-                    quadraticTo(goddessCenter.x + 13f * figUnit, goddessCenter.y + 43f * figUnit, goddessCenter.x + 29f * figUnit, goddessCenter.y + 47f * figUnit)
-                    // Curved bust & slender hourglass waist
-                    cubicTo(
-                        goddessCenter.x + 32f * figUnit, goddessCenter.y + 62f * figUnit,
-                        goddessCenter.x + 17f * figUnit, goddessCenter.y + 72f * figUnit,
-                        goddessCenter.x + 18f * figUnit, goddessCenter.y + 84f * figUnit
-                    )
-                    // Center imperial petal drape + wide billowing side silk skirt panels
-                    lineTo(goddessCenter.x + 58f * figUnit, goddessCenter.y + 124f * figUnit)
-                    quadraticTo(goddessCenter.x + 26f * figUnit, goddessCenter.y + 104f * figUnit, goddessCenter.x + 12f * figUnit, goddessCenter.y + 102f * figUnit)
-                    lineTo(goddessCenter.x, goddessCenter.y + 126f * figUnit)
-                    lineTo(goddessCenter.x - 12f * figUnit, goddessCenter.y + 102f * figUnit)
-                    quadraticTo(goddessCenter.x - 26f * figUnit, goddessCenter.y + 104f * figUnit, goddessCenter.x - 58f * figUnit, goddessCenter.y + 124f * figUnit)
-                    lineTo(goddessCenter.x - 18f * figUnit, goddessCenter.y + 84f * figUnit)
-                    cubicTo(
-                        goddessCenter.x - 17f * figUnit, goddessCenter.y + 72f * figUnit,
-                        goddessCenter.x - 32f * figUnit, goddessCenter.y + 62f * figUnit,
-                        goddessCenter.x - 29f * figUnit, goddessCenter.y + 47f * figUnit
-                    )
-                    close()
-                }
-                drawPath(
-                    path = imperialCorset,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            Color(0xFF641FA8).copy(alpha = goddessAlpha * 0.98f),
-                            Color(0xFF340D6E).copy(alpha = goddessAlpha * 0.98f),
-                            Color(0xFF17053B).copy(alpha = goddessAlpha * 0.96f),
-                            Color.Transparent
-                        ),
-                        startY = goddessCenter.y + 44f * figUnit,
-                        endY = goddessCenter.y + 128f * figUnit
-                    )
-                )
-                // Golden Imperial Sweetheart Corset Trim & Glowing Lotus Waist Crest
-                val corsetRim = Path().apply {
-                    moveTo(goddessCenter.x - 29f * figUnit, goddessCenter.y + 47f * figUnit)
-                    quadraticTo(goddessCenter.x - 13f * figUnit, goddessCenter.y + 43f * figUnit, goddessCenter.x, goddessCenter.y + 55f * figUnit)
-                    quadraticTo(goddessCenter.x + 13f * figUnit, goddessCenter.y + 43f * figUnit, goddessCenter.x + 29f * figUnit, goddessCenter.y + 47f * figUnit)
-                }
-                drawPath(corsetRim, color = gold.copy(alpha = goddessAlpha * 0.96f), style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                drawLine(
-                    brush = Brush.horizontalGradient(listOf(cyan.copy(alpha = goddessAlpha * 0.9f), gold.copy(alpha = goddessAlpha), rose.copy(alpha = goddessAlpha * 0.9f))),
-                    start = Offset(goddessCenter.x - 19f * figUnit, goddessCenter.y + 82f * figUnit),
-                    end = Offset(goddessCenter.x + 19f * figUnit, goddessCenter.y + 82f * figUnit),
-                    strokeWidth = 2.5.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                drawFourPointStar(
-                    center = Offset(goddessCenter.x, goddessCenter.y + 62f * figUnit),
-                    radius = 6.2f * figUnit,
-                    rotationDeg = p * 85f,
-                    color = cyan,
-                    alpha = goddessAlpha * 0.98f
-                )
-                drawFourPointStar(
-                    center = Offset(goddessCenter.x, goddessCenter.y + 82f * figUnit),
-                    radius = 5.4f * figUnit,
-                    rotationDeg = -p * 75f,
-                    color = gold,
-                    alpha = goddessAlpha * 0.98f
-                )
-                drawCircle(color = rose.copy(alpha = goddessAlpha * 0.92f), radius = 2.4f * figUnit, center = Offset(goddessCenter.x, goddessCenter.y + 62f * figUnit))
-
-                // 3f. Swan Neck, Golden-Star Choker, Sculpted Collarbones & Captivating Goddess Face
-                val neckPath = Path().apply {
-                    moveTo(goddessCenter.x - 6.8f * figUnit, goddessCenter.y + 12f * figUnit)
-                    lineTo(goddessCenter.x - 8.6f * figUnit, goddessCenter.y + 38f * figUnit)
-                    quadraticTo(goddessCenter.x, goddessCenter.y + 44f * figUnit, goddessCenter.x + 8.6f * figUnit, goddessCenter.y + 38f * figUnit)
-                    lineTo(goddessCenter.x + 6.8f * figUnit, goddessCenter.y + 12f * figUnit)
-                    close()
-                }
-                drawPath(
-                    path = neckPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(Color(0xFFDDC5F4).copy(alpha = goddessAlpha), Color(0xFFFFF8FC).copy(alpha = goddessAlpha)),
-                        startY = goddessCenter.y + 12f * figUnit,
-                        endY = goddessCenter.y + 44f * figUnit
-                    )
-                )
-                val chokerArc = Path().apply {
-                    moveTo(goddessCenter.x - 7.8f * figUnit, goddessCenter.y + 28.5f * figUnit)
-                    quadraticTo(goddessCenter.x, goddessCenter.y + 32.0f * figUnit, goddessCenter.x + 7.8f * figUnit, goddessCenter.y + 28.5f * figUnit)
-                }
-                drawPath(chokerArc, color = gold.copy(alpha = goddessAlpha * 0.95f), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round))
-                drawCircle(color = cyan.copy(alpha = goddessAlpha * 0.90f), radius = 1.9f * figUnit, center = Offset(goddessCenter.x, goddessCenter.y + 31.8f * figUnit))
-                drawCircle(color = Color.White.copy(alpha = goddessAlpha), radius = 0.95f * figUnit, center = Offset(goddessCenter.x, goddessCenter.y + 31.8f * figUnit))
-
-                listOf(-1f, 1f).forEach { side ->
-                    val collar = Path().apply {
-                        moveTo(goddessCenter.x + side * 4f * figUnit, goddessCenter.y + 39.5f * figUnit)
-                        quadraticTo(goddessCenter.x + side * 14f * figUnit, goddessCenter.y + 37.5f * figUnit, goddessCenter.x + side * 24f * figUnit, goddessCenter.y + 39.2f * figUnit)
-                    }
-                    drawPath(collar, color = Color(0xFFD995EE).copy(alpha = goddessAlpha * 0.48f), style = Stroke(width = 1.1.dp.toPx(), cap = StrokeCap.Round))
-                }
-
-                // Graceful Sculpted Anime Chin & Oval Face
-                val facePath = Path().apply {
-                    moveTo(goddessCenter.x, goddessCenter.y - 38f * figUnit)
-                    cubicTo(
-                        goddessCenter.x + 23.5f * figUnit, goddessCenter.y - 38f * figUnit,
-                        goddessCenter.x + 23.0f * figUnit, goddessCenter.y - 7f * figUnit,
-                        goddessCenter.x + 16.0f * figUnit, goddessCenter.y + 11.5f * figUnit
-                    )
-                    cubicTo(
-                        goddessCenter.x + 9.4f * figUnit, goddessCenter.y + 22.8f * figUnit,
-                        goddessCenter.x + 2.8f * figUnit, goddessCenter.y + 26.8f * figUnit,
-                        goddessCenter.x, goddessCenter.y + 26.8f * figUnit
-                    )
-                    cubicTo(
-                        goddessCenter.x - 2.8f * figUnit, goddessCenter.y + 26.8f * figUnit,
-                        goddessCenter.x - 9.4f * figUnit, goddessCenter.y + 22.8f * figUnit,
-                        goddessCenter.x - 16.0f * figUnit, goddessCenter.y + 11.5f * figUnit
-                    )
-                    cubicTo(
-                        goddessCenter.x - 23.0f * figUnit, goddessCenter.y - 7f * figUnit,
-                        goddessCenter.x - 23.5f * figUnit, goddessCenter.y - 38f * figUnit,
-                        goddessCenter.x, goddessCenter.y - 38f * figUnit
-                    )
-                    close()
-                }
-                drawPath(
-                    path = facePath,
-                    brush = Brush.radialGradient(
-                        colors = listOf(Color(0xFFFFFCFE).copy(alpha = goddessAlpha), Color(0xFFFDF0FC).copy(alpha = goddessAlpha), Color(0xFFEBD3FC).copy(alpha = goddessAlpha)),
-                        center = Offset(goddessCenter.x, goddessCenter.y - 2f * figUnit),
-                        radius = 36f * figUnit
-                    )
-                )
-                drawPath(facePath, color = cyan.copy(alpha = goddessAlpha * 0.30f), style = Stroke(width = 1.05.dp.toPx()))
-
-                // Soft Rosy Cheek Blush + Dangling Starlight Earrings
-                listOf(-1f, 1f).forEach { dir ->
-                    val cheek = Offset(goddessCenter.x + dir * 12.2f * figUnit, goddessCenter.y + 6.4f * figUnit)
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(softBlush.copy(alpha = goddessAlpha * 0.36f), Color.Transparent),
-                            center = cheek,
-                            radius = 8.6f * figUnit
-                        ),
-                        radius = 8.6f * figUnit,
-                        center = cheek
-                    )
-                    val earTop = Offset(goddessCenter.x + dir * 22.4f * figUnit, goddessCenter.y + 4.5f * figUnit)
-                    val earBot = Offset(earTop.x + hairSway * 0.14f, earTop.y + 14.5f * figUnit)
-                    drawLine(gold.copy(alpha = goddessAlpha * 0.94f), earTop, earBot, strokeWidth = 1.1.dp.toPx(), cap = StrokeCap.Round)
-                    drawFourPointStar(
-                        center = earBot,
-                        radius = 4.0f * figUnit,
-                        rotationDeg = p * 100f * dir,
-                        color = if (dir < 0f) cyan else rose,
-                        alpha = goddessAlpha * 0.98f
-                    )
-                }
-
-                // Nose Highlight + Glossy Cupid's-Bow Smile Lips
-                drawCircle(color = softBlush.copy(alpha = goddessAlpha * 0.28f), radius = 1.6f * figUnit, center = Offset(goddessCenter.x, goddessCenter.y + 7.8f * figUnit))
-                drawLine(
-                    color = Color(0xFFB386D8).copy(alpha = goddessAlpha * 0.38f),
-                    start = Offset(goddessCenter.x, goddessCenter.y + 2.4f * figUnit),
-                    end = Offset(goddessCenter.x - 0.4f * figUnit, goddessCenter.y + 9.2f * figUnit),
-                    strokeWidth = 0.90.dp.toPx(),
-                    cap = StrokeCap.Round
-                )
-                val upperLip = Path().apply {
-                    moveTo(goddessCenter.x - 5.2f * figUnit, goddessCenter.y + 15.8f * figUnit)
-                    quadraticTo(goddessCenter.x - 2.0f * figUnit, goddessCenter.y + 14.2f * figUnit, goddessCenter.x, goddessCenter.y + 15.4f * figUnit)
-                    quadraticTo(goddessCenter.x + 2.0f * figUnit, goddessCenter.y + 14.2f * figUnit, goddessCenter.x + 5.2f * figUnit, goddessCenter.y + 15.8f * figUnit)
-                    quadraticTo(goddessCenter.x, goddessCenter.y + 16.9f * figUnit, goddessCenter.x - 5.2f * figUnit, goddessCenter.y + 15.8f * figUnit)
-                    close()
-                }
-                val lowerLip = Path().apply {
-                    moveTo(goddessCenter.x - 4.3f * figUnit, goddessCenter.y + 16.3f * figUnit)
-                    quadraticTo(goddessCenter.x, goddessCenter.y + 20.4f * figUnit, goddessCenter.x + 4.3f * figUnit, goddessCenter.y + 16.3f * figUnit)
-                    close()
-                }
-                drawPath(upperLip, color = Color(0xFFE4489A).copy(alpha = goddessAlpha * 0.88f))
-                drawPath(lowerLip, color = Color(0xFFFF73B9).copy(alpha = goddessAlpha * 0.92f))
-                drawCircle(color = Color.White.copy(alpha = goddessAlpha * 0.92f), radius = 1.25f * figUnit, center = Offset(goddessCenter.x + 0.8f * figUnit, goddessCenter.y + 17.6f * figUnit))
-
-                // 3g. Alluring Jewel-Cut Supreme Anime Goddess Eyes (Double Eyelid, Rose Shadow, Winged Lashes, Luminous Gem Irises)
-                val eyeOpen = when {
-                    p < 0.20f -> 0.06f
-                    p < 0.42f -> 0.06f + 0.94f * ((p - 0.20f) / 0.22f).let { 1f - (1f - it) * (1f - it) }
-                    p > 0.88f -> (1f - (p - 0.88f) / 0.12f).coerceAtLeast(0.06f)
-                    else -> 1f
-                }
-                val snapGlint = if (p in 0.40f..0.62f) sin(((p - 0.40f) / 0.22f) * PI).toFloat() else 0f
-
-                listOf(-1f, 1f).forEach { dir ->
-                    val eCenter = Offset(goddessCenter.x + dir * 9.8f * figUnit, goddessCenter.y - 1.5f * figUnit)
-                    val eW = 7.4f * figUnit
-                    val eH = 4.9f * figUnit * eyeOpen
-
-                    // Soft warm-rose & orchid outer-lid shading
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(rose.copy(alpha = goddessAlpha * 0.28f), Color.Transparent),
-                            center = Offset(eCenter.x + dir * 2.6f * figUnit, eCenter.y - 1.7f * figUnit),
-                            radius = eW * 1.3f
-                        ),
-                        radius = eW * 1.3f,
-                        center = Offset(eCenter.x + dir * 2.6f * figUnit, eCenter.y - 1.7f * figUnit)
-                    )
-
-                    val brow = Path().apply {
-                        moveTo(eCenter.x - dir * eW * 0.84f, eCenter.y - 7.6f * figUnit)
-                        quadraticTo(eCenter.x + dir * 0.8f * figUnit, eCenter.y - 10.2f * figUnit, eCenter.x + dir * eW * 1.06f, eCenter.y - 6.8f * figUnit)
-                    }
-                    drawPath(brow, color = Color(0xFF56348B).copy(alpha = goddessAlpha * 0.82f), style = Stroke(width = 1.2.dp.toPx(), cap = StrokeCap.Round))
-
-                    // Upturned captivating almond-cat anime eye contour
-                    val innerCorner = Offset(eCenter.x - dir * eW * 0.88f, eCenter.y + 1.4f * figUnit)
-                    val outerCorner = Offset(eCenter.x + dir * eW * 1.04f, eCenter.y - 0.8f * figUnit)
-                    val eyeShape = Path().apply {
-                        moveTo(innerCorner.x, innerCorner.y)
-                        cubicTo(
-                            eCenter.x - dir * eW * 0.28f, eCenter.y - eH * 1.44f,
-                            eCenter.x + dir * eW * 0.60f, eCenter.y - eH * 1.40f,
-                            outerCorner.x, outerCorner.y
-                        )
-                        cubicTo(
-                            eCenter.x + dir * eW * 0.52f, eCenter.y + eH * 1.08f,
-                            eCenter.x - dir * eW * 0.36f, eCenter.y + eH * 1.05f,
-                            innerCorner.x, innerCorner.y
-                        )
-                        close()
-                    }
-
-                    if (eyeOpen > 0.30f) {
-                        val crease = Path().apply {
-                            moveTo(innerCorner.x + dir * 1.0f * figUnit, innerCorner.y - 3.6f * figUnit * eyeOpen)
-                            cubicTo(
-                                eCenter.x - dir * eW * 0.24f, eCenter.y - eH * 1.70f - 1.6f * figUnit,
-                                eCenter.x + dir * eW * 0.56f, eCenter.y - eH * 1.62f - 1.4f * figUnit,
-                                outerCorner.x - dir * 0.4f * figUnit, outerCorner.y - 2.3f * figUnit * eyeOpen
-                            )
-                        }
-                        drawPath(crease, color = Color(0xFF7B4DA8).copy(alpha = goddessAlpha * 0.58f), style = Stroke(width = 0.85.dp.toPx(), cap = StrokeCap.Round))
-                    }
-
-                    drawPath(eyeShape, color = Color(0xFFFFFBFF).copy(alpha = goddessAlpha * 0.99f))
-                    clipPath(eyeShape) {
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color(0xFFCBB6E8).copy(alpha = goddessAlpha * 0.46f), Color.Transparent),
-                                startY = eCenter.y - eH * 1.4f,
-                                endY = eCenter.y
-                            )
-                        )
-                        val irisRx = 4.3f * figUnit
-                        val irisRy = 5.0f * figUnit
-                        val irisCenter = Offset(eCenter.x - dir * 0.30f * figUnit, eCenter.y - 0.1f * figUnit)
-                        val irisTopLeft = Offset(irisCenter.x - irisRx, irisCenter.y - irisRy)
-                        val irisSize = Size(irisRx * 2f, irisRy * 2f)
-
-                        drawOval(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(
-                                    Color(0xFF150638).copy(alpha = goddessAlpha),
-                                    Color(0xFF421E9E).copy(alpha = goddessAlpha),
-                                    Color(0xFF19BCEF).copy(alpha = goddessAlpha),
-                                    Color(0xFF8FFBFF).copy(alpha = goddessAlpha * 0.96f)
-                                ),
-                                startY = irisCenter.y - irisRy,
-                                endY = irisCenter.y + irisRy
-                            ),
-                            topLeft = irisTopLeft,
-                            size = irisSize
-                        )
-                        drawArc(
-                            brush = Brush.verticalGradient(
-                                colors = listOf(Color.Transparent, rose.copy(alpha = goddessAlpha * 0.72f), gold.copy(alpha = goddessAlpha * 0.78f)),
-                                startY = irisCenter.y,
-                                endY = irisCenter.y + irisRy
-                            ),
-                            startAngle = 16f,
-                            sweepAngle = 148f,
-                            useCenter = false,
-                            topLeft = Offset(irisCenter.x - irisRx * 0.78f, irisCenter.y - irisRy * 0.78f),
-                            size = Size(irisRx * 1.56f, irisRy * 1.56f),
-                            style = Stroke(width = 1.9f * figUnit, cap = StrokeCap.Round)
-                        )
-                        drawOval(
-                            color = Color(0xFF12042B).copy(alpha = goddessAlpha * 0.92f),
-                            topLeft = Offset(irisCenter.x - irisRx * 0.40f, irisCenter.y - irisRy * 0.45f),
-                            size = Size(irisRx * 0.80f, irisRy * 0.90f)
-                        )
-                        drawOval(
-                            color = Color(0xFF200A4B).copy(alpha = goddessAlpha * 0.84f),
-                            topLeft = irisTopLeft,
-                            size = irisSize,
-                            style = Stroke(width = 0.95.dp.toPx())
-                        )
-                        drawOval(
-                            color = Color.White.copy(alpha = goddessAlpha * 0.98f),
-                            topLeft = Offset(irisCenter.x - irisRx * 0.56f, irisCenter.y - irisRy * 0.52f),
-                            size = Size(irisRx * 0.50f, irisRy * 0.38f)
-                        )
-                        drawCircle(
-                            color = Color.White.copy(alpha = goddessAlpha * 0.94f),
-                            radius = irisRx * 0.17f,
-                            center = Offset(irisCenter.x + irisRx * 0.38f, irisCenter.y + irisRy * 0.38f)
-                        )
-                        drawCircle(
-                            color = Color(0xFFE0FCFF).copy(alpha = goddessAlpha * 0.85f),
-                            radius = irisRx * 0.11f,
-                            center = Offset(irisCenter.x + irisRx * 0.42f, irisCenter.y - irisRy * 0.30f)
-                        )
-                    }
-
-                    drawCircle(color = softBlush.copy(alpha = goddessAlpha * 0.48f), radius = 1.35f * figUnit, center = innerCorner)
-                    val lowerLid = Path().apply {
-                        moveTo(eCenter.x - dir * eW * 0.35f, eCenter.y + eH * 0.94f)
-                        quadraticTo(eCenter.x + dir * eW * 0.52f, eCenter.y + eH * 0.86f, outerCorner.x, outerCorner.y)
-                    }
-                    drawPath(lowerLid, color = Color(0xFF4B2878).copy(alpha = goddessAlpha * 0.60f), style = Stroke(width = 0.95.dp.toPx(), cap = StrokeCap.Round))
-
-                    val upperLash = Path().apply {
-                        moveTo(innerCorner.x - dir * 0.3f * figUnit, innerCorner.y - 0.1f * figUnit)
-                        cubicTo(
-                            eCenter.x - dir * eW * 0.28f, eCenter.y - eH * 1.50f,
-                            eCenter.x + dir * eW * 0.64f, eCenter.y - eH * 1.46f,
-                            outerCorner.x + dir * 2.6f * figUnit, outerCorner.y - 2.3f * figUnit
-                        )
-                    }
-                    drawPath(upperLash, color = Color(0xFF170633).copy(alpha = goddessAlpha), style = Stroke(width = 2.1.dp.toPx(), cap = StrokeCap.Round))
-                    drawPath(upperLash, color = cyan.copy(alpha = goddessAlpha * 0.48f), style = Stroke(width = 0.65.dp.toPx(), cap = StrokeCap.Round))
-
-                    val lashFlick1 = Path().apply {
-                        moveTo(outerCorner.x - dir * 0.5f * figUnit, outerCorner.y - 0.8f * figUnit)
-                        quadraticTo(outerCorner.x + dir * 2.0f * figUnit, outerCorner.y - 2.0f * figUnit, outerCorner.x + dir * 3.8f * figUnit, outerCorner.y - 4.0f * figUnit)
-                    }
-                    val lashFlick2 = Path().apply {
-                        moveTo(outerCorner.x - dir * 1.3f * figUnit, outerCorner.y - 1.4f * figUnit)
-                        quadraticTo(outerCorner.x + dir * 1.0f * figUnit, outerCorner.y - 3.0f * figUnit, outerCorner.x + dir * 2.5f * figUnit, outerCorner.y - 4.7f * figUnit)
-                    }
-                    drawPath(lashFlick1, color = Color(0xFF170633).copy(alpha = goddessAlpha * 0.94f), style = Stroke(width = 1.25.dp.toPx(), cap = StrokeCap.Round))
-                    drawPath(lashFlick2, color = Color(0xFF170633).copy(alpha = goddessAlpha * 0.80f), style = Stroke(width = 0.95.dp.toPx(), cap = StrokeCap.Round))
-
-                    if (snapGlint > 0.02f) {
-                        drawFourPointStar(
-                            center = Offset(outerCorner.x + dir * 2.8f * figUnit, outerCorner.y - 2.8f * figUnit),
-                            radius = 5.8f * figUnit * snapGlint,
-                            rotationDeg = p * 75f * dir,
-                            color = gold,
-                            alpha = snapGlint * 0.92f
-                        )
-                    }
-                }
-
-                // 3h. Hime Side-Braids, Golden Star Hairpins, Forehead Wisps & Imperial Winged Empress Diadem Crown
-                listOf(-1f, 1f).forEach { side ->
-                    val sideBang = Path().apply {
-                        moveTo(goddessCenter.x, goddessCenter.y - 44f * figUnit)
-                        cubicTo(
-                            goddessCenter.x + side * 22f * figUnit, goddessCenter.y - 42f * figUnit,
-                            goddessCenter.x + side * 29f * figUnit, goddessCenter.y - 10f * figUnit,
-                            goddessCenter.x + side * (24f * figUnit + hairSway * 0.36f), goddessCenter.y + 42f * figUnit
-                        )
-                        cubicTo(
-                            goddessCenter.x + side * 18f * figUnit, goddessCenter.y + 14f * figUnit,
-                            goddessCenter.x + side * 15f * figUnit, goddessCenter.y - 18f * figUnit,
-                            goddessCenter.x, goddessCenter.y - 24f * figUnit
-                        )
-                        close()
-                    }
-                    drawPath(
-                        path = sideBang,
-                        brush = Brush.verticalGradient(
-                            colors = listOf(Color.White.copy(alpha = goddessAlpha * 0.98f), hairMid.copy(alpha = goddessAlpha * 0.94f)),
-                            startY = goddessCenter.y - 44f * figUnit,
-                            endY = goddessCenter.y + 42f * figUnit
-                        )
-                    )
-                    drawPath(sideBang, color = (if (side < 0) cyan else gold).copy(alpha = goddessAlpha * 0.56f), style = Stroke(width = 0.95.dp.toPx()))
-
-                    // Golden star hairpin clipping the side hime lock
-                    drawFourPointStar(
-                        center = Offset(goddessCenter.x + side * 21f * figUnit, goddessCenter.y - 14f * figUnit),
-                        radius = 4.0f * figUnit,
-                        rotationDeg = 15f * side,
-                        color = gold,
-                        alpha = goddessAlpha * 0.96f
-                    )
-
-                    val innerWisp = Path().apply {
-                        moveTo(goddessCenter.x + side * 1.5f * figUnit, goddessCenter.y - 36f * figUnit)
-                        cubicTo(
-                            goddessCenter.x + side * 7.8f * figUnit, goddessCenter.y - 28f * figUnit,
-                            goddessCenter.x + side * 10.6f * figUnit, goddessCenter.y - 16f * figUnit,
-                            goddessCenter.x + side * (12.5f * figUnit + hairSway * 0.12f), goddessCenter.y - 10f * figUnit
-                        )
-                        cubicTo(
-                            goddessCenter.x + side * 7.5f * figUnit, goddessCenter.y - 17f * figUnit,
-                            goddessCenter.x + side * 4.8f * figUnit, goddessCenter.y - 26f * figUnit,
-                            goddessCenter.x, goddessCenter.y - 32f * figUnit
-                        )
-                        close()
-                    }
-                    drawPath(path = innerWisp, color = hairTop.copy(alpha = goddessAlpha * 0.92f))
-
-                    // Curved Feathered Empress Tiara Wing
-                    val crownWing = Path().apply {
-                        moveTo(goddessCenter.x + side * 4f * figUnit, goddessCenter.y - 31f * figUnit)
-                        quadraticTo(
-                            goddessCenter.x + side * 19f * figUnit, goddessCenter.y - 49f * figUnit,
-                            goddessCenter.x + side * 34f * figUnit, goddessCenter.y - 48f * figUnit
-                        )
-                        quadraticTo(
-                            goddessCenter.x + side * 24f * figUnit, goddessCenter.y - 32f * figUnit,
-                            goddessCenter.x + side * 16f * figUnit, goddessCenter.y - 25f * figUnit
-                        )
-                        close()
-                    }
-                    drawPath(crownWing, brush = Brush.linearGradient(listOf(gold.copy(alpha = goddessAlpha), cyan.copy(alpha = goddessAlpha * 0.94f), rose.copy(alpha = goddessAlpha * 0.85f))))
-                    drawPath(crownWing, color = Color.White.copy(alpha = goddessAlpha * 0.92f), style = Stroke(width = 1.0.dp.toPx(), join = StrokeJoin.Round))
-                }
-
-                // Floating Sacred Crown Halo Arch + Forehead Empress Gem
-                drawArc(
-                    brush = Brush.horizontalGradient(listOf(cyan, gold, rose)),
-                    startAngle = 205f,
-                    sweepAngle = 130f,
-                    useCenter = false,
-                    topLeft = Offset(goddessCenter.x - 24f * figUnit, goddessCenter.y - 58f * figUnit),
-                    size = Size(48f * figUnit, 22f * figUnit),
-                    alpha = goddessAlpha * 0.92f,
-                    style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
-                )
-                drawFourPointStar(
-                    center = Offset(goddessCenter.x, goddessCenter.y - 32f * figUnit),
-                    radius = 8.4f * figUnit,
-                    rotationDeg = p * 65f,
-                    color = gold,
-                    alpha = goddessAlpha
-                )
-                drawFourPointStar(
-                    center = Offset(goddessCenter.x, goddessCenter.y - 15.5f * figUnit),
-                    radius = 3.4f * figUnit,
-                    rotationDeg = 0f,
-                    color = cyan,
-                    alpha = goddessAlpha * 0.96f
-                )
-
-                // 3i. Twin Summoned Supreme Resonance Orbs held above her Slender Hands
-                val orbBloom = ((p - 0.34f) / 0.16f).coerceIn(0f, 1f)
-                if (orbBloom > 0.02f) {
-                    listOf(leftOrb to cyan, rightOrb to rose).forEachIndexed { oIdx, (oPos, oCol) ->
-                        drawGoddessLotusCrest(
-                            center = oPos,
-                            radius = (20f + orbBloom * 5f) * figUnit,
-                            rotationDeg = p * 360f * (if (oIdx == 0) 1f else -1f),
-                            primaryColor = oCol,
-                            secondaryColor = gold,
-                            goldColor = gold,
-                            alpha = goddessAlpha * orbBloom * 0.94f,
-                            strokePx = 1.35.dp.toPx()
-                        )
-                        drawCircle(color = oCol.copy(alpha = goddessAlpha * orbBloom * 0.62f), radius = 14f * figUnit, center = oPos)
-                        drawCircle(color = Color.White.copy(alpha = goddessAlpha * orbBloom), radius = 5.6f * figUnit, center = oPos)
-                    }
-                }
-
-                // 4. STAGE 3: Twin Supreme Astral Beams blasting down & awakening Cursor + Trackpad (p = 0.45..0.96)
-                if (p in 0.45f..0.97f) {
-                    val beamT = ((p - 0.45f) / 0.52f).coerceIn(0f, 1f)
-                    val reach = (beamT / 0.16f).coerceIn(0f, 1f)
-                    val beamAlpha = sin(beamT * PI).toFloat() * 0.98f
-
-                    listOf(
-                        Triple(leftOrb, cursorPosPx, cyan),
-                        Triple(rightOrb, padCenterPx, rose)
-                    ).forEachIndexed { bIdx, (srcOrb, destPt, col) ->
-                        val curDest = Offset(
-                            srcOrb.x + (destPt.x - srcOrb.x) * reach,
-                            srcOrb.y + (destPt.y - srcOrb.y) * reach
-                        )
-                        drawLightningEnergyBeam(
-                            start = srcOrb,
-                            end = curDest,
-                            beamColor = col,
-                            secondaryColor = gold,
-                            beamWidthPx = 6.2.dp.toPx(),
-                            phase = p * 4.6f + bIdx * 0.4f,
-                            alpha = beamAlpha,
-                            seed = tick * 23 + bIdx * 131
-                        )
-                        if (reach > 0.78f) {
-                            val impactR = 36.dp.toPx() + 114.dp.toPx() * beamT
-                            drawGoddessLotusCrest(
-                                center = destPt,
-                                radius = impactR,
-                                rotationDeg = beamT * (if (bIdx == 0) 280f else -280f),
-                                primaryColor = cyan,
-                                secondaryColor = rose,
-                                goldColor = gold,
-                                alpha = beamAlpha * 0.96f,
-                                strokePx = 1.75.dp.toPx()
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // 5. Celestial 4-Point Stars & Glowing Iridescent Feathers Drifting Across the Supreme Sky
-        for (i in 0 until 54) {
-            val ang = (i * (360.0 / 54.0) + p * 115.0) * PI / 180.0
-            val dist = 38.dp.toPx() + (i % 6) * 44.dp.toPx() + p * 185.dp.toPx()
-            val sx = goddessCenter.x + cos(ang).toFloat() * dist
-            val sy = goddessCenter.y + sin(ang).toFloat() * (dist * 0.62f)
+        // 6. 56 Spinning 4-Point Stars & Drifting Iridescent Feathers Across the Cosmic Sky
+        for (i in 0 until 56) {
+            val ang = (i * (360.0 / 56.0) + p * 110.0) * PI / 180.0
+            val dist = 40.dp.toPx() + (i % 6) * 44.dp.toPx() + p * 195.dp.toPx()
+            val sx = sealCenter.x + cos(ang).toFloat() * dist
+            val sy = sealCenter.y + sin(ang).toFloat() * (dist * 0.64f)
             val col = when (i % 3) {
                 0 -> cyan
                 1 -> rose
@@ -4398,7 +3977,7 @@ private fun GoddessLightningTransformOverlay(
                 drawCelestialFeather(
                     center = Offset(sx, sy),
                     length = (10f + (i % 3) * 3f).dp.toPx(),
-                    rotationDeg = p * 140f + i * 32f,
+                    rotationDeg = p * 145f + i * 32f,
                     primaryColor = col,
                     secondaryColor = if (col == cyan) rose else cyan,
                     alpha = masterAlpha * 0.88f
