@@ -233,21 +233,27 @@ fun Modifier.thunderShockwaveReactive(
             if (surgeNorm >= 1f) return@drawWithContent
 
             val power = activeHost.powerLevel.coerceIn(1f, 3f)
-            val isGoddess = activeHost.cursorForm == 3
-            val powerMult = (1f + (power - 1f) * 0.52f) * (if (isGoddess) 1.18f else 1f)
-            val palette = shockwavePaletteForCharge(power, activeHost.isFormTwo, activeHost.cursorForm)
-            val surgeAlpha = (sin(surgeNorm * PI).toFloat() * (1f - surgeNorm * 0.45f)).coerceIn(0f, 1f)
+            val form = activeHost.cursorForm
+            val isGoddess = form == 3
+            val isSovereign = form == 2
+            val powerMult = (1f + (power - 1f) * 0.54f) * when (form) {
+                3 -> 1.24f
+                2 -> 1.12f
+                else -> 1f
+            }
+            val palette = shockwavePaletteForCharge(power, activeHost.isFormTwo, form)
+            val surgeAlpha = (sin(surgeNorm * PI).toFloat() * (1f - surgeNorm * 0.42f)).coerceIn(0f, 1f)
             if (surgeAlpha <= 0.01f) return@drawWithContent
 
             val cr = CornerRadius(cornerRadiusDp.toPx(), cornerRadiusDp.toPx())
-            val effectiveStrength = (intensity * powerMult).coerceIn(0.45f, 1.90f)
+            val effectiveStrength = (intensity * powerMult).coerceIn(0.45f, 1.95f)
 
             drawRoundRect(
                 brush = Brush.linearGradient(
                     colors = listOf(
-                        palette.primary.copy(alpha = (surgeAlpha * 0.36f * effectiveStrength).coerceAtMost(0.76f)),
-                        palette.secondary.copy(alpha = (surgeAlpha * 0.30f * effectiveStrength).coerceAtMost(0.70f)),
-                        palette.core.copy(alpha = (surgeAlpha * 0.24f * effectiveStrength).coerceAtMost(0.58f))
+                        palette.primary.copy(alpha = (surgeAlpha * 0.38f * effectiveStrength).coerceAtMost(0.80f)),
+                        palette.secondary.copy(alpha = (surgeAlpha * 0.32f * effectiveStrength).coerceAtMost(0.74f)),
+                        palette.core.copy(alpha = (surgeAlpha * 0.26f * effectiveStrength).coerceAtMost(0.62f))
                     )
                 ),
                 cornerRadius = cr
@@ -255,39 +261,58 @@ fun Modifier.thunderShockwaveReactive(
             drawRoundRect(
                 brush = Brush.horizontalGradient(
                     colors = listOf(
-                        palette.primary.copy(alpha = surgeAlpha * 0.94f),
-                        palette.secondary.copy(alpha = surgeAlpha * 0.94f)
+                        palette.primary.copy(alpha = surgeAlpha * 0.96f),
+                        palette.secondary.copy(alpha = surgeAlpha * 0.96f)
                     )
                 ),
                 cornerRadius = cr,
-                style = Stroke(width = (2.1.dp.toPx() * effectiveStrength).coerceIn(1.2.dp.toPx(), 3.8.dp.toPx()))
+                style = Stroke(width = (2.2.dp.toPx() * effectiveStrength).coerceIn(1.2.dp.toPx(), 4.0.dp.toPx()))
             )
 
             val impactEdgeX = (size.width * 0.5f - (dx / dist) * size.width * 0.42f).coerceIn(2f, size.width - 2f)
             val impactEdgeY = (size.height * 0.5f - (dy / dist) * size.height * 0.42f).coerceIn(2f, size.height - 2f)
             val sparkPos = Offset(impactEdgeX, impactEdgeY)
             drawCircle(
-                color = palette.secondary.copy(alpha = surgeAlpha * 0.62f),
-                radius = 6.5.dp.toPx() * effectiveStrength,
+                color = palette.secondary.copy(alpha = surgeAlpha * 0.65f),
+                radius = 6.8.dp.toPx() * effectiveStrength,
                 center = sparkPos
             )
             drawCircle(
-                color = Color.White.copy(alpha = surgeAlpha * 0.95f),
-                radius = 2.2.dp.toPx() * effectiveStrength,
+                color = Color.White.copy(alpha = surgeAlpha * 0.96f),
+                radius = 2.3.dp.toPx() * effectiveStrength,
                 center = sparkPos
             )
-            if (isGoddess) {
+            if (isGoddess || isSovereign) {
                 val oppositeEdgeX = (size.width * 0.5f + (dx / dist) * size.width * 0.46f).coerceIn(2f, size.width - 2f)
                 val oppositeEdgeY = (size.height * 0.5f + (dy / dist) * size.height * 0.46f).coerceIn(2f, size.height - 2f)
                 drawLine(
                     brush = Brush.linearGradient(
-                        colors = listOf(Color.White.copy(alpha = surgeAlpha * 0.90f), palette.primary.copy(alpha = surgeAlpha * 0.72f), palette.secondary.copy(alpha = surgeAlpha * 0.45f)),
+                        colors = listOf(
+                            Color.White.copy(alpha = surgeAlpha * 0.92f),
+                            palette.primary.copy(alpha = surgeAlpha * 0.78f),
+                            palette.secondary.copy(alpha = surgeAlpha * 0.48f)
+                        ),
                         start = sparkPos,
                         end = Offset(oppositeEdgeX, oppositeEdgeY)
                     ),
                     start = sparkPos,
                     end = Offset(oppositeEdgeX, oppositeEdgeY),
-                    strokeWidth = 2.4.dp.toPx() * effectiveStrength
+                    strokeWidth = (if (isGoddess) 2.5f else 1.8f).dp.toPx() * effectiveStrength
+                )
+            }
+            if (isGoddess) {
+                val starR = 5.5.dp.toPx() * effectiveStrength * (1f - surgeNorm * 0.35f)
+                drawLine(
+                    color = Color.White.copy(alpha = surgeAlpha * 0.92f),
+                    start = Offset(sparkPos.x - starR, sparkPos.y),
+                    end = Offset(sparkPos.x + starR, sparkPos.y),
+                    strokeWidth = 1.6.dp.toPx()
+                )
+                drawLine(
+                    color = palette.core.copy(alpha = surgeAlpha * 0.92f),
+                    start = Offset(sparkPos.x, sparkPos.y - starR),
+                    end = Offset(sparkPos.x, sparkPos.y + starR),
+                    strokeWidth = 1.6.dp.toPx()
                 )
             }
         }

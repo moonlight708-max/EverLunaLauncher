@@ -145,8 +145,8 @@ fun DesktopScreen(
     LaunchedEffect(shockwaveEvent.token) {
         if (shockwaveEvent.token <= 0) return@LaunchedEffect
         val power = shockwaveEvent.powerLevel.coerceIn(1f, 3f)
-        val waveDurationMs = 1180f + (power - 1f) * 240f
-        val settleTailMs = 560f
+        val waveDurationMs = (if (shockwaveEvent.cursorForm == 3) 1520f else 1240f) + (power - 1f) * 240f
+        val settleTailMs = 580f
         val maxRadius = (rootDiagPx * 1.15f).coerceAtLeast(1200f)
         val startMs = SystemClock.uptimeMillis()
 
