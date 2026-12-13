@@ -92,10 +92,6 @@ fun DesktopWindowFrame(
                 }
             }
             .size(width = effectiveW.dp, height = effectiveH.dp)
-            .thunderShockwaveReactive(
-                intensity = if (window.isMaximized) 0.14f else 0.30f,
-                cornerRadiusDp = if (window.isMaximized) 0.dp else 12.dp
-            )
             .shadow(
                 elevation = if (isFocused) 20.dp else 8.dp,
                 shape = shape,
@@ -125,8 +121,8 @@ fun DesktopWindowFrame(
                             colors = if (isFocused) {
                                 listOf(
                                     HydroGlassDark.copy(alpha = 0.96f),
-                                    Color(0xFF132D58).copy(alpha = 0.95f),
-                                    HydroGlassDark.copy(alpha = 0.96f)
+                                    Color(0xFF143836).copy(alpha = 0.95f),
+                                    Color(0xFF2B131B).copy(alpha = 0.92f)
                                 )
                             } else {
                                 listOf(

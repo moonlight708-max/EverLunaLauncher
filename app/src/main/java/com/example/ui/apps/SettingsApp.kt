@@ -221,7 +221,7 @@ fun SettingsApp(
 
                 SettingsTab.PERSONALIZATION -> {
                     item {
-                        Text("Personalization & Furina Theme", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                        Text("Personalization & Christmas Theme", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
                     }
                     item {
                         Column(
@@ -238,7 +238,7 @@ fun SettingsApp(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.fillMaxWidth()
                             ) {
-                                Text("Hydro Desktop Wallpaper", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
+                                Text("Christmas Desktop Wallpaper", style = MaterialTheme.typography.titleMedium, color = TextPrimary)
                                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Button(
                                         onClick = {
@@ -455,7 +455,7 @@ fun SettingsApp(
                     item {
                         SettingsSectionCard(
                             title = "Virtual Trackpad",
-                            subtitle = "Show floating resizable Blue & Gold lightning touchpad with summon/dismiss effects, drag lock, and scroll bar."
+                            subtitle = "Show floating resizable Christmas Frost & Holly touchpad with snow summon/dismiss effects, drag lock, and scroll bar."
                         ) {
                             Switch(
                                 checked = settings.isTrackpadEnabled,
@@ -470,7 +470,7 @@ fun SettingsApp(
                     item {
                         SettingsSectionCard(
                             title = "PC Mouse Cursor",
-                            subtitle = "Cursor changes shape automatically over buttons, links, text fields, and window edges."
+                            subtitle = "Christmas pointer changes shape automatically over buttons, links, text fields, and window edges."
                         ) {
                             Switch(
                                 checked = settings.isCursorVisible,
@@ -484,8 +484,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Radiant Light Aura & Motion FX",
-                            subtitle = "Wrap the cursor in a shimmering Prism Gold & Cyan light aura with silky light-ribbon wakes and prism starbursts."
+                            title = "Christmas Frost Aura & Falling Snow FX",
+                            subtitle = "Wrap the cursor in a swirling snowflake & holly aura with frost-ribbon trails and winter summon/dismiss animations."
                         ) {
                             Switch(
                                 checked = settings.cursorAnimationEnabled,
@@ -499,8 +499,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Crystal Light Click & Toggle Audio",
-                            subtitle = "Play harmonic crystal chime and harp sound effects on cursor clicks and when summoning or dismissing the trackpad."
+                            title = "Jingle Bell Click & Toggle Audio",
+                            subtitle = "Play festive sleigh jingle bells and music-box chimes on clicks and when summoning or dismissing the trackpad."
                         ) {
                             Switch(
                                 checked = settings.cursorSoundEnabled,
@@ -602,7 +602,7 @@ fun SettingsApp(
                                     "${repository.formatBytes(vol.freeBytes)} free / ${repository.formatBytes(vol.totalBytes)}"
                                 )
                             }
-                            SpecRow("Edition", "EverLuna Launcher — Furina Hydro Edition (v1.0)")
+                            SpecRow("Edition", "EverLuna Launcher — Christmas Winter Edition (v1.0)")
                         }
                     }
                 }

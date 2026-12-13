@@ -31,7 +31,6 @@ import com.example.model.SystemTelemetry
 import com.example.model.TaskbarAlignment
 import com.example.model.VirtualDesktopId
 import com.example.model.WallpaperTheme
-import com.example.ui.components.ThunderShockwaveEvent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -100,29 +99,6 @@ class DesktopViewModel(application: Application) : AndroidViewModel(application)
 
     private val _beatTimeline = MutableStateFlow(AudioBeatTimeline())
     val beatTimeline: StateFlow<AudioBeatTimeline> = _beatTimeline.asStateFlow()
-
-    private val _shockwaveEvent = MutableStateFlow(ThunderShockwaveEvent())
-    val shockwaveEvent: StateFlow<ThunderShockwaveEvent> = _shockwaveEvent.asStateFlow()
-
-    fun triggerCursorShockwave(
-        originXpx: Float,
-        originYpx: Float,
-        powerLevel: Float = 1f,
-        effectStyle: Int = 0
-    ) {
-        _shockwaveEvent.update { current ->
-            ThunderShockwaveEvent(
-                token = current.token + 1,
-                originXpx = originXpx,
-                originYpx = originYpx,
-                powerLevel = powerLevel.coerceIn(1f, 3f),
-                isFormTwo = false,
-                cursorForm = 1,
-                effectStyle = effectStyle,
-                triggeredAtMs = SystemClock.uptimeMillis()
-            )
-        }
-    }
 
     private var musicPlayer: MediaPlayer? = null
     private var musicProgressJob: Job? = null

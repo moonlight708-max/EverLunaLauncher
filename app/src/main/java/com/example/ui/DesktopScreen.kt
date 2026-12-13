@@ -96,19 +96,19 @@ import com.example.ui.apps.HydroVinylDisc
 import com.example.ui.apps.formatAudioTime
 import com.example.ui.components.AndroidAppIconImage
 import com.example.ui.components.CalendarFlyout
+import com.example.ui.components.ChristmasColors
 import com.example.ui.components.DesktopWindowFrame
 import com.example.ui.components.FurinaWallpaper
-import com.example.ui.components.LocalThunderShockwave
 import com.example.ui.components.LockScreenOverlay
 import com.example.ui.components.PcAppIconBadge
 import com.example.ui.components.QuickSettingsFlyout
 import com.example.ui.components.SearchOverlay
 import com.example.ui.components.StartMenuOverlay
 import com.example.ui.components.TaskViewOverlay
-import com.example.ui.components.ThunderShockwaveHostState
 import com.example.ui.components.Windows11Taskbar
 import com.example.ui.components.cursorOccluding
-import com.example.ui.components.thunderShockwaveReactive
+import com.example.ui.components.drawChristmasStar
+import com.example.ui.components.drawSnowflakeCrystal
 import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
@@ -139,52 +139,6 @@ fun DesktopScreen(
     val settings by viewModel.settings.collectAsStateWithLifecycle()
     val musicState by viewModel.musicState.collectAsStateWithLifecycle()
     val beatTimeline by viewModel.beatTimeline.collectAsStateWithLifecycle()
-    val shockwaveEvent by viewModel.shockwaveEvent.collectAsStateWithLifecycle()
-    val shockwaveHost = remember { ThunderShockwaveHostState() }
-    var rootDiagPx by remember { mutableFloatStateOf(2200f) }
-
-    LaunchedEffect(shockwaveEvent.token) {
-        if (shockwaveEvent.token <= 0) return@LaunchedEffect
-        val power = shockwaveEvent.powerLevel.coerceIn(1f, 3f)
-        val waveDurationMs = 1360f + (power - 1f) * 260f
-        val settleTailMs = 620f
-        val maxRadius = (rootDiagPx * 1.15f).coerceAtLeast(1200f)
-        val startMs = SystemClock.uptimeMillis()
-
-        shockwaveHost.originXpx = shockwaveEvent.originXpx
-        shockwaveHost.originYpx = shockwaveEvent.originYpx
-        shockwaveHost.powerLevel = power
-        shockwaveHost.isFormTwo = false
-        shockwaveHost.cursorForm = 1
-        shockwaveHost.effectStyle = 0
-        shockwaveHost.waveSpeedPxPerMs = maxRadius / waveDurationMs
-        shockwaveHost.waveStartUptimeMs = startMs
-        shockwaveHost.frameUptimeMs = startMs
-        shockwaveHost.currentRadiusPx = 0f
-        shockwaveHost.normalizedProgress = 0f
-        shockwaveHost.isActive = true
-
-        val totalLifetimeMs = waveDurationMs + settleTailMs
-        while (true) {
-            var done = false
-            withFrameNanos {
-                val now = SystemClock.uptimeMillis()
-                val elapsed = (now - startMs).toFloat()
-                shockwaveHost.frameUptimeMs = now
-                val waveP = (elapsed / waveDurationMs).coerceIn(0f, 1f)
-                shockwaveHost.normalizedProgress = waveP
-                shockwaveHost.currentRadiusPx = waveP * maxRadius
-                if (elapsed >= totalLifetimeMs) {
-                    done = true
-                }
-            }
-            if (done) break
-        }
-        shockwaveHost.isActive = false
-        shockwaveHost.effectStyle = 0
-        shockwaveHost.currentRadiusPx = 0f
-        shockwaveHost.normalizedProgress = 0f
-    }
 
     BackHandler(enabled = true) {
         when {
@@ -213,7 +167,7 @@ fun DesktopScreen(
     }
 
     // Root container handles optional system bar insets only when immersive fullscreen is OFF
-    val rootModifier = (if (settings.immersiveFullscreen) {
+    val rootModifier = if (settings.immersiveFullscreen) {
         Modifier
             .fillMaxSize()
             .background(AbyssalMidnight)
@@ -223,32 +177,12 @@ fun DesktopScreen(
             .background(AbyssalMidnight)
             .windowInsetsPadding(WindowInsets.navigationBars)
             .windowInsetsPadding(WindowInsets.displayCutout)
-    }).onSizeChanged { sz ->
-        if (sz.width > 0 && sz.height > 0) {
-            rootDiagPx = hypot(sz.width.toDouble(), sz.height.toDouble()).toFloat()
-        }
     }
 
     CompositionLocalProvider(
-        LocalDensity provides virtualDensity,
-        LocalThunderShockwave provides shockwaveHost
+        LocalDensity provides virtualDensity
     ) {
-        Box(
-            modifier = rootModifier.graphicsLayer {
-                if (shockwaveHost.isActive) {
-                    val elapsedMs = (shockwaveHost.frameUptimeMs - shockwaveHost.waveStartUptimeMs).coerceAtLeast(0L)
-                    if (elapsedMs < 520L) {
-                        val pulseT = (elapsedMs / 520f).coerceIn(0f, 1f)
-                        val waveBreath = sin(pulseT * PI.toFloat())
-                        val liftAmp = (1.6f + (shockwaveHost.powerLevel - 1f) * 1.4f).dp.toPx() * waveBreath
-                        translationY = -liftAmp
-                        val sc = 1f + (0.005f + (shockwaveHost.powerLevel - 1f) * 0.004f) * waveBreath
-                        scaleX = sc
-                        scaleY = sc
-                    }
-                }
-            }
-        ) {
+        Box(modifier = rootModifier) {
             // Animated Furina Hydro Wallpaper (full-bleed edge-to-edge)
             FurinaWallpaper(
                 theme = settings.wallpaperTheme,
@@ -763,7 +697,6 @@ private fun DesktopIconTile(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
             .width(82.dp)
-            .thunderShockwaveReactive(intensity = 1.05f, cornerRadiusDp = 10.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (selected) HydroCyan.copy(alpha = 0.24f) else Color.Transparent)
             .border(
@@ -833,10 +766,9 @@ private fun FontaineDesktopWidget(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .width(235.dp)
-            .thunderShockwaveReactive(intensity = 0.50f, cornerRadiusDp = 14.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(HydroGlassDark.copy(alpha = 0.68f))
-            .border(1.dp, HydroCyan.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+            .background(HydroGlassDark.copy(alpha = 0.72f))
+            .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
             .padding(12.dp)
     ) {
         Row(
@@ -844,17 +776,35 @@ private fun FontaineDesktopWidget(
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column {
-                Text(
-                    text = telemetry.formattedTime,
-                    style = MaterialTheme.typography.headlineMedium,
-                    color = PneumaIce
-                )
-                Text(
-                    text = "${telemetry.formattedDayOfWeek.take(3)}, ${telemetry.formattedDate}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = TextSecondary
-                )
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Canvas(modifier = Modifier.size(24.dp)) {
+                    drawSnowflakeCrystal(
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = size.minDimension * 0.42f,
+                        rotationDeg = 15f,
+                        color = ChristmasColors.FrostIce,
+                        alpha = 0.95f
+                    )
+                    drawChristmasStar(
+                        center = Offset(size.width * 0.5f, size.height * 0.5f),
+                        radius = size.minDimension * 0.18f,
+                        rotationDeg = 0f,
+                        color = ChristmasColors.StarGold,
+                        alpha = 0.95f
+                    )
+                }
+                Column {
+                    Text(
+                        text = telemetry.formattedTime,
+                        style = MaterialTheme.typography.headlineMedium,
+                        color = PneumaIce
+                    )
+                    Text(
+                        text = "Xmas • ${telemetry.formattedDayOfWeek.take(3)}, ${telemetry.formattedDate}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = ChristmasColors.CandleGold
+                    )
+                }
             }
             Box(
                 modifier = Modifier
@@ -937,9 +887,8 @@ private fun LobbyMusicWidget(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
             .width(235.dp)
-            .thunderShockwaveReactive(intensity = 0.55f, cornerRadiusDp = 14.dp)
             .clip(RoundedCornerShape(14.dp))
-            .background(HydroGlassDark.copy(alpha = 0.82f))
+            .background(HydroGlassDark.copy(alpha = 0.84f))
             .border(
                 width = 1.dp,
                 color = HydroCyan.copy(alpha = 0.48f),

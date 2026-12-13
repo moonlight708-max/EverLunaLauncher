@@ -44,10 +44,9 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AcUnit
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material.icons.rounded.Flare
 import androidx.compose.material.icons.rounded.OpenWith
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.SwapVert
@@ -71,7 +70,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -111,9 +109,9 @@ import kotlin.math.sin
 import kotlin.math.tanh
 
 /**
- * Pure-code Crystalline Light Audio Engine:
- * Replaces harsh noise/thunder with luminous crystal bells, celestial harp arpeggios,
- * harmonic prism chimes, and dawn supernova chords.
+ * Pure-code Festive Christmas Audio Engine:
+ * Crisp sleigh jingle-bell taps and warm holiday music-box chimes
+ * on pointer clicks and Trackpad/Cursor summon & dismiss.
  */
 private object CursorClickAudioEngine {
     private const val SAMPLE_RATE = 44100
@@ -121,12 +119,11 @@ private object CursorClickAudioEngine {
     private var leftSlot = 0
 
     private val leftTracks: List<AudioTrack?> by lazy {
-        listOf(1318.51, 1396.91).map { rootHz ->
+        listOf(1567.98, 1760.00).map { rootHz ->
             createStaticTrack(
-                buildCrystalTapSamples(
-                    durationMs = 120,
+                buildJingleBellTapSamples(
+                    durationMs = 135,
                     baseHz = rootHz,
-                    secondHz = rootHz * 1.5,
                     amplitude = 0.56
                 )
             )
@@ -135,83 +132,42 @@ private object CursorClickAudioEngine {
 
     private val rightTrack: AudioTrack? by lazy {
         createStaticTrack(
-            buildTwoNoteChimeSamples(
-                durationMs = 175,
-                firstHz = 1174.66,
-                secondHz = 1760.0,
+            buildMusicBoxTwoNoteSamples(
+                durationMs = 185,
+                firstHz = 1318.51,
+                secondHz = 1975.53,
                 amplitude = 0.60
             )
         )
     }
 
+    // Festive rising Christmas carillon chime (C5-E5-G5-B5-D6-G6 + sleigh shimmer)
     private val summonTrack: AudioTrack? by lazy {
         createStaticTrack(
-            buildCelestialHarpArpeggioSamples(
-                durationMs = 820,
+            buildFestiveMusicBoxArpeggioSamples(
+                durationMs = 840,
                 notesHz = listOf(523.25, 659.25, 783.99, 987.77, 1174.66, 1567.98),
-                noteSpacingSec = 0.055,
+                noteSpacingSec = 0.056,
                 amplitude = 0.72
             )
         )
     }
 
+    // Gentle descending music-box fade
     private val dismissTrack: AudioTrack? by lazy {
         createStaticTrack(
-            buildCelestialHarpArpeggioSamples(
-                durationMs = 540,
+            buildFestiveMusicBoxArpeggioSamples(
+                durationMs = 560,
                 notesHz = listOf(1567.98, 1174.66, 987.77, 659.25),
-                noteSpacingSec = 0.055,
+                noteSpacingSec = 0.058,
                 amplitude = 0.64
             )
         )
     }
 
-    private val tier1ReadyTrack: AudioTrack? by lazy {
-        createStaticTrack(buildChargeTierChimeSamples(baseHz = 1046.50, endHz = 1567.98))
-    }
-
-    private val tier2ReadyTrack: AudioTrack? by lazy {
-        createStaticTrack(buildChargeTierChimeSamples(baseHz = 1318.51, endHz = 1975.53))
-    }
-
-    private val tier3ReadyTrack: AudioTrack? by lazy {
-        createStaticTrack(buildChargeTierChimeSamples(baseHz = 1567.98, endHz = 2637.02))
-    }
-
-    private val radianceTier1Track: AudioTrack? by lazy {
-        createStaticTrack(
-            buildLightRadianceChordSamples(
-                durationMs = 1380,
-                chordHz = listOf(261.63, 392.00, 523.25, 659.25, 783.99, 1046.50),
-                amplitude = 0.78
-            )
-        )
-    }
-
-    private val radianceTier2Track: AudioTrack? by lazy {
-        createStaticTrack(
-            buildLightRadianceChordSamples(
-                durationMs = 1680,
-                chordHz = listOf(293.66, 440.00, 587.33, 739.99, 880.00, 1174.66, 1479.98),
-                amplitude = 0.84
-            )
-        )
-    }
-
-    private val radianceTier3Track: AudioTrack? by lazy {
-        createStaticTrack(
-            buildLightRadianceChordSamples(
-                durationMs = 2020,
-                chordHz = listOf(329.63, 493.88, 659.25, 830.61, 987.77, 1318.51, 1661.22, 1975.53),
-                amplitude = 0.88
-            )
-        )
-    }
-
-    private fun buildCrystalTapSamples(
+    private fun buildJingleBellTapSamples(
         durationMs: Int,
         baseHz: Double,
-        secondHz: Double,
         amplitude: Double
     ): ShortArray {
         val count = (SAMPLE_RATE * durationMs) / 1000
@@ -219,11 +175,13 @@ private object CursorClickAudioEngine {
         for (i in 0 until count) {
             val t = i.toDouble() / SAMPLE_RATE.toDouble()
             val norm = i.toDouble() / count.toDouble()
-            val atk = (t / 0.0025).coerceIn(0.0, 1.0)
-            val env = atk * exp(-t * 42.0) * (if (norm > 0.82) (1.0 - norm) / 0.18 else 1.0)
-            val bell = sin(2.0 * PI * baseHz * t) * 0.56 +
-                sin(2.0 * PI * secondHz * t) * 0.28 +
-                sin(2.0 * PI * (baseHz * 2.0) * t) * 0.16 * exp(-t * 68.0)
+            val atk = (t / 0.002).coerceIn(0.0, 1.0)
+            val env = atk * exp(-t * 36.0) * (if (norm > 0.80) (1.0 - norm) / 0.20 else 1.0)
+            // Classic sleigh-bell bright inharmonic ratios + celeste octave
+            val bell = sin(2.0 * PI * baseHz * t) * 0.48 +
+                sin(2.0 * PI * (baseHz * 1.498) * t) * 0.28 +
+                sin(2.0 * PI * (baseHz * 2.38) * t) * 0.16 * exp(-t * 48.0) +
+                sin(2.0 * PI * (baseHz * 3.12) * t) * 0.10 * exp(-t * 62.0)
             val sample = (tanh(bell * env * 1.25) * amplitude * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
@@ -231,7 +189,7 @@ private object CursorClickAudioEngine {
         return out
     }
 
-    private fun buildTwoNoteChimeSamples(
+    private fun buildMusicBoxTwoNoteSamples(
         durationMs: Int,
         firstHz: Double,
         secondHz: Double,
@@ -243,19 +201,19 @@ private object CursorClickAudioEngine {
             val t = i.toDouble() / SAMPLE_RATE.toDouble()
             val norm = i.toDouble() / count.toDouble()
             val tail = if (norm > 0.84) ((1.0 - norm) / 0.16).coerceIn(0.0, 1.0) else 1.0
-            val env1 = (t / 0.003).coerceIn(0.0, 1.0) * exp(-t * 28.0)
-            val dt2 = t - 0.038
-            val env2 = if (dt2 > 0.0) (dt2 / 0.003).coerceIn(0.0, 1.0) * exp(-dt2 * 24.0) else 0.0
-            val tone = (sin(2.0 * PI * firstHz * t) * 0.45 + sin(2.0 * PI * firstHz * 2.0 * t) * 0.14) * env1 +
-                (sin(2.0 * PI * secondHz * t) * 0.52 + sin(2.0 * PI * secondHz * 2.0 * t) * 0.16) * env2
-            val sample = (tanh(tone * tail * 1.2) * amplitude * Short.MAX_VALUE).toInt()
+            val env1 = (t / 0.003).coerceIn(0.0, 1.0) * exp(-t * 26.0)
+            val dt2 = t - 0.042
+            val env2 = if (dt2 > 0.0) (dt2 / 0.003).coerceIn(0.0, 1.0) * exp(-dt2 * 22.0) else 0.0
+            val tone = (sin(2.0 * PI * firstHz * t) * 0.45 + sin(2.0 * PI * firstHz * 2.0 * t) * 0.16) * env1 +
+                (sin(2.0 * PI * secondHz * t) * 0.52 + sin(2.0 * PI * secondHz * 2.0 * t) * 0.18) * env2
+            val sample = (tanh(tone * tail * 1.18) * amplitude * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
         return out
     }
 
-    private fun buildCelestialHarpArpeggioSamples(
+    private fun buildFestiveMusicBoxArpeggioSamples(
         durationMs: Int,
         notesHz: List<Double>,
         noteSpacingSec: Double,
@@ -271,78 +229,18 @@ private object CursorClickAudioEngine {
             notesHz.forEachIndexed { idx, freq ->
                 val dt = t - idx * noteSpacingSec
                 if (dt >= 0.0) {
-                    val atk = (dt / 0.006).coerceIn(0.0, 1.0)
-                    val dec = exp(-dt * 4.8)
+                    val atk = (dt / 0.005).coerceIn(0.0, 1.0)
+                    val dec = exp(-dt * 4.6)
                     val note = sin(2.0 * PI * freq * dt) * 0.34 +
-                        sin(2.0 * PI * (freq * 2.0) * dt) * 0.12 * exp(-dt * 9.0) +
-                        sin(2.0 * PI * (freq * 3.0) * dt) * 0.05 * exp(-dt * 15.0)
+                        sin(2.0 * PI * (freq * 2.0) * dt) * 0.14 * exp(-dt * 8.5) +
+                        sin(2.0 * PI * (freq * 3.01) * dt) * 0.06 * exp(-dt * 14.0)
                     mix += note * atk * dec
                 }
             }
+            // Subtle high sleigh-bell sparkle at onset
+            val bellEnv = (t / 0.004).coerceIn(0.0, 1.0) * exp(-t * 14.0)
+            mix += (sin(2.0 * PI * 3135.96 * t) * 0.08 + sin(2.0 * PI * 4186.01 * t) * 0.05) * bellEnv
             val sample = (tanh(mix * tail * 1.15) * amplitude * Short.MAX_VALUE).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            out[i] = sample.toShort()
-        }
-        return out
-    }
-
-    private fun buildChargeTierChimeSamples(
-        baseHz: Double,
-        endHz: Double
-    ): ShortArray {
-        val durationMs = 175
-        val count = (SAMPLE_RATE * durationMs) / 1000
-        val out = ShortArray(count)
-        for (i in 0 until count) {
-            val t = i.toDouble() / SAMPLE_RATE.toDouble()
-            val norm = i.toDouble() / count.toDouble()
-            val env = (norm / 0.06).coerceIn(0.0, 1.0) * exp(-norm * 5.2)
-            val freq = baseHz + (endHz - baseHz) * (norm * 0.45)
-            val bell = sin(2.0 * PI * freq * t) * 0.46 +
-                sin(2.0 * PI * (freq * 1.5) * t) * 0.24 +
-                sin(2.0 * PI * (freq * 2.0) * t) * 0.12
-            val sample = (tanh(bell * env * 1.18) * 0.62 * Short.MAX_VALUE).toInt()
-                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
-            out[i] = sample.toShort()
-        }
-        return out
-    }
-
-    private fun buildLightRadianceChordSamples(
-        durationMs: Int,
-        chordHz: List<Double>,
-        amplitude: Double
-    ): ShortArray {
-        val count = (SAMPLE_RATE * durationMs) / 1000
-        val out = ShortArray(count)
-        for (i in 0 until count) {
-            val t = i.toDouble() / SAMPLE_RATE.toDouble()
-            val norm = i.toDouble() / count.toDouble()
-            val tail = if (norm > 0.78) ((1.0 - norm) / 0.22).coerceIn(0.0, 1.0) else 1.0
-
-            // Warm rising optical bloom + pure harmonic chord shimmer
-            val warmSubEnv = (t / 0.025).coerceIn(0.0, 1.0) * exp(-t * 3.8)
-            val warmSub = sin(2.0 * PI * 130.81 * t) * 0.24 * warmSubEnv
-
-            var chordMix = 0.0
-            chordHz.forEachIndexed { idx, freq ->
-                val onset = idx * 0.022
-                val dt = t - onset
-                if (dt >= 0.0) {
-                    val atk = (dt / 0.012).coerceIn(0.0, 1.0)
-                    val dec = exp(-dt * (2.2 + idx * 0.22))
-                    val chorus = 1.0 + 0.0022 * sin(2.0 * PI * 4.5 * t + idx)
-                    val partial = sin(2.0 * PI * freq * chorus * dt) * 0.26 +
-                        sin(2.0 * PI * (freq * 2.0) * dt) * 0.09 * exp(-dt * 4.2)
-                    chordMix += partial * atk * dec
-                }
-            }
-            val shimmerEnv = (t / 0.04).coerceIn(0.0, 1.0) * exp(-t * 2.9)
-            val shimmerSweepHz = 1280.0 + 960.0 * sin(norm * PI * 0.5)
-            val shimmerAir = (sin(2.0 * PI * shimmerSweepHz * t) * 0.09 + sin(2.0 * PI * (shimmerSweepHz * 1.25) * t) * 0.06) * shimmerEnv
-
-            val combined = (warmSub + chordMix + shimmerAir) * tail
-            val sample = (tanh(combined * 1.16) * amplitude * Short.MAX_VALUE).toInt()
                 .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt())
             out[i] = sample.toShort()
         }
@@ -402,22 +300,6 @@ private object CursorClickAudioEngine {
     fun playTrackpadSummon() = triggerTrack(summonTrack)
 
     fun playTrackpadDismiss() = triggerTrack(dismissTrack)
-
-    fun playChargeTierUp(tier: Int) {
-        when (tier) {
-            1 -> triggerTrack(tier1ReadyTrack)
-            2 -> triggerTrack(tier2ReadyTrack)
-            else -> triggerTrack(tier3ReadyTrack)
-        }
-    }
-
-    fun playLightRadianceSkill(powerLevel: Float) {
-        when {
-            powerLevel >= 2.35f -> triggerTrack(radianceTier3Track)
-            powerLevel >= 1.55f -> triggerTrack(radianceTier2Track)
-            else -> triggerTrack(radianceTier1Track)
-        }
-    }
 }
 
 /**
@@ -535,8 +417,7 @@ fun CursorAndTrackpadLayer(
     settings: LauncherSettingsState,
     desktopRootView: ViewGroup?,
     onToggleTrackpad: (Boolean) -> Unit,
-    onResizeTrackpad: (Float, Float) -> Unit,
-    onTriggerShockwave: (Float, Float, Float) -> Unit = { _, _, _ -> }
+    onResizeTrackpad: (Float, Float) -> Unit
 ) {
     val scope = rememberCoroutineScope()
     val density = LocalDensity.current
@@ -554,18 +435,13 @@ fun CursorAndTrackpadLayer(
         var cursorShape by remember { mutableStateOf(CursorShape.ARROW) }
         var isCursorHolding by remember { mutableStateOf(false) }
         var clickRippleToken by remember { mutableIntStateOf(0) }
-        var clickRippleColor by remember { mutableStateOf(LightFormOneColors.SolarGold) }
-        var skillChargeProgress by remember { mutableFloatStateOf(0f) }
-        val shockwaveFxProgress = remember { Animatable(1f) }
-        var shockwaveFxToken by remember { mutableIntStateOf(0) }
-        var shockwavePowerLevel by remember { mutableFloatStateOf(1f) }
-        var shockwaveAnchorPx by remember { mutableStateOf(Offset(screenWidthPx * 0.5f, screenHeightPx * 0.45f)) }
+        var clickRippleColor by remember { mutableStateOf(ChristmasColors.FrostIce) }
 
         // Trackpad floating position in dp
         var padXDp by remember { mutableFloatStateOf((screenWidthDp - settings.trackpadWidthDp - 16f).coerceAtLeast(0f)) }
         var padYDp by remember { mutableFloatStateOf((screenHeightDp - settings.trackpadHeightDp - 56f).coerceAtLeast(0f)) }
 
-        // Trackpad & Cursor appear/disappear transition + distinct Light FX states
+        // Trackpad & Cursor appear/disappear transition + Christmas snow-magic FX states
         var hasInitializedToggle by remember { mutableStateOf(false) }
         var lastKnownTrackpadEnabled by remember { mutableStateOf(settings.isTrackpadEnabled) }
         val trackpadPresence = remember { Animatable(if (settings.isTrackpadEnabled) 1f else 0f) }
@@ -587,7 +463,7 @@ fun CursorAndTrackpadLayer(
             padYDp = padYDp.coerceIn(0f, (screenHeightDp - settings.trackpadHeightDp).coerceAtLeast(0f))
         }
 
-        // Orchestrate trackpad appear/vanish animation, Solar Prism Aperture FX, and crystal harp audio
+        // Orchestrate trackpad appear/vanish animation, Christmas Star & Snowfall FX, and music-box audio
         LaunchedEffect(settings.isTrackpadEnabled) {
             if (!hasInitializedToggle) {
                 hasInitializedToggle = true
@@ -616,7 +492,7 @@ fun CursorAndTrackpadLayer(
                     trackpadScreenFxProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
-                            durationMillis = if (appearing) 940 else 640,
+                            durationMillis = if (appearing) 960 else 660,
                             easing = LinearEasing
                         )
                     )
@@ -645,7 +521,7 @@ fun CursorAndTrackpadLayer(
             }
         }
 
-        // Orchestrate cursor appear/vanish animation & Dawnbeam Pillar FX
+        // Orchestrate cursor appear/vanish animation & Winter Starbeam FX
         LaunchedEffect(shouldShowCursor) {
             if (!hasInitializedCursorToggle) {
                 hasInitializedCursorToggle = true
@@ -666,7 +542,7 @@ fun CursorAndTrackpadLayer(
                     cursorScreenFxProgress.animateTo(
                         targetValue = 1f,
                         animationSpec = tween(
-                            durationMillis = if (shouldShowCursor) 920 else 960,
+                            durationMillis = if (shouldShowCursor) 920 else 940,
                             easing = LinearEasing
                         )
                     )
@@ -690,7 +566,7 @@ fun CursorAndTrackpadLayer(
             } else {
                 cursorPresence.animateTo(
                     targetValue = 0f,
-                    animationSpec = tween(durationMillis = 250, easing = FastOutSlowInEasing)
+                    animationSpec = tween(durationMillis = 260, easing = FastOutSlowInEasing)
                 )
             }
         }
@@ -738,19 +614,19 @@ fun CursorAndTrackpadLayer(
                     }
                 },
                 onLeftClick = {
-                    clickRippleColor = LightFormOneColors.PrismCyan
+                    clickRippleColor = ChristmasColors.FrostIce
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchClick(desktopRootView, cursorXpx, cursorYpx)
                 },
                 onRightClick = {
-                    clickRippleColor = LightFormOneColors.SolarGold
+                    clickRippleColor = ChristmasColors.SantaCrimson
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playRightClick()
                     PcTouchInjector.dispatchRightClickLongPress(desktopRootView, cursorXpx, cursorYpx, scope)
                 },
                 onLeftButtonDown = {
-                    clickRippleColor = LightFormOneColors.SolarGold
+                    clickRippleColor = ChristmasColors.StarGold
                     clickRippleToken++
                     if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLeftClick()
                     PcTouchInjector.dispatchDown(desktopRootView, cursorXpx, cursorYpx)
@@ -770,41 +646,17 @@ fun CursorAndTrackpadLayer(
                     PcTouchInjector.dispatchUp(desktopRootView, downTime, cursorXpx, targetY)
                 },
                 onHoldingChanged = { isCursorHolding = it },
-                onHideTrackpad = { onToggleTrackpad(false) },
-                onSkillChargeChanged = { skillChargeProgress = it },
-                onSkillTierReached = { tier ->
-                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playChargeTierUp(tier)
-                },
-                onReleaseShockwaveSkill = { powerLevel ->
-                    skillChargeProgress = 0f
-                    val clampedPower = powerLevel.coerceIn(1f, 3f)
-                    shockwaveAnchorPx = Offset(cursorXpx, cursorYpx)
-                    shockwavePowerLevel = clampedPower
-                    shockwaveFxToken++
-                    if (settings.cursorSoundEnabled) CursorClickAudioEngine.playLightRadianceSkill(clampedPower)
-                    onTriggerShockwave(cursorXpx, cursorYpx, clampedPower)
-                    scope.launch {
-                        shockwaveFxProgress.snapTo(0f)
-                        shockwaveFxProgress.animateTo(
-                            targetValue = 1f,
-                            animationSpec = tween(
-                                durationMillis = (1420 + ((clampedPower - 1f) * 280)).toInt(),
-                                easing = LinearEasing
-                            )
-                        )
-                    }
-                }
+                onHideTrackpad = { onToggleTrackpad(false) }
             )
         } else {
             LaunchedEffect(Unit) {
                 isCursorHolding = false
-                skillChargeProgress = 0f
             }
         }
 
-        // Distinct Screen-Wide Solar Prism Aperture (Trackpad Appear / Dismiss)
+        // Screen-Wide Christmas Wreath & Snowfall Summon / Dismiss Overlay for Trackpad
         if (settings.cursorAnimationEnabled && trackpadScreenFxProgress.value < 1f) {
-            TrackpadScreenLightOverlay(
+            TrackpadScreenChristmasOverlay(
                 progress = trackpadScreenFxProgress.value,
                 isAppear = trackpadIsAppearing,
                 fxToken = trackpadFxToken,
@@ -812,23 +664,13 @@ fun CursorAndTrackpadLayer(
             )
         }
 
-        // Distinct Screen-Wide Descending Dawnbeam Pillar & Chromatic Interference (Cursor Appear / Dismiss)
+        // Screen-Wide Winter Starbeam & Blizzard Swirl Summon / Dismiss Overlay for Cursor
         if (settings.cursorAnimationEnabled && cursorScreenFxProgress.value < 1f) {
-            CursorScreenLightOverlay(
+            CursorScreenChristmasOverlay(
                 progress = cursorScreenFxProgress.value,
                 isAppear = cursorIsAppearing,
                 fxToken = cursorFxToken,
                 cursorPosPx = cursorFxAnchorPx
-            )
-        }
-
-        // Full-Screen Light Radiance Burst Supernova (100%..300% Hold Charge Release)
-        if (shockwaveFxProgress.value < 1f) {
-            LightRadianceSkillOverlay(
-                progress = shockwaveFxProgress.value,
-                fxToken = shockwaveFxToken,
-                originPx = shockwaveAnchorPx,
-                powerLevel = shockwavePowerLevel
             )
         }
 
@@ -844,14 +686,13 @@ fun CursorAndTrackpadLayer(
                 rippleColor = clickRippleColor,
                 animationsEnabled = settings.cursorAnimationEnabled,
                 presence = cursorPresence.value,
-                isAppearing = cursorIsAppearing,
-                skillCharge = skillChargeProgress
+                isAppearing = cursorIsAppearing
             )
         }
     }
 }
 
-private data class PadLightRipple(
+private data class PadSnowRipple(
     val x: Float,
     val y: Float,
     val bornAtMs: Long,
@@ -881,10 +722,7 @@ private fun VirtualTrackpadOverlay(
     onScrollMove: (Long, Float) -> Unit,
     onScrollEnd: (Long, Float) -> Unit,
     onHoldingChanged: (Boolean) -> Unit,
-    onHideTrackpad: () -> Unit,
-    onSkillChargeChanged: (Float) -> Unit,
-    onSkillTierReached: (Int) -> Unit,
-    onReleaseShockwaveSkill: (Float) -> Unit
+    onHideTrackpad: () -> Unit
 ) {
     val density = LocalDensity.current
     val trackpadScope = rememberCoroutineScope()
@@ -895,11 +733,9 @@ private fun VirtualTrackpadOverlay(
     var heldDownTime by remember { mutableLongStateOf(0L) }
     var lastTapUpTimeMs by remember { mutableLongStateOf(0L) }
     var activeTouchPos by remember { mutableStateOf<Offset?>(null) }
-    val surfaceRipples = remember { mutableStateListOf<PadLightRipple>() }
+    val surfaceRipples = remember { mutableStateListOf<PadSnowRipple>() }
     var surfaceFrameMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
     var lastRippleEmitPos by remember { mutableStateOf<Offset?>(null) }
-    var isSkillCharging by remember { mutableStateOf(false) }
-    var skillCharge by remember { mutableFloatStateOf(0f) }
 
     var padDragVelX by remember { mutableFloatStateOf(0f) }
     var isDraggingPad by remember { mutableStateOf(false) }
@@ -916,29 +752,29 @@ private fun VirtualTrackpadOverlay(
     )
 
     val isHoldingNow = isDragClickHeld || isTouchpadHolding
-    val solarGold = LightFormOneColors.SolarGold
-    val prismCyan = LightFormOneColors.PrismCyan
-    val opalRose = LightFormOneColors.OpalRose
-    val dawnIvory = LightFormOneColors.DawnIvory
+    val starGold = ChristmasColors.StarGold
+    val frostIce = ChristmasColors.FrostIce
+    val santaCrimson = ChristmasColors.SantaCrimson
+    val snowWhite = ChristmasColors.SnowWhite
 
-    val padInfinite = rememberInfiniteTransition(label = "trackpad_light")
+    val padInfinite = rememberInfiniteTransition(label = "trackpad_xmas")
     val padCycle by padInfinite.animateFloat(
         initialValue = 0f,
         targetValue = 100f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            animation = tween(durationMillis = 4800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "pad_light_cycle"
+        label = "pad_xmas_cycle"
     )
     val padPulse by padInfinite.animateFloat(
         initialValue = 0.88f,
         targetValue = 1.0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1400, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "pad_light_pulse"
+        label = "pad_xmas_pulse"
     )
 
     LaunchedEffect(surfaceRipples.size, animationsEnabled) {
@@ -950,7 +786,7 @@ private fun VirtualTrackpadOverlay(
             withFrameNanos {
                 val now = SystemClock.uptimeMillis()
                 surfaceFrameMs = now
-                surfaceRipples.removeAll { now - it.bornAtMs >= 440L }
+                surfaceRipples.removeAll { now - it.bornAtMs >= 460L }
             }
         }
     }
@@ -966,19 +802,13 @@ private fun VirtualTrackpadOverlay(
                 heldDownTime = 0L
             }
             onHoldingChanged(false)
-            onSkillChargeChanged(0f)
         }
     }
 
-    val chargePalette = shockwavePaletteForCharge(skillCharge)
     val shapeLabel = when {
-        isSkillCharging && skillCharge >= 2.95f -> "MAX 300% ✦ Release!"
-        isSkillCharging && skillCharge >= 2.0f -> "SOLAR ${(skillCharge * 100).toInt()}% ✦"
-        isSkillCharging && skillCharge >= 1.0f -> "RADIANT ${(skillCharge * 100).toInt()}% ✦"
-        isSkillCharging -> "Gathering ✦ ${(skillCharge * 100).toInt()}%"
-        isHoldingNow -> "Dawn Hold • Drag"
+        isHoldingNow -> "Noel Hold • Drag"
         else -> when (cursorShape) {
-            CursorShape.ARROW -> "Light Form I"
+            CursorShape.ARROW -> "Merry Christmas"
             CursorShape.HAND -> "Link / Click"
             CursorShape.TEXT -> "Text Input"
             CursorShape.MOVE -> "Move Window"
@@ -1014,14 +844,14 @@ private fun VirtualTrackpadOverlay(
                 }
             }
             .size(width = liveWidthDp.dp, height = liveHeightDp.dp)
-            .shadow(22.dp, RoundedCornerShape(14.dp), ambientColor = solarGold, spotColor = prismCyan)
+            .shadow(22.dp, RoundedCornerShape(14.dp), ambientColor = santaCrimson, spotColor = frostIce)
             .clip(RoundedCornerShape(14.dp))
             .background(
                 Brush.linearGradient(
                     colors = listOf(
-                        LightFormOneColors.TwilightDeep.copy(alpha = 0.94f),
-                        LightFormOneColors.TwilightMid.copy(alpha = 0.92f),
-                        LightFormOneColors.TwilightAccent.copy(alpha = 0.94f)
+                        ChristmasColors.WinterMidnight.copy(alpha = 0.95f),
+                        ChristmasColors.PineVelvet.copy(alpha = 0.94f),
+                        ChristmasColors.BerryDeep.copy(alpha = 0.95f)
                     )
                 )
             )
@@ -1029,9 +859,9 @@ private fun VirtualTrackpadOverlay(
                 width = if (isHoldingNow) 1.8.dp else 1.5.dp,
                 brush = Brush.linearGradient(
                     colors = if (isHoldingNow) {
-                        listOf(dawnIvory, solarGold, prismCyan, solarGold)
+                        listOf(starGold, snowWhite, santaCrimson, frostIce)
                     } else {
-                        listOf(solarGold, dawnIvory.copy(alpha = 0.88f), prismCyan, opalRose.copy(alpha = 0.85f))
+                        listOf(santaCrimson, starGold.copy(alpha = 0.9f), frostIce.copy(alpha = 0.9f), ChristmasColors.HollyLeaf.copy(alpha = 0.85f))
                     }
                 ),
                 shape = RoundedCornerShape(14.dp)
@@ -1049,9 +879,9 @@ private fun VirtualTrackpadOverlay(
                     .background(
                         Brush.horizontalGradient(
                             colors = listOf(
-                                Color(0xFF0D1936).copy(alpha = 0.96f),
-                                Color(0xFF182A52).copy(alpha = 0.94f),
-                                Color(0xFF231F44).copy(alpha = 0.96f)
+                                Color(0xFF0A2424).copy(alpha = 0.96f),
+                                Color(0xFF133A32).copy(alpha = 0.94f),
+                                Color(0xFF3E0F1D).copy(alpha = 0.96f)
                             )
                         )
                     )
@@ -1082,16 +912,16 @@ private fun VirtualTrackpadOverlay(
             ) {
                 Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
                     Icon(
-                        imageVector = Icons.Rounded.AutoAwesome,
+                        imageVector = Icons.Rounded.AcUnit,
                         contentDescription = null,
-                        tint = if (isHoldingNow) solarGold else prismCyan,
+                        tint = if (isHoldingNow) starGold else frostIce,
                         modifier = Modifier.size(13.dp)
                     )
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
                         text = shapeLabel,
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (isHoldingNow) solarGold else if (cursorShape == CursorShape.ARROW) dawnIvory else prismCyan,
+                        color = if (isHoldingNow) starGold else if (cursorShape == CursorShape.ARROW) ChristmasColors.CandleGold else frostIce,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1
                     )
@@ -1104,8 +934,8 @@ private fun VirtualTrackpadOverlay(
                         modifier = Modifier
                             .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF112144))
-                            .border(0.8.dp, prismCyan.copy(alpha = 0.60f), RoundedCornerShape(5.dp))
+                            .background(Color(0xFF0F2D2F))
+                            .border(0.8.dp, frostIce.copy(alpha = 0.65f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp - 28f).coerceIn(160f, 480f)
                                 val newH = (liveHeightDp - 20f).coerceIn(120f, 350f)
@@ -1118,7 +948,7 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Remove,
                             contentDescription = "Shrink Trackpad",
-                            tint = prismCyan,
+                            tint = frostIce,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -1127,8 +957,8 @@ private fun VirtualTrackpadOverlay(
                         modifier = Modifier
                             .size(width = 21.dp, height = 20.dp)
                             .clip(RoundedCornerShape(5.dp))
-                            .background(Color(0xFF282012))
-                            .border(0.8.dp, solarGold.copy(alpha = 0.70f), RoundedCornerShape(5.dp))
+                            .background(Color(0xFF3A121C))
+                            .border(0.8.dp, starGold.copy(alpha = 0.75f), RoundedCornerShape(5.dp))
                             .clickable {
                                 val newW = (liveWidthDp + 28f).coerceIn(160f, 480f)
                                 val newH = (liveHeightDp + 20f).coerceIn(120f, 350f)
@@ -1141,7 +971,7 @@ private fun VirtualTrackpadOverlay(
                         Icon(
                             imageVector = Icons.Rounded.Add,
                             contentDescription = "Enlarge Trackpad",
-                            tint = solarGold,
+                            tint = starGold,
                             modifier = Modifier.size(12.dp)
                         )
                     }
@@ -1151,33 +981,37 @@ private fun VirtualTrackpadOverlay(
                         modifier = Modifier
                             .size(20.dp)
                             .clip(RoundedCornerShape(4.dp))
-                            .background(Color.White.copy(alpha = 0.11f))
-                            .border(0.7.dp, solarGold.copy(alpha = 0.45f), RoundedCornerShape(4.dp))
+                            .background(Color.White.copy(alpha = 0.12f))
+                            .border(0.7.dp, santaCrimson.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
                             .clickable(onClick = onHideTrackpad)
                             .testTag("trackpad_hide_button")
                     ) {
-                        Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = dawnIvory, modifier = Modifier.size(12.dp))
+                        Icon(Icons.Rounded.Close, contentDescription = "Hide Trackpad", tint = snowWhite, modifier = Modifier.size(12.dp))
                     }
                 }
             }
 
-            // Luminous Dawn-Prism Accent Divider
-            Box(
+            // Festive Candy-Cane & Gold Garland Divider
+            Canvas(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.4.dp)
-                    .background(
-                        Brush.horizontalGradient(
-                            listOf(
-                                prismCyan.copy(alpha = 0.85f),
-                                dawnIvory.copy(alpha = 0.95f),
-                                solarGold.copy(alpha = 0.95f),
-                                opalRose.copy(alpha = 0.82f),
-                                prismCyan.copy(alpha = 0.85f)
-                            )
-                        )
+                    .height(2.dp)
+            ) {
+                val segW = 10.dp.toPx()
+                val count = (size.width / segW).toInt() + 2
+                for (i in 0 until count) {
+                    val col = when (i % 3) {
+                        0 -> santaCrimson
+                        1 -> snowWhite
+                        else -> ChristmasColors.HollyLeaf
+                    }
+                    drawRect(
+                        color = col.copy(alpha = 0.90f),
+                        topLeft = Offset(i * segW, 0f),
+                        size = Size(segW, size.height)
                     )
-            )
+                }
+            }
 
             // Middle Touch Surface + Right Scroll Strip
             Row(
@@ -1197,15 +1031,15 @@ private fun VirtualTrackpadOverlay(
                             Brush.radialGradient(
                                 colors = if (isHoldingNow) {
                                     listOf(
-                                        Color(0xFF423415).copy(alpha = 0.92f),
-                                        Color(0xFF162447).copy(alpha = 0.95f),
-                                        Color(0xFF0A1328).copy(alpha = 0.97f)
+                                        Color(0xFF4C1423).copy(alpha = 0.92f),
+                                        Color(0xFF14352F).copy(alpha = 0.95f),
+                                        Color(0xFF07171C).copy(alpha = 0.97f)
                                     )
                                 } else {
                                     listOf(
-                                        Color(0xFF1A2D58).copy(alpha = 0.90f),
-                                        Color(0xFF0F1C3A).copy(alpha = 0.94f),
-                                        Color(0xFF081022).copy(alpha = 0.96f)
+                                        Color(0xFF153B38).copy(alpha = 0.90f),
+                                        Color(0xFF0B2428).copy(alpha = 0.94f),
+                                        Color(0xFF051319).copy(alpha = 0.96f)
                                     )
                                 }
                             )
@@ -1214,9 +1048,9 @@ private fun VirtualTrackpadOverlay(
                             width = if (isHoldingNow) 1.5.dp else 1.dp,
                             brush = Brush.linearGradient(
                                 colors = if (isHoldingNow) {
-                                    listOf(solarGold, dawnIvory, prismCyan)
+                                    listOf(starGold, santaCrimson, frostIce)
                                 } else {
-                                    listOf(prismCyan.copy(alpha = 0.65f), solarGold.copy(alpha = 0.68f))
+                                    listOf(frostIce.copy(alpha = 0.65f), starGold.copy(alpha = 0.68f))
                                 }
                             ),
                             shape = RoundedCornerShape(10.dp)
@@ -1231,7 +1065,7 @@ private fun VirtualTrackpadOverlay(
                                 activeTouchPos = down.position
                                 lastRippleEmitPos = down.position
                                 if (animationsEnabled) {
-                                    surfaceRipples.add(PadLightRipple(down.position.x, down.position.y, downTimeMs, isGold = true, radius = 15f))
+                                    surfaceRipples.add(PadSnowRipple(down.position.x, down.position.y, downTimeMs, isGold = true, radius = 15f))
                                 }
                                 var isHoldingThisGesture = false
                                 var hadSecondFinger = false
@@ -1265,7 +1099,7 @@ private fun VirtualTrackpadOverlay(
                                             if (prevRipple == null || hypot((primary.position.x - prevRipple.x).toDouble(), (primary.position.y - prevRipple.y).toDouble()) >= 14.0) {
                                                 lastRippleEmitPos = primary.position
                                                 surfaceRipples.add(
-                                                    PadLightRipple(
+                                                    PadSnowRipple(
                                                         x = primary.position.x,
                                                         y = primary.position.y,
                                                         bornAtMs = SystemClock.uptimeMillis(),
@@ -1323,107 +1157,90 @@ private fun VirtualTrackpadOverlay(
                         .testTag("trackpad_touch_surface")
                 ) {
                     Canvas(modifier = Modifier.fillMaxSize()) {
-                        // Subtle diamond dot matrix
-                        val step = 18.dp.toPx()
-                        var row = 0
-                        var y = step
-                        while (y < size.height - 6f) {
-                            var col = 0
-                            var x = step
-                            while (x < size.width - 6f) {
-                                val useGold = ((row + col) % 2 == 1) || isHoldingNow
+                        // Gentle indoor falling snow motes inside the trackpad surface
+                        val padT = padCycle / 100f
+                        for (sf in 0 until 14) {
+                            val sxSeed = (xmasDet(sf * 23 + 9) * 0.5f + 0.5f)
+                            val sySeed = (xmasDet(sf * 31 + 17) * 0.5f + 0.5f)
+                            val sway = sin(padT * 2f * PI + sf * 1.4f).toFloat() * 8.dp.toPx()
+                            val x = sxSeed * size.width + sway
+                            val y = ((sySeed + padT * (1f + (sf % 2))) % 1f) * size.height
+                            if (sf % 3 == 0) {
+                                drawSnowflakeCrystal(
+                                    center = Offset(x, y),
+                                    radius = 3.2.dp.toPx(),
+                                    rotationDeg = padT * 180f + sf * 30f,
+                                    color = snowWhite,
+                                    alpha = 0.28f,
+                                    detailed = false
+                                )
+                            } else {
                                 drawCircle(
-                                    color = (if (useGold) solarGold else prismCyan).copy(
-                                        alpha = if (isHoldingNow) 0.28f else 0.15f
-                                    ),
-                                    radius = 1.2.dp.toPx(),
+                                    color = (if (sf % 4 == 1) starGold else frostIce).copy(alpha = 0.24f),
+                                    radius = 1.4.dp.toPx(),
                                     center = Offset(x, y)
                                 )
-                                x += step
-                                col++
                             }
-                            y += step
-                            row++
                         }
 
-                        // Rotating Solar Sunburst Astrolabe Compass Watermark
+                        // Rotating Christmas Wreath & Snowflake Watermark in Center
                         val padCenter = Offset(size.width * 0.5f, size.height * 0.5f)
-                        val mandalaR = minOf(size.width, size.height) * 0.36f
+                        val wreathR = minOf(size.width, size.height) * 0.36f
                         drawCircle(
                             brush = Brush.radialGradient(
                                 colors = listOf(
-                                    solarGold.copy(alpha = 0.14f * padPulse),
-                                    prismCyan.copy(alpha = 0.08f * padPulse),
+                                    frostIce.copy(alpha = 0.14f * padPulse),
+                                    starGold.copy(alpha = 0.09f * padPulse),
                                     Color.Transparent
                                 ),
                                 center = padCenter,
-                                radius = mandalaR * 1.45f
+                                radius = wreathR * 1.45f
                             ),
-                            radius = mandalaR * 1.45f,
+                            radius = wreathR * 1.45f,
                             center = padCenter
                         )
-                        drawSolarMandalaCrest(
+                        drawChristmasWreathSeal(
                             center = padCenter,
-                            radius = mandalaR,
+                            radius = wreathR,
                             rotationDeg = padCycle * 3.6f,
-                            primaryColor = solarGold,
-                            secondaryColor = prismCyan,
-                            goldColor = dawnIvory,
-                            alpha = 0.34f * padPulse,
+                            alpha = 0.36f * padPulse,
                             strokePx = 1.15.dp.toPx()
                         )
-                        for (orb in 0 until 6) {
-                            val orbAng = (-padCycle * 3.6f + orb * 60f) * PI / 180.0
-                            val orbPt = Offset(
-                                padCenter.x + cos(orbAng).toFloat() * (mandalaR * 1.04f),
-                                padCenter.y + sin(orbAng).toFloat() * (mandalaR * 1.04f)
-                            )
-                            drawFourPointStar(
-                                center = orbPt,
-                                radius = if (orb % 2 == 0) 3.4.dp.toPx() else 2.5.dp.toPx(),
-                                rotationDeg = padCycle * 5.0f + orb * 30f,
-                                color = when (orb % 3) {
-                                    0 -> solarGold
-                                    1 -> prismCyan
-                                    else -> opalRose
-                                },
-                                alpha = 0.46f * padPulse
-                            )
-                        }
 
-                        // Optical Water-Light Ripples along finger motion
+                        // Expanding Frost Snowflake Ripples along finger slide
                         if (animationsEnabled && surfaceRipples.isNotEmpty()) {
                             val nowMs = surfaceFrameMs
                             surfaceRipples.forEach { sp ->
-                                val t = ((nowMs - sp.bornAtMs).toFloat() / 440f).coerceIn(0f, 1f)
-                                val a = (1f - t) * 0.72f
-                                val col = if (sp.isGold) solarGold else prismCyan
+                                val t = ((nowMs - sp.bornAtMs).toFloat() / 460f).coerceIn(0f, 1f)
+                                val a = (1f - t) * 0.76f
+                                val col = if (sp.isGold) starGold else frostIce
                                 drawCircle(
                                     color = col.copy(alpha = a),
                                     radius = (sp.radius * (0.35f + t * 1.55f)).dp.toPx(),
                                     center = Offset(sp.x, sp.y),
                                     style = Stroke(width = 1.25.dp.toPx() * (1f - t * 0.45f))
                                 )
-                                drawFourPointStar(
+                                drawSnowflakeCrystal(
                                     center = Offset(sp.x, sp.y),
-                                    radius = (sp.radius * 0.36f * (1f - t * 0.4f)).dp.toPx(),
-                                    rotationDeg = t * 140f,
-                                    color = dawnIvory,
-                                    alpha = a * 0.80f
+                                    radius = (sp.radius * 0.42f * (1f - t * 0.35f)).dp.toPx(),
+                                    rotationDeg = t * 120f,
+                                    color = snowWhite,
+                                    alpha = a * 0.85f,
+                                    detailed = true
                                 )
                             }
                         }
 
-                        // Active Touch Solar Halo & Starburst Glow (zero jagged lines)
+                        // Active Touch Snowflake & Starburst Halo
                         val touchPt = activeTouchPos
                         if (animationsEnabled && touchPt != null) {
-                            val auraR = 32.dp.toPx()
+                            val auraR = 30.dp.toPx()
                             drawCircle(
                                 brush = Brush.radialGradient(
                                     colors = listOf(
                                         Color.White.copy(alpha = 0.36f),
-                                        solarGold.copy(alpha = 0.34f),
-                                        prismCyan.copy(alpha = 0.22f),
+                                        frostIce.copy(alpha = 0.32f),
+                                        santaCrimson.copy(alpha = 0.18f),
                                         Color.Transparent
                                     ),
                                     center = touchPt,
@@ -1432,21 +1249,19 @@ private fun VirtualTrackpadOverlay(
                                 radius = auraR,
                                 center = touchPt
                             )
-                            drawSolarMandalaCrest(
+                            drawSnowflakeCrystal(
                                 center = touchPt,
-                                radius = 16.dp.toPx(),
-                                rotationDeg = padCycle * 7.2f,
-                                primaryColor = solarGold,
-                                secondaryColor = prismCyan,
-                                goldColor = dawnIvory,
-                                alpha = 0.74f,
-                                strokePx = 0.95.dp.toPx()
+                                radius = 14.dp.toPx(),
+                                rotationDeg = padCycle * 5.0f,
+                                color = snowWhite,
+                                alpha = 0.85f,
+                                detailed = true
                             )
-                            drawFourPointStar(
+                            drawChristmasStar(
                                 center = touchPt,
-                                radius = 7.5.dp.toPx(),
+                                radius = 6.2.dp.toPx(),
                                 rotationDeg = -padCycle * 5.0f,
-                                color = dawnIvory,
+                                color = starGold,
                                 alpha = 0.94f
                             )
                         }
@@ -1455,7 +1270,7 @@ private fun VirtualTrackpadOverlay(
                         text = if (isHoldingNow) "HOLD ACTIVE • Slide to drag" else "Slide • Tap click • Hold drag",
                         fontSize = 9.sp,
                         fontWeight = if (isHoldingNow) FontWeight.SemiBold else FontWeight.Normal,
-                        color = if (isHoldingNow) solarGold else dawnIvory.copy(alpha = 0.56f),
+                        color = if (isHoldingNow) starGold else ChristmasColors.SnowTint.copy(alpha = 0.62f),
                         modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 4.dp)
                     )
                 }
@@ -1467,10 +1282,10 @@ private fun VirtualTrackpadOverlay(
                         .width(24.dp)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF102042).copy(alpha = 0.88f))
+                        .background(Color(0xFF0E2B2A).copy(alpha = 0.90f))
                         .border(
                             width = 1.dp,
-                            brush = Brush.verticalGradient(listOf(prismCyan.copy(alpha = 0.65f), solarGold.copy(alpha = 0.70f))),
+                            brush = Brush.verticalGradient(listOf(frostIce.copy(alpha = 0.68f), santaCrimson.copy(alpha = 0.72f))),
                             shape = RoundedCornerShape(8.dp)
                         )
                         .pointerInput(Unit) {
@@ -1497,14 +1312,14 @@ private fun VirtualTrackpadOverlay(
                             )
                         }
                 ) {
-                    Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = solarGold, modifier = Modifier.size(15.dp))
+                    Icon(Icons.Rounded.SwapVert, contentDescription = "Scroll", tint = starGold, modifier = Modifier.size(15.dp))
                 }
             }
 
-            // Bottom Action Bar: Left / Light Radiance Skill / Drag-Lock / Right / Resize
+            // Bottom Action Bar: Left / Drag-Lock / Right / Resize (NO SKILL BUTTON)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(36.dp)
@@ -1514,7 +1329,7 @@ private fun VirtualTrackpadOverlay(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(1.05f)
+                        .weight(1.15f)
                         .fillMaxHeight()
                         .graphicsLayer {
                             scaleX = leftBtnScale
@@ -1523,10 +1338,10 @@ private fun VirtualTrackpadOverlay(
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF0E2549).copy(alpha = 0.94f), Color(0xFF14315D).copy(alpha = 0.92f))
+                                listOf(Color(0xFF0F2E2F).copy(alpha = 0.94f), Color(0xFF16423D).copy(alpha = 0.92f))
                             )
                         )
-                        .border(1.dp, if (leftBtnPressed) solarGold else prismCyan.copy(alpha = 0.68f), RoundedCornerShape(8.dp))
+                        .border(1.dp, if (leftBtnPressed) starGold else frostIce.copy(alpha = 0.72f), RoundedCornerShape(8.dp))
                         .pointerInput(Unit) {
                             awaitEachGesture {
                                 awaitFirstDown(requireUnconsumed = false)
@@ -1548,147 +1363,23 @@ private fun VirtualTrackpadOverlay(
                         }
                         .testTag("trackpad_left_click")
                 ) {
-                    Text("Left", style = MaterialTheme.typography.labelSmall, color = prismCyan, fontWeight = FontWeight.SemiBold)
-                }
-
-                // Light Radiance Skill Button (Hold to gather 0..100%..300%, release for Dawn Radiance Burst!)
-                val isSkillReady = isSkillCharging && skillCharge >= 0.995f
-                val isSupernovaMax = isSkillCharging && skillCharge >= 2.95f
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .weight(1.30f)
-                        .fillMaxHeight()
-                        .graphicsLayer {
-                            if (isSkillReady) {
-                                val speedMult = 0.55f + (skillCharge - 1f).coerceAtLeast(0f) * 0.35f
-                                val amp = 0.045f + (skillCharge - 1f).coerceAtLeast(0f) * 0.025f
-                                val pulse = 1.0f + sin(padCycle * speedMult) * amp
-                                scaleX = pulse
-                                scaleY = pulse
-                            } else if (isSkillCharging) {
-                                scaleX = 0.96f
-                                scaleY = 0.96f
-                            }
-                        }
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(Color(0xFF101D3B).copy(alpha = 0.95f))
-                        .border(
-                            width = if (isSkillReady) 1.7.dp else 1.dp,
-                            brush = Brush.horizontalGradient(
-                                colors = if (isSkillCharging) {
-                                    listOf(chargePalette.primary, chargePalette.core, chargePalette.secondary)
-                                } else {
-                                    listOf(solarGold, dawnIvory, prismCyan)
-                                }
-                            ),
-                            shape = RoundedCornerShape(8.dp)
-                        )
-                        .pointerInput(Unit) {
-                            awaitEachGesture {
-                                awaitFirstDown(requireUnconsumed = false)
-                                isSkillCharging = true
-                                skillCharge = 0f
-                                onSkillChargeChanged(0f)
-                                val startMs = SystemClock.uptimeMillis()
-                                var highestTier = 0
-                                val job = trackpadScope.launch {
-                                    while (true) {
-                                        val elapsed = (SystemClock.uptimeMillis() - startMs).toFloat()
-                                        val p = if (elapsed <= 950f) {
-                                            (elapsed / 950f).coerceIn(0f, 1f)
-                                        } else {
-                                            (1f + (elapsed - 950f) / 1100f).coerceIn(1f, 3.0f)
-                                        }
-                                        skillCharge = p
-                                        onSkillChargeChanged(p)
-                                        if (p >= 1.0f && highestTier < 1) {
-                                            highestTier = 1
-                                            onSkillTierReached(1)
-                                        } else if (p >= 2.0f && highestTier < 2) {
-                                            highestTier = 2
-                                            onSkillTierReached(2)
-                                        } else if (p >= 2.98f && highestTier < 3) {
-                                            highestTier = 3
-                                            onSkillTierReached(3)
-                                        }
-                                        delay(16L)
-                                    }
-                                }
-                                try {
-                                    do {
-                                        val event = awaitPointerEvent()
-                                    } while (event.changes.any { it.pressed })
-                                } finally {
-                                    job.cancel()
-                                    val finalCharge = skillCharge
-                                    isSkillCharging = false
-                                    skillCharge = 0f
-                                    onSkillChargeChanged(0f)
-                                    if (finalCharge >= 0.995f) {
-                                        onReleaseShockwaveSkill(finalCharge.coerceIn(1f, 3.0f))
-                                    }
-                                }
-                            }
-                        }
-                        .testTag("trackpad_skill_button")
-                ) {
-                    if (isSkillCharging && skillCharge > 0f) {
-                        val barFraction = if (skillCharge <= 1f) skillCharge.coerceIn(0.05f, 1f) else 1f
-                        Box(
-                            modifier = Modifier
-                                .fillMaxHeight()
-                                .fillMaxWidth(barFraction)
-                                .align(Alignment.CenterStart)
-                                .background(
-                                    Brush.horizontalGradient(
-                                        colors = listOf(
-                                            chargePalette.primary.copy(alpha = if (isSkillReady) 0.78f else 0.50f),
-                                            chargePalette.secondary.copy(alpha = if (isSkillReady) 0.88f else 0.58f),
-                                            chargePalette.core.copy(alpha = if (isSupernovaMax) 0.82f else 0.44f)
-                                        )
-                                    )
-                                )
-                        )
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Flare,
-                            contentDescription = "Light Radiance Skill",
-                            tint = if (isSkillCharging) chargePalette.core else solarGold,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = when {
-                                isSupernovaMax -> "MAX!"
-                                isSkillCharging -> "${(skillCharge * 100).toInt()}%"
-                                else -> "Skill"
-                            },
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = if (isSkillCharging) Color.White else dawnIvory,
-                            maxLines = 1
-                        )
-                    }
+                    Text("Left", style = MaterialTheme.typography.labelSmall, color = frostIce, fontWeight = FontWeight.SemiBold)
                 }
 
                 // Toggle Drag-Lock button
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(0.68f)
+                        .weight(0.75f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .background(
-                            if (isDragClickHeld) solarGold.copy(alpha = 0.25f)
-                            else Color(0xFF101F3E).copy(alpha = 0.88f)
+                            if (isDragClickHeld) starGold.copy(alpha = 0.28f)
+                            else Color(0xFF132D2B).copy(alpha = 0.90f)
                         )
                         .border(
                             width = 1.dp,
-                            color = if (isDragClickHeld) solarGold else prismCyan.copy(alpha = 0.38f),
+                            color = if (isDragClickHeld) starGold else ChristmasColors.HollyLeaf.copy(alpha = 0.55f),
                             shape = RoundedCornerShape(8.dp)
                         )
                         .clickable {
@@ -1705,8 +1396,8 @@ private fun VirtualTrackpadOverlay(
                     Icon(
                         imageVector = Icons.Rounded.OpenWith,
                         contentDescription = "Drag Lock",
-                        tint = if (isDragClickHeld) solarGold else dawnIvory,
-                        modifier = Modifier.size(13.dp)
+                        tint = if (isDragClickHeld) starGold else ChristmasColors.CandleGold,
+                        modifier = Modifier.size(14.dp)
                     )
                 }
 
@@ -1714,19 +1405,19 @@ private fun VirtualTrackpadOverlay(
                 Box(
                     contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .weight(0.95f)
+                        .weight(1.10f)
                         .fillMaxHeight()
                         .clip(RoundedCornerShape(8.dp))
                         .background(
                             Brush.horizontalGradient(
-                                listOf(Color(0xFF282112).copy(alpha = 0.94f), Color(0xFF332914).copy(alpha = 0.92f))
+                                listOf(Color(0xFF420E1B).copy(alpha = 0.94f), Color(0xFF561524).copy(alpha = 0.92f))
                             )
                         )
-                        .border(1.dp, solarGold.copy(alpha = 0.68f), RoundedCornerShape(8.dp))
+                        .border(1.dp, santaCrimson.copy(alpha = 0.80f), RoundedCornerShape(8.dp))
                         .clickable(onClick = onRightClick)
                         .testTag("trackpad_right_click")
                 ) {
-                    Text("Right", style = MaterialTheme.typography.labelSmall, color = solarGold, fontWeight = FontWeight.SemiBold)
+                    Text("Right", style = MaterialTheme.typography.labelSmall, color = ChristmasColors.CandleGold, fontWeight = FontWeight.SemiBold)
                 }
 
                 // Corner Resize Handle for Trackpad
@@ -1750,23 +1441,23 @@ private fun VirtualTrackpadOverlay(
                         .testTag("trackpad_resize_handle")
                 ) {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp), horizontalAlignment = Alignment.End) {
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(prismCyan.copy(alpha = 0.85f)))
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(frostIce.copy(alpha = 0.88f)))
                         Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(prismCyan.copy(alpha = 0.85f)))
-                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(solarGold))
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(santaCrimson.copy(alpha = 0.88f)))
+                            Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(starGold))
                         }
                     }
                 }
             }
         }
 
-        // Silky Animated Perimeter Light Sheen + Gliding Prism Arcs + Corner Diamond Flares
+        // Festive Snow Frost Sheen, Corner Holly Sprigs & Gliding Holiday Lights
         if (animationsEnabled) {
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val w = size.width
                 val h = size.height
                 val perimeter = 2f * (w + h)
-                val arcSpan = perimeter * 0.14f
+                val arcSpan = perimeter * 0.13f
 
                 fun pointOnPerimeter(distAlong: Float): Offset {
                     val d = ((distAlong % perimeter) + perimeter) % perimeter
@@ -1778,21 +1469,21 @@ private fun VirtualTrackpadOverlay(
                     }
                 }
 
-                // Diagonal iridescent prism glass sweep across the trackpad card
+                // Diagonal frost sheen sweep across the trackpad
                 val idleSweepPhase = (padCycle % 33.3f) / 33.3f
                 val activeSweepNorm = if (presence in 0.08f..0.98f) {
                     ((presence - 0.08f) / 0.90f).coerceIn(0f, 1f)
                 } else idleSweepPhase
-                val sweepAlpha = if (presence in 0.08f..0.98f) 0.42f else (sin(idleSweepPhase * PI).toFloat() * 0.15f)
+                val sweepAlpha = if (presence in 0.08f..0.98f) 0.40f else (sin(idleSweepPhase * PI).toFloat() * 0.14f)
                 val sweepX = if (isAppearing || presence >= 0.98f) (w + 48.dp.toPx()) * activeSweepNorm - 24.dp.toPx() else w * (1f - activeSweepNorm)
                 if (sweepAlpha > 0.01f) {
                     drawLine(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.Transparent,
-                                prismCyan.copy(alpha = sweepAlpha * 0.58f),
-                                Color.White.copy(alpha = sweepAlpha * 0.85f),
-                                solarGold.copy(alpha = sweepAlpha * 0.55f),
+                                frostIce.copy(alpha = sweepAlpha * 0.55f),
+                                Color.White.copy(alpha = sweepAlpha * 0.82f),
+                                starGold.copy(alpha = sweepAlpha * 0.50f),
                                 Color.Transparent
                             ),
                             start = Offset(sweepX - 36.dp.toPx(), 0f),
@@ -1804,40 +1495,54 @@ private fun VirtualTrackpadOverlay(
                     )
                 }
 
-                // Corner Gold Filigree Brackets & Faceted Starlight Flares
-                val padCorners = listOf(
-                    Offset(3.dp.toPx(), 3.dp.toPx()),
-                    Offset(w - 3.dp.toPx(), 3.dp.toPx()),
-                    Offset(w - 3.dp.toPx(), h - 3.dp.toPx()),
-                    Offset(3.dp.toPx(), h - 3.dp.toPx())
-                )
-                padCorners.forEachIndexed { idx, cornerPt ->
-                    val sx = if (idx == 0 || idx == 3) 1f else -1f
-                    val sy = if (idx == 0 || idx == 1) 1f else -1f
-                    val cInset = 1.8.dp.toPx()
-                    val bLen = 13.dp.toPx()
-                    val bx = if (sx > 0) cInset else w - cInset
-                    val by = if (sy > 0) cInset else h - cInset
-                    val bracket = Path().apply {
-                        moveTo(bx + sx * bLen, by)
-                        lineTo(bx, by)
-                        lineTo(bx, by + sy * bLen)
-                    }
-                    drawPath(bracket, color = solarGold.copy(alpha = 0.72f * padPulse), style = Stroke(width = 1.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawFourPointStar(
-                        center = cornerPt,
-                        radius = (if (isSkillCharging) 4.2.dp.toPx() else 3.2.dp.toPx()) * padPulse,
-                        rotationDeg = padCycle * 3.6f + idx * 45f,
-                        color = if (isSkillCharging) chargePalette.primary else if (idx % 2 == 0) solarGold else prismCyan,
-                        alpha = 0.92f
-                    )
+                // Subtle Frosted Snow Drifts on Top Corners
+                val snowCornerLeft = Path().apply {
+                    moveTo(0f, 0f)
+                    lineTo(44.dp.toPx(), 0f)
+                    quadraticTo(24.dp.toPx(), 6.dp.toPx(), 0f, 8.dp.toPx())
+                    close()
                 }
+                val snowCornerRight = Path().apply {
+                    moveTo(w, 0f)
+                    lineTo(w - 44.dp.toPx(), 0f)
+                    quadraticTo(w - 24.dp.toPx(), 6.dp.toPx(), w, 8.dp.toPx())
+                    close()
+                }
+                drawPath(snowCornerLeft, color = snowWhite.copy(alpha = 0.24f))
+                drawPath(snowCornerRight, color = snowWhite.copy(alpha = 0.24f))
 
-                // Smooth Gliding Light Ribbons chasing along the perimeter (zero jaggedness)
+                // Corner Holly Sprigs & Snowflakes
+                drawHollySprig(
+                    center = Offset(8.dp.toPx(), 6.dp.toPx()),
+                    scalePx = 6.2.dp.toPx(),
+                    rotationDeg = -25f,
+                    alpha = 0.92f
+                )
+                drawHollySprig(
+                    center = Offset(w - 8.dp.toPx(), 6.dp.toPx()),
+                    scalePx = 6.2.dp.toPx(),
+                    rotationDeg = 25f,
+                    alpha = 0.92f
+                )
+                drawSnowflakeCrystal(
+                    center = Offset(4.dp.toPx(), h - 4.dp.toPx()),
+                    radius = 4.2.dp.toPx() * padPulse,
+                    rotationDeg = padCycle * 3.6f,
+                    color = frostIce,
+                    alpha = 0.90f
+                )
+                drawJingleBell(
+                    center = Offset(w - 5.dp.toPx(), h - 5.dp.toPx()),
+                    radius = 3.6.dp.toPx() * padPulse,
+                    tiltDeg = sin(padCycle * 0.25f) * 14f,
+                    alpha = 0.92f
+                )
+
+                // Gliding Christmas Fairy-Light Ribbons chasing along perimeter
                 val gliderCount = 4
                 for (arcIdx in 0 until gliderCount) {
-                    val isGold = arcIdx % 2 == 0
-                    val dir = if (isGold) 1f else -1f
+                    val isCrimson = arcIdx % 2 == 0
+                    val dir = if (isCrimson) 1f else -1f
                     val baseOffset = (padCycle / 100f) * perimeter * dir + arcIdx * (perimeter / gliderCount.toFloat())
                     val path = Path()
                     val segs = 12
@@ -1846,29 +1551,30 @@ private fun VirtualTrackpadOverlay(
                         val pt = pointOnPerimeter(baseOffset + arcSpan * f)
                         if (s == 0) path.moveTo(pt.x, pt.y) else path.lineTo(pt.x, pt.y)
                     }
-                    val beamCol = when {
-                        isSkillCharging -> if (isGold) chargePalette.primary else chargePalette.secondary
-                        isGold -> solarGold
-                        else -> prismCyan
+                    val beamCol = when (arcIdx) {
+                        0 -> santaCrimson
+                        1 -> starGold
+                        2 -> ChristmasColors.HollyLeaf
+                        else -> frostIce
                     }
-                    val alpha = (0.70f + if (isHoldingNow || isSkillCharging) 0.25f else 0f) * padPulse
-                    drawPath(path, color = beamCol.copy(alpha = alpha * 0.28f), style = Stroke(width = 4.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    val alpha = (0.72f + if (isHoldingNow) 0.22f else 0f) * padPulse
+                    drawPath(path, color = beamCol.copy(alpha = alpha * 0.28f), style = Stroke(width = 4.4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                     drawPath(path, color = beamCol.copy(alpha = alpha * 0.92f), style = Stroke(width = 1.55.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-                    drawPath(path, color = Color.White.copy(alpha = alpha * 0.95f), style = Stroke(width = 0.65.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
+                    drawPath(path, color = Color.White.copy(alpha = alpha * 0.92f), style = Stroke(width = 0.6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
                 }
             }
         }
     }
 }
 
-private enum class LightParticleKind {
-    PRISM_SHARD,
-    FOUR_POINT_STAR,
-    BOKEH_ORB,
-    LIGHT_RING
+private enum class XmasParticleKind {
+    SNOWFLAKE,
+    CHRISTMAS_STAR,
+    FROST_BOKEH,
+    HOLLY_SPARK
 }
 
-private data class LightTrailParticle(
+private data class XmasTrailParticle(
     val x: Float,
     val y: Float,
     val vx: Float,
@@ -1876,12 +1582,12 @@ private data class LightTrailParticle(
     val radius: Float,
     val color: Color,
     val bornAtMs: Long,
-    val lifeMs: Long = 620L,
-    val kind: LightParticleKind = LightParticleKind.FOUR_POINT_STAR,
+    val lifeMs: Long = 640L,
+    val kind: XmasParticleKind = XmasParticleKind.SNOWFLAKE,
     val spinDeg: Float = 0f
 )
 
-private data class LightRibbonPoint(
+private data class FrostRibbonPoint(
     val x: Float,
     val y: Float,
     val bornAtMs: Long
@@ -1899,12 +1605,11 @@ private fun PcCursorOverlay(
     rippleColor: Color,
     animationsEnabled: Boolean,
     presence: Float = 1f,
-    isAppearing: Boolean = true,
-    skillCharge: Float = 0f
+    isAppearing: Boolean = true
 ) {
     val rippleProgress = remember { Animatable(1f) }
-    val particles = remember { mutableStateListOf<LightTrailParticle>() }
-    val wakePoints = remember { mutableStateListOf<LightRibbonPoint>() }
+    val particles = remember { mutableStateListOf<XmasTrailParticle>() }
+    val wakePoints = remember { mutableStateListOf<FrostRibbonPoint>() }
     var lastEmitX by remember { mutableFloatStateOf(xPx) }
     var lastEmitY by remember { mutableFloatStateOf(yPx) }
     var frameClockMs by remember { mutableLongStateOf(SystemClock.uptimeMillis()) }
@@ -1914,7 +1619,7 @@ private fun PcCursorOverlay(
     val hoverScale by animateFloatAsState(
         targetValue = when {
             isHolding -> 0.95f
-            animationsEnabled && shape != CursorShape.ARROW -> 1.16f
+            animationsEnabled && shape != CursorShape.ARROW -> 1.15f
             else -> 1.0f
         },
         animationSpec = spring(dampingRatio = 0.52f, stiffness = 460f),
@@ -1943,45 +1648,45 @@ private fun PcCursorOverlay(
         label = "cursor_tilt"
     )
 
-    val infiniteTransition = rememberInfiniteTransition(label = "cursor_light_aura")
+    val infiniteTransition = rememberInfiniteTransition(label = "cursor_xmas_aura")
     val auraRotation by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 360f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 3400, easing = LinearEasing),
+            animation = tween(durationMillis = 3800, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "light_aura_rotation"
+        label = "xmas_aura_rotation"
     )
     val counterRotation by infiniteTransition.animateFloat(
         initialValue = 360f,
         targetValue = 0f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2500, easing = LinearEasing),
+            animation = tween(durationMillis = 2700, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "light_counter_rotation"
+        label = "xmas_counter_rotation"
     )
     val auraPulse by infiniteTransition.animateFloat(
         initialValue = 0.92f,
         targetValue = 1.10f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 1100, easing = FastOutSlowInEasing),
+            animation = tween(durationMillis = 1200, easing = FastOutSlowInEasing),
             repeatMode = RepeatMode.Reverse
         ),
-        label = "light_aura_pulse"
+        label = "xmas_aura_pulse"
     )
     val lightCycle by infiniteTransition.animateFloat(
         initialValue = 0f,
         targetValue = 100f,
         animationSpec = infiniteRepeatable(
-            animation = tween(durationMillis = 2800, easing = LinearEasing),
+            animation = tween(durationMillis = 3000, easing = LinearEasing),
             repeatMode = RepeatMode.Restart
         ),
-        label = "light_cycle"
+        label = "xmas_cycle"
     )
 
-    // Smooth Light-Ribbon Wake & Prism Particle Emission
+    // Smooth Winter Frost & Snowflake Wake Emission
     LaunchedEffect(xPx, yPx, animationsEnabled) {
         if (!animationsEnabled) {
             isActivelyMoving = false
@@ -1993,44 +1698,44 @@ private fun PcCursorOverlay(
         val now = SystemClock.uptimeMillis()
         val dist = hypot((xPx - lastEmitX).toDouble(), (yPx - lastEmitY).toDouble()).toFloat()
         if (dist >= 3.2f) {
-            wakePoints.add(LightRibbonPoint(xPx + 2f, yPx + 3f, now))
-            if (wakePoints.size > 26) wakePoints.removeAt(0)
+            wakePoints.add(FrostRibbonPoint(xPx + 2f, yPx + 3f, now))
+            if (wakePoints.size > 24) wakePoints.removeAt(0)
         }
         if (dist >= 8.0f) {
             lastEmitX = xPx
             lastEmitY = yPx
             val palette = listOf(
-                LightFormOneColors.SolarGold,
-                LightFormOneColors.PrismCyan,
-                LightFormOneColors.OpalRose,
-                LightFormOneColors.DawnIvory
+                ChristmasColors.SnowWhite,
+                ChristmasColors.FrostIce,
+                ChristmasColors.StarGold,
+                ChristmasColors.SantaCrimson
             )
             val color = palette[particles.size % palette.size]
             val kind = when (particles.size % 4) {
-                0 -> LightParticleKind.PRISM_SHARD
-                1 -> LightParticleKind.FOUR_POINT_STAR
-                2 -> LightParticleKind.BOKEH_ORB
-                else -> LightParticleKind.LIGHT_RING
+                0 -> XmasParticleKind.SNOWFLAKE
+                1 -> XmasParticleKind.CHRISTMAS_STAR
+                2 -> XmasParticleKind.FROST_BOKEH
+                else -> XmasParticleKind.HOLLY_SPARK
             }
-            val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.40
-            val driftSpeed = (0.38f + (speedNow * 0.036f)).coerceAtMost(1.65f)
+            val driftAngle = atan2(velY.toDouble(), velX.toDouble()) + PI + ((particles.size % 5) - 2) * 0.42
+            val driftSpeed = (0.38f + (speedNow * 0.036f)).coerceAtMost(1.6f)
             particles.add(
-                LightTrailParticle(
+                XmasTrailParticle(
                     x = xPx + 3f,
                     y = yPx + 5f,
                     vx = cos(driftAngle).toFloat() * driftSpeed,
-                    vy = sin(driftAngle).toFloat() * driftSpeed - 0.12f,
+                    vy = sin(driftAngle).toFloat() * driftSpeed + 0.16f,
                     radius = when (kind) {
-                        LightParticleKind.PRISM_SHARD -> 5.8f
-                        LightParticleKind.FOUR_POINT_STAR -> 5.0f
-                        LightParticleKind.BOKEH_ORB -> 4.6f
-                        LightParticleKind.LIGHT_RING -> 3.8f
+                        XmasParticleKind.SNOWFLAKE -> 5.2f
+                        XmasParticleKind.CHRISTMAS_STAR -> 4.2f
+                        XmasParticleKind.FROST_BOKEH -> 4.4f
+                        XmasParticleKind.HOLLY_SPARK -> 3.6f
                     },
                     color = color,
                     bornAtMs = now,
-                    lifeMs = 640L,
+                    lifeMs = 680L,
                     kind = kind,
-                    spinDeg = (particles.size * 43) % 360f
+                    spinDeg = (particles.size * 41) % 360f
                 )
             )
             if (particles.size > 40) particles.removeAt(0)
@@ -2039,34 +1744,34 @@ private fun PcCursorOverlay(
         isActivelyMoving = false
     }
 
-    // Prism Starlight Burst on Click
+    // Snowflake & Golden Starburst on Click
     LaunchedEffect(rippleToken) {
         if (rippleToken > 0) {
             if (animationsEnabled) {
                 val now = SystemClock.uptimeMillis()
-                val sparkCount = 18
+                val sparkCount = 16
                 for (i in 0 until sparkCount) {
                     val angle = (i * (360.0 / sparkCount.toDouble())) * PI / 180.0
-                    val burstSpeed = if (i % 2 == 0) 2.35f else 1.45f
+                    val burstSpeed = if (i % 2 == 0) 2.25f else 1.40f
                     val sparkColor = when (i % 3) {
-                        0 -> LightFormOneColors.SolarGold
-                        1 -> LightFormOneColors.PrismCyan
-                        else -> LightFormOneColors.OpalRose
+                        0 -> ChristmasColors.SnowWhite
+                        1 -> ChristmasColors.StarGold
+                        else -> ChristmasColors.SantaCrimson
                     }
                     particles.add(
-                        LightTrailParticle(
+                        XmasTrailParticle(
                             x = xPx,
                             y = yPx,
                             vx = cos(angle).toFloat() * burstSpeed,
                             vy = sin(angle).toFloat() * burstSpeed,
-                            radius = if (i % 2 == 0) 5.2f else 3.8f,
+                            radius = if (i % 2 == 0) 5.0f else 3.6f,
                             color = sparkColor,
                             bornAtMs = now,
-                            lifeMs = 540L,
+                            lifeMs = 560L,
                             kind = when (i % 3) {
-                                0 -> LightParticleKind.PRISM_SHARD
-                                1 -> LightParticleKind.FOUR_POINT_STAR
-                                else -> LightParticleKind.BOKEH_ORB
+                                0 -> XmasParticleKind.SNOWFLAKE
+                                1 -> XmasParticleKind.CHRISTMAS_STAR
+                                else -> XmasParticleKind.FROST_BOKEH
                             },
                             spinDeg = (i * (360f / sparkCount))
                         )
@@ -2093,10 +1798,11 @@ private fun PcCursorOverlay(
 
     Canvas(modifier = Modifier.fillMaxSize()) {
         val now = frameClockMs
-        val solarGold = LightFormOneColors.SolarGold
-        val prismCyan = LightFormOneColors.PrismCyan
-        val opalRose = LightFormOneColors.OpalRose
-        val dawnIvory = LightFormOneColors.DawnIvory
+        val starGold = ChristmasColors.StarGold
+        val frostIce = ChristmasColors.FrostIce
+        val santaCrimson = ChristmasColors.SantaCrimson
+        val snowWhite = ChristmasColors.SnowWhite
+        val hollyGreen = ChristmasColors.HollyLeaf
 
         val pClamped = presence.coerceIn(0f, 1.15f)
         val pUnit = presence.coerceIn(0f, 1f)
@@ -2110,46 +1816,30 @@ private fun PcCursorOverlay(
             else -> Offset(xPx, yPx)
         }
 
-        // 0. Localized Cursor Appear & Disappear Solar Lens Bloom
+        // 0. Localized Cursor Appear & Disappear Snowflake Wreath Bloom
         if (animationsEnabled && pUnit in 0.02f..0.98f) {
             if (isAppearing) {
-                val convergeR = 52.dp.toPx() * (1f - pUnit * 0.62f)
+                val convergeR = 48.dp.toPx() * (1f - pUnit * 0.60f)
                 val fxAlpha = sin(pUnit * PI).toFloat() * 0.96f
-                drawSolarMandalaCrest(
+                drawChristmasWreathSeal(
                     center = auraCenter,
                     radius = convergeR,
-                    rotationDeg = pUnit * 190f,
-                    primaryColor = solarGold,
-                    secondaryColor = prismCyan,
-                    goldColor = dawnIvory,
-                    alpha = fxAlpha * 0.94f,
-                    strokePx = 1.35.dp.toPx()
+                    rotationDeg = pUnit * 185f,
+                    alpha = fxAlpha * 0.92f,
+                    strokePx = 1.3.dp.toPx()
                 )
-                for (s in 0 until 8) {
-                    val ang = (s * 45.0 + pUnit * 140.0) * PI / 180.0
-                    val sx = auraCenter.x + cos(ang).toFloat() * convergeR
-                    val sy = auraCenter.y + sin(ang).toFloat() * convergeR
-                    drawFacetedPrismShard(
-                        center = Offset(sx, sy),
-                        size = 4.6.dp.toPx() * fxAlpha,
-                        rotationDeg = (ang * 180.0 / PI).toFloat() + 90f,
-                        primaryColor = if (s % 2 == 0) solarGold else prismCyan,
-                        secondaryColor = Color.White,
-                        alpha = fxAlpha
-                    )
-                }
             } else {
                 val vanishT = 1f - pUnit
                 val easedV = 1f - (1f - vanishT) * (1f - vanishT)
                 val vanishAlpha = (1f - vanishT) * 0.95f
                 drawCircle(
-                    color = prismCyan.copy(alpha = vanishAlpha * 0.78f),
+                    color = frostIce.copy(alpha = vanishAlpha * 0.78f),
                     radius = 8.dp.toPx() + 34.dp.toPx() * easedV,
                     center = auraCenter,
                     style = Stroke(width = 1.7.dp.toPx() * (1f - vanishT * 0.5f))
                 )
                 drawCircle(
-                    color = solarGold.copy(alpha = vanishAlpha * 0.76f),
+                    color = santaCrimson.copy(alpha = vanishAlpha * 0.72f),
                     radius = 4.dp.toPx() + 24.dp.toPx() * easedV,
                     center = auraCenter,
                     style = Stroke(width = 1.4.dp.toPx())
@@ -2159,120 +1849,116 @@ private fun PcCursorOverlay(
                     val dist = 6.dp.toPx() + 30.dp.toPx() * easedV
                     val sx = auraCenter.x + cos(ang).toFloat() * dist
                     val sy = auraCenter.y + sin(ang).toFloat() * dist - vanishT * 10.dp.toPx()
-                    drawFourPointStar(
+                    drawSnowflakeCrystal(
                         center = Offset(sx, sy),
-                        radius = 3.2.dp.toPx() * (1f - vanishT * 0.4f),
-                        rotationDeg = vanishT * 160f + s * 22f,
-                        color = if (s % 2 == 0) solarGold else prismCyan,
+                        radius = 3.6.dp.toPx() * (1f - vanishT * 0.35f),
+                        rotationDeg = vanishT * 150f + s * 22f,
+                        color = if (s % 2 == 0) snowWhite else frostIce,
                         alpha = vanishAlpha
                     )
                 }
             }
         }
 
-        // 1. Solar Sunburst Halo & Counter-Rotating Iridescent Prism Arcs (zero jagged lines)
+        // 1. Festive Winter Snowflake Halo & Holiday Arcs
         if (animationsEnabled && cursorAnimAlpha > 0.02f) {
-            val activeChargePalette = if (skillCharge > 0.01f) shockwavePaletteForCharge(skillCharge) else null
-            val auraPrimary = activeChargePalette?.primary ?: solarGold
-            val auraSecondary = activeChargePalette?.secondary ?: prismCyan
-            val auraCore = activeChargePalette?.core ?: dawnIvory
-
             val baseAuraRadius = when {
-                skillCharge > 0.01f -> 16.5.dp.toPx() + skillCharge.coerceAtMost(3f) * 3.2.dp.toPx()
                 isHolding -> 19.5.dp.toPx()
                 isHoverInteractive -> 18.0.dp.toPx()
                 else -> 16.0.dp.toPx()
             }
-            val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.6.dp.toPx())) * cursorAnimScale
-            val auraIntensity = (if (isHolding || skillCharge > 0.01f) 1.0f else if (isHoverInteractive) 0.94f else (0.80f + moveEnergy * 0.20f)) * cursorAnimAlpha
+            val dynamicRadius = (baseAuraRadius * auraPulse + (moveEnergy * 3.5.dp.toPx())) * cursorAnimScale
+            val auraIntensity = (if (isHolding) 1.0f else if (isHoverInteractive) 0.94f else (0.78f + moveEnergy * 0.22f)) * cursorAnimAlpha
 
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        auraCore.copy(alpha = 0.28f * auraIntensity),
-                        auraPrimary.copy(alpha = 0.26f * auraIntensity),
-                        auraSecondary.copy(alpha = 0.16f * auraIntensity),
+                        snowWhite.copy(alpha = 0.24f * auraIntensity),
+                        frostIce.copy(alpha = 0.24f * auraIntensity),
+                        santaCrimson.copy(alpha = 0.14f * auraIntensity),
                         Color.Transparent
                     ),
                     center = auraCenter,
-                    radius = (dynamicRadius * 1.70f).coerceAtLeast(1f)
+                    radius = (dynamicRadius * 1.72f).coerceAtLeast(1f)
                 ),
-                radius = (dynamicRadius * 1.70f).coerceAtLeast(1f),
+                radius = (dynamicRadius * 1.72f).coerceAtLeast(1f),
                 center = auraCenter
             )
 
-            drawSolarMandalaCrest(
+            drawChristmasWreathSeal(
                 center = auraCenter,
-                radius = dynamicRadius * 1.12f,
-                rotationDeg = auraRotation * 0.55f + cursorAnimTwistDeg,
-                primaryColor = auraPrimary,
-                secondaryColor = auraSecondary,
-                goldColor = auraCore,
-                alpha = (0.42f + moveEnergy * 0.26f) * cursorAnimAlpha,
-                strokePx = 0.95.dp.toPx()
+                radius = dynamicRadius * 1.08f,
+                rotationDeg = auraRotation * 0.45f + cursorAnimTwistDeg,
+                alpha = (0.36f + moveEnergy * 0.24f) * cursorAnimAlpha,
+                strokePx = 0.90.dp.toPx()
             )
 
-            // Smooth Rotating Luminous Light Arcs (outer Solar + inner Cyan + Opal accents)
+            // Rotating Crimson-Gold & Frost-Ice Arcs
             for (arcIdx in 0 until 3) {
                 val startAng = auraRotation + arcIdx * 120f + cursorAnimTwistDeg
                 val arcR = dynamicRadius * 1.02f
+                val col = when (arcIdx) {
+                    0 -> santaCrimson
+                    1 -> starGold
+                    else -> hollyGreen
+                }
                 drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(auraPrimary.copy(alpha = 0.15f), Color.White, auraPrimary),
-                        center = auraCenter
-                    ),
+                    color = col.copy(alpha = auraIntensity * 0.88f),
                     startAngle = startAng,
-                    sweepAngle = 72f + moveEnergy * 18f,
+                    sweepAngle = 70f + moveEnergy * 18f,
                     useCenter = false,
                     topLeft = Offset(auraCenter.x - arcR, auraCenter.y - arcR),
                     size = Size(arcR * 2f, arcR * 2f),
-                    alpha = auraIntensity * 0.92f,
-                    style = Stroke(width = (1.6f + moveEnergy * 0.35f).dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = (1.55f + moveEnergy * 0.3f).dp.toPx(), cap = StrokeCap.Round)
                 )
             }
             for (arcIdx in 0 until 3) {
-                val startAng = counterRotation + arcIdx * 120f + 50f - cursorAnimTwistDeg
+                val startAng = counterRotation + arcIdx * 120f + 45f - cursorAnimTwistDeg
                 val arcR = dynamicRadius * 0.86f
                 drawArc(
-                    color = (if (arcIdx == 2) opalRose else auraSecondary).copy(alpha = auraIntensity * 0.88f),
+                    color = frostIce.copy(alpha = auraIntensity * 0.85f),
                     startAngle = startAng,
-                    sweepAngle = 62f + moveEnergy * 16f,
+                    sweepAngle = 60f + moveEnergy * 16f,
                     useCenter = false,
                     topLeft = Offset(auraCenter.x - arcR, auraCenter.y - arcR),
                     size = Size(arcR * 2f, arcR * 2f),
-                    style = Stroke(width = (1.35f + moveEnergy * 0.3f).dp.toPx(), cap = StrokeCap.Round)
+                    style = Stroke(width = (1.25f + moveEnergy * 0.25f).dp.toPx(), cap = StrokeCap.Round)
                 )
             }
 
-            // Orbiting Starlight & Faceted Diamond Nodes
-            val nodeCount = 4
-            for (n in 0 until nodeCount) {
-                val angleRad = (auraRotation * 1.35f + cursorAnimTwistDeg + n * 90f) * PI / 180.0
-                val nr = dynamicRadius * 1.10f
+            // Orbiting Crystalline Snowflakes & Golden Christmas Stars
+            for (n in 0 until 4) {
+                val angleRad = (auraRotation * 1.25f + cursorAnimTwistDeg + n * 90f) * PI / 180.0
+                val nr = dynamicRadius * 1.12f
                 val pt = Offset(auraCenter.x + cos(angleRad).toFloat() * nr, auraCenter.y + sin(angleRad).toFloat() * nr)
-                val nCol = when (n % 3) {
-                    0 -> solarGold
-                    1 -> prismCyan
-                    else -> opalRose
+                if (n % 2 == 0) {
+                    drawSnowflakeCrystal(
+                        center = pt,
+                        radius = 3.6.dp.toPx(),
+                        rotationDeg = counterRotation * 1.4f + n * 35f,
+                        color = snowWhite,
+                        alpha = 0.94f * cursorAnimAlpha
+                    )
+                } else {
+                    drawChristmasStar(
+                        center = pt,
+                        radius = 2.8.dp.toPx(),
+                        rotationDeg = counterRotation * 1.6f + n * 45f,
+                        color = starGold,
+                        alpha = 0.94f * cursorAnimAlpha
+                    )
                 }
-                drawFourPointStar(
-                    center = pt,
-                    radius = if (n % 2 == 0) 3.4.dp.toPx() else 2.6.dp.toPx(),
-                    rotationDeg = counterRotation * 1.6f + n * 45f,
-                    color = nCol,
-                    alpha = 0.94f * cursorAnimAlpha
-                )
             }
         }
 
-        // 2. Silky Intertwined Iridescent Light-Ribbon Wake behind Cursor Movement
+        // 2. Silky Winter Frost & Santa-Gold Ribbon Wake behind Movement
         if (animationsEnabled && wakePoints.size >= 2 && cursorAnimAlpha > 0.05f) {
             val tailAge = ((now - wakePoints.last().bornAtMs).toFloat() / 360f).coerceIn(0f, 1f)
             val wakeAlpha = (1f - tailAge) * 0.94f * cursorAnimAlpha
             if (wakeAlpha > 0.03f) {
                 val countMinusOne = (wakePoints.size - 1).coerceAtLeast(1).toFloat()
-                var prevGold = Offset.Zero
-                var prevCyan = Offset.Zero
+                var prevFrost = Offset.Zero
+                var prevCrimson = Offset.Zero
                 var prevCore = Offset.Zero
                 for (i in wakePoints.indices) {
                     val pt = wakePoints[i]
@@ -2283,28 +1969,28 @@ private fun PcCursorOverlay(
                     val nx = -dy / segLen
                     val ny = dx / segLen
                     val progress = i.toFloat() / countMinusOne
-                    val wave = sin(i * 0.85f + lightCycle * 0.35f) * (2.6f * density * progress)
+                    val wave = sin(i * 0.85f + lightCycle * 0.35f) * (2.5f * density * progress)
 
-                    val curGold = Offset(pt.x + nx * wave, pt.y + ny * wave)
-                    val curCyan = Offset(pt.x - nx * wave, pt.y - ny * wave)
+                    val curFrost = Offset(pt.x + nx * wave, pt.y + ny * wave)
+                    val curCrimson = Offset(pt.x - nx * wave, pt.y - ny * wave)
                     val curCore = Offset(pt.x, pt.y)
                     if (i > 0) {
                         val segAlpha = wakeAlpha * (0.16f + 0.84f * progress * progress)
                         val wFactor = 0.28f + 0.72f * progress
-                        drawLine(solarGold.copy(alpha = segAlpha * 0.32f), prevGold, curGold, strokeWidth = 5.4f * density * wFactor, cap = StrokeCap.Round)
-                        drawLine(solarGold.copy(alpha = segAlpha * 0.92f), prevGold, curGold, strokeWidth = 1.75f * density * wFactor, cap = StrokeCap.Round)
-                        drawLine(prismCyan.copy(alpha = segAlpha * 0.30f), prevCyan, curCyan, strokeWidth = 4.8f * density * wFactor, cap = StrokeCap.Round)
-                        drawLine(prismCyan.copy(alpha = segAlpha * 0.88f), prevCyan, curCyan, strokeWidth = 1.6f * density * wFactor, cap = StrokeCap.Round)
-                        drawLine(Color.White.copy(alpha = segAlpha * 0.82f), prevCore, curCore, strokeWidth = 0.95f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(frostIce.copy(alpha = segAlpha * 0.32f), prevFrost, curFrost, strokeWidth = 5.2f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(frostIce.copy(alpha = segAlpha * 0.92f), prevFrost, curFrost, strokeWidth = 1.75f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(santaCrimson.copy(alpha = segAlpha * 0.26f), prevCrimson, curCrimson, strokeWidth = 4.6f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(starGold.copy(alpha = segAlpha * 0.86f), prevCrimson, curCrimson, strokeWidth = 1.5f * density * wFactor, cap = StrokeCap.Round)
+                        drawLine(Color.White.copy(alpha = segAlpha * 0.84f), prevCore, curCore, strokeWidth = 0.95f * density * wFactor, cap = StrokeCap.Round)
                     }
-                    prevGold = curGold
-                    prevCyan = curCyan
+                    prevFrost = curFrost
+                    prevCrimson = curCrimson
                     prevCore = curCore
                 }
             }
         }
 
-        // 3. Prism Shards, 4-Point Stars, Bokeh Orbs & Light Rings
+        // 3. Falling Snowflakes, Stars, Frost Bokeh & Holly Sparks Trail
         if (animationsEnabled && cursorAnimAlpha > 0.02f) {
             particles.forEach { p ->
                 val t = ((now - p.bornAtMs).toFloat() / p.lifeMs.toFloat()).coerceIn(0f, 1f)
@@ -2312,142 +1998,66 @@ private fun PcCursorOverlay(
                 val alpha = (1f - t) * 0.94f * cursorAnimAlpha
                 val px = p.x + p.vx * (eased * 34f * density)
                 val py = p.y + p.vy * (eased * 34f * density)
-                val r = p.radius * density * (1f - t * 0.35f)
+                val r = p.radius * density * (1f - t * 0.32f)
 
                 when (p.kind) {
-                    LightParticleKind.PRISM_SHARD -> {
-                        drawFacetedPrismShard(
+                    XmasParticleKind.SNOWFLAKE -> {
+                        drawSnowflakeCrystal(
                             center = Offset(px, py),
-                            size = r * 1.15f,
-                            rotationDeg = p.spinDeg + t * 90f,
-                            primaryColor = p.color,
-                            secondaryColor = Color.White,
-                            alpha = alpha
+                            radius = r * 1.1f,
+                            rotationDeg = p.spinDeg + t * 120f,
+                            color = p.color,
+                            alpha = alpha,
+                            detailed = true
                         )
                     }
-                    LightParticleKind.FOUR_POINT_STAR -> {
-                        drawFourPointStar(
+                    XmasParticleKind.CHRISTMAS_STAR -> {
+                        drawChristmasStar(
                             center = Offset(px, py),
                             radius = r,
-                            rotationDeg = p.spinDeg + t * 130f,
+                            rotationDeg = p.spinDeg + t * 140f,
                             color = p.color,
                             alpha = alpha
                         )
                     }
-                    LightParticleKind.BOKEH_ORB -> {
-                        drawLensFlareBokeh(
+                    XmasParticleKind.FROST_BOKEH -> {
+                        drawFrostBokeh(
                             center = Offset(px, py),
-                            radius = r * 1.15f,
+                            radius = r * 1.12f,
                             color = p.color,
-                            alpha = alpha * 0.85f
+                            alpha = alpha * 0.86f
                         )
                     }
-                    LightParticleKind.LIGHT_RING -> {
+                    XmasParticleKind.HOLLY_SPARK -> {
                         drawCircle(
-                            color = p.color.copy(alpha = alpha),
-                            radius = r * (1.0f + t * 0.65f),
-                            center = Offset(px, py),
-                            style = Stroke(width = 1.25.dp.toPx())
+                            color = (if (p.spinDeg.toInt() % 2 == 0) santaCrimson else hollyGreen).copy(alpha = alpha),
+                            radius = r * 0.65f,
+                            center = Offset(px, py)
                         )
                     }
                 }
             }
         }
 
-        // 4. Light Radiance Hold-to-Charge Convergence Ring (0%..300%)
-        if (skillCharge > 0.01f && cursorAnimAlpha > 0.02f) {
-            val chargePalette = shockwavePaletteForCharge(skillCharge)
-            val isReady = skillCharge >= 0.995f
-            val overchargeFraction = (skillCharge - 1f).coerceIn(0f, 2f)
-            val chargeRadius = (26.dp.toPx() - skillCharge.coerceAtMost(1f) * 5.dp.toPx() + overchargeFraction * 3.5.dp.toPx()) * cursorAnimScale
-            val spinBoost = lightCycle * (14f + skillCharge * 15f)
-
-            drawCircle(
-                brush = Brush.radialGradient(
-                    colors = listOf(
-                        chargePalette.core.copy(alpha = (0.36f + overchargeFraction * 0.16f).coerceAtMost(0.72f)),
-                        chargePalette.primary.copy(alpha = (0.28f + overchargeFraction * 0.14f).coerceAtMost(0.58f)),
-                        chargePalette.secondary.copy(alpha = 0.22f * skillCharge.coerceAtMost(1.5f)),
-                        Color.Transparent
-                    ),
-                    center = auraCenter,
-                    radius = chargeRadius * (1.90f + overchargeFraction * 0.25f)
-                ),
-                radius = chargeRadius * (1.90f + overchargeFraction * 0.25f),
-                center = auraCenter
-            )
-            drawArc(
-                color = chargePalette.primary.copy(alpha = 0.30f),
-                startAngle = -90f,
-                sweepAngle = 360f,
-                useCenter = false,
-                topLeft = Offset(auraCenter.x - chargeRadius, auraCenter.y - chargeRadius),
-                size = Size(chargeRadius * 2f, chargeRadius * 2f),
-                style = Stroke(width = 2.4.dp.toPx())
-            )
-            drawArc(
-                brush = Brush.sweepGradient(
-                    colors = listOf(chargePalette.primary, chargePalette.core, chargePalette.secondary, chargePalette.primary),
-                    center = auraCenter
-                ),
-                startAngle = -90f,
-                sweepAngle = 360f * skillCharge.coerceIn(0f, 1f),
-                useCenter = false,
-                topLeft = Offset(auraCenter.x - chargeRadius, auraCenter.y - chargeRadius),
-                size = Size(chargeRadius * 2f, chargeRadius * 2f),
-                style = Stroke(width = (2.4f + skillCharge.coerceAtMost(2.5f) * 1.1f).dp.toPx(), cap = StrokeCap.Round)
-            )
-            if (isReady && overchargeFraction > 0.02f) {
-                val outerR = chargeRadius + 5.5.dp.toPx()
-                drawArc(
-                    brush = Brush.sweepGradient(
-                        colors = listOf(chargePalette.secondary, Color.White, chargePalette.primary, chargePalette.secondary),
-                        center = auraCenter
-                    ),
-                    startAngle = -90f + spinBoost * 0.25f,
-                    sweepAngle = 360f * (overchargeFraction / 2f).coerceIn(0.05f, 1f),
-                    useCenter = false,
-                    topLeft = Offset(auraCenter.x - outerR, auraCenter.y - outerR),
-                    size = Size(outerR * 2f, outerR * 2f),
-                    style = Stroke(width = (2.2f + overchargeFraction * 0.9f).dp.toPx(), cap = StrokeCap.Round)
-                )
-            }
-
-            // Spiraling Light Motes & Faceted Shards converging inward into the Cursor Core
-            val moteCount = if (isReady) 12 else 7
-            for (s in 0 until moteCount) {
-                val phase = ((lightCycle * (0.042f + overchargeFraction * 0.018f) + s / moteCount.toFloat()) % 1f)
-                val dist = chargeRadius * (1.95f + overchargeFraction * 0.32f) * (1f - phase)
-                val ang = (s * (360.0 / moteCount) + spinBoost * 0.22) * PI / 180.0
-                val sx = auraCenter.x + cos(ang).toFloat() * dist
-                val sy = auraCenter.y + sin(ang).toFloat() * dist
-                val moteCol = if (s % 2 == 0) chargePalette.primary else chargePalette.secondary
-                drawFourPointStar(
-                    center = Offset(sx, sy),
-                    radius = (3.2f * (1f - phase * 0.35f)).dp.toPx(),
-                    rotationDeg = spinBoost + s * 30f,
-                    color = moteCol,
-                    alpha = (1f - phase * 0.2f) * skillCharge.coerceAtMost(1f)
-                )
-            }
-        } else if ((animationsEnabled || isHolding) && hoverHaloExpand > 0.05f && cursorAnimAlpha > 0.02f) {
+        // Interactive Hover / Hold Ring
+        if ((animationsEnabled || isHolding) && hoverHaloExpand > 0.05f && cursorAnimAlpha > 0.02f) {
             val chargeR = (if (isHolding) 13.5.dp.toPx() else 12.0.dp.toPx()) * hoverHaloExpand * cursorAnimScale
             if (isHolding) {
                 drawCircle(
-                    color = solarGold.copy(alpha = 0.92f * cursorAnimAlpha),
+                    color = starGold.copy(alpha = 0.92f * cursorAnimAlpha),
                     radius = chargeR,
                     center = auraCenter,
                     style = Stroke(width = 1.9.dp.toPx())
                 )
                 drawCircle(
-                    color = prismCyan.copy(alpha = 0.85f * cursorAnimAlpha),
+                    color = frostIce.copy(alpha = 0.85f * cursorAnimAlpha),
                     radius = chargeR * 0.76f,
                     center = auraCenter,
                     style = Stroke(width = 1.2.dp.toPx())
                 )
             } else {
                 drawArc(
-                    color = prismCyan.copy(alpha = 0.78f * hoverHaloExpand * cursorAnimAlpha),
+                    color = frostIce.copy(alpha = 0.78f * hoverHaloExpand * cursorAnimAlpha),
                     startAngle = auraRotation,
                     sweepAngle = 105f,
                     useCenter = false,
@@ -2456,7 +2066,7 @@ private fun PcCursorOverlay(
                     style = Stroke(width = 1.5.dp.toPx(), cap = StrokeCap.Round)
                 )
                 drawArc(
-                    color = solarGold.copy(alpha = 0.82f * hoverHaloExpand * cursorAnimAlpha),
+                    color = santaCrimson.copy(alpha = 0.82f * hoverHaloExpand * cursorAnimAlpha),
                     startAngle = counterRotation + 180f,
                     sweepAngle = 105f,
                     useCenter = false,
@@ -2467,7 +2077,7 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 5. Chromatic Dispersion Click Rings & Starlight Ray Burst
+        // 4. Snowflake & Starlight Click Burst
         if (rippleProgress.value < 1f) {
             val p = rippleProgress.value
             val r1 = 4.dp.toPx() + 28.dp.toPx() * p
@@ -2481,26 +2091,23 @@ private fun PcCursorOverlay(
                 val p2 = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
                 val r2 = 2.dp.toPx() + 21.dp.toPx() * p2
                 drawCircle(
-                    color = solarGold.copy(alpha = (1f - p2) * 0.86f),
+                    color = starGold.copy(alpha = (1f - p2) * 0.86f),
                     radius = r2,
                     center = Offset(xPx, yPx),
-                    style = Stroke(width = 1.6.dp.toPx())
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
-                drawSolarMandalaCrest(
+                drawSnowflakeCrystal(
                     center = Offset(xPx, yPx),
-                    radius = r2 * 0.92f,
-                    rotationDeg = p2 * 165f,
-                    primaryColor = solarGold,
-                    secondaryColor = prismCyan,
-                    goldColor = dawnIvory,
-                    alpha = (1f - p2) * 0.72f,
-                    strokePx = 1.05.dp.toPx()
+                    radius = r2 * 0.85f,
+                    rotationDeg = p2 * 145f,
+                    color = snowWhite,
+                    alpha = (1f - p2) * 0.78f
                 )
             }
             if (animationsEnabled) {
                 val rayLen = 8.dp.toPx() + 22.dp.toPx() * p
                 val rayAlpha = (1f - p) * 0.94f
-                val rayCount = 8
+                val rayCount = 6
                 for (k in 0 until rayCount) {
                     val rayAngle = (k * (360.0 / rayCount) + rippleToken * 17.0) * PI / 180.0
                     val endPt = Offset(xPx + cos(rayAngle).toFloat() * rayLen, yPx + sin(rayAngle).toFloat() * rayLen)
@@ -2508,7 +2115,7 @@ private fun PcCursorOverlay(
                         brush = Brush.linearGradient(
                             colors = listOf(
                                 Color.White.copy(alpha = rayAlpha),
-                                (if (k % 2 == 0) solarGold else prismCyan).copy(alpha = rayAlpha * 0.85f),
+                                (if (k % 2 == 0) frostIce else starGold).copy(alpha = rayAlpha * 0.85f),
                                 Color.Transparent
                             ),
                             start = Offset(xPx, yPx),
@@ -2523,65 +2130,16 @@ private fun PcCursorOverlay(
             }
         }
 
-        // 6. Foreground Light Form I Crystal Cursor Shapes
+        // 5. Foreground Christmas Pointer Shapes
         if (cursorAnimAlpha > 0.02f) {
             val moveScaleBoost = 1f + moveEnergy * 0.06f
             val scaleFactor = 1.15f * density * hoverScale * moveScaleBoost
-            val outlineColor = (if (isHolding) solarGold else Color(0xFF0E1D42)).copy(alpha = cursorAnimAlpha)
+            val outlineColor = (if (isHolding) starGold else Color(0xFF1F0A14)).copy(alpha = cursorAnimAlpha)
             scale(scale = cursorAnimScale, pivot = Offset(xPx, yPx)) {
                 rotate(degrees = cursorAnimTwistDeg, pivot = Offset(xPx, yPx)) {
                     when (shape) {
                         CursorShape.ARROW -> {
                             rotate(degrees = cursorTilt, pivot = Offset(xPx, yPx)) {
-                                // Winged Dawn-Prism Crystal Spear
-                                val wingSpread = 1f + (auraPulse - 1f) * 0.55f + moveEnergy * 0.18f
-                                val leftWing = Path().apply {
-                                    moveTo(xPx - 0.6f * scaleFactor, yPx + 7.5f * scaleFactor)
-                                    cubicTo(
-                                        xPx - 5.8f * scaleFactor * wingSpread, yPx + 8.6f * scaleFactor,
-                                        xPx - 7.4f * scaleFactor * wingSpread, yPx + 12.0f * scaleFactor,
-                                        xPx - 5.6f * scaleFactor * wingSpread, yPx + 14.8f * scaleFactor
-                                    )
-                                    quadraticTo(
-                                        xPx - 2.6f * scaleFactor * wingSpread, yPx + 15.8f * scaleFactor,
-                                        xPx + 0.1f * scaleFactor, yPx + 16.5f * scaleFactor
-                                    )
-                                    close()
-                                }
-                                val rightWing = Path().apply {
-                                    moveTo(xPx + 6.4f * scaleFactor, yPx + 4.4f * scaleFactor)
-                                    cubicTo(
-                                        xPx + 12.4f * scaleFactor * wingSpread, yPx + 4.8f * scaleFactor,
-                                        xPx + 16.2f * scaleFactor * wingSpread, yPx + 6.8f * scaleFactor,
-                                        xPx + 16.8f * scaleFactor * wingSpread, yPx + 8.8f * scaleFactor
-                                    )
-                                    quadraticTo(
-                                        xPx + 12.8f * scaleFactor * wingSpread, yPx + 10.6f * scaleFactor,
-                                        xPx + 9.4f * scaleFactor, yPx + 11.4f * scaleFactor
-                                    )
-                                    close()
-                                }
-                                if (animationsEnabled) {
-                                    drawPath(
-                                        path = leftWing,
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(Color.White.copy(alpha = 0.82f * cursorAnimAlpha), prismCyan.copy(alpha = 0.68f * cursorAnimAlpha)),
-                                            start = Offset(xPx, yPx + 8f * scaleFactor),
-                                            end = Offset(xPx - 7f * scaleFactor, yPx + 15f * scaleFactor)
-                                        )
-                                    )
-                                    drawPath(leftWing, color = solarGold.copy(alpha = 0.85f * cursorAnimAlpha), style = Stroke(width = 1.0f * scaleFactor, join = StrokeJoin.Round))
-                                    drawPath(
-                                        path = rightWing,
-                                        brush = Brush.linearGradient(
-                                            colors = listOf(Color.White.copy(alpha = 0.84f * cursorAnimAlpha), solarGold.copy(alpha = 0.72f * cursorAnimAlpha)),
-                                            start = Offset(xPx + 6f * scaleFactor, yPx + 4f * scaleFactor),
-                                            end = Offset(xPx + 17f * scaleFactor, yPx + 9f * scaleFactor)
-                                        )
-                                    )
-                                    drawPath(rightWing, color = prismCyan.copy(alpha = 0.85f * cursorAnimAlpha), style = Stroke(width = 1.0f * scaleFactor, join = StrokeJoin.Round))
-                                }
-
                                 val arrow = Path().apply {
                                     moveTo(xPx, yPx)
                                     lineTo(xPx + 0.3f * scaleFactor, yPx + 20.6f * scaleFactor)
@@ -2595,60 +2153,104 @@ private fun PcCursorOverlay(
                                 if (animationsEnabled) {
                                     drawPath(
                                         arrow,
-                                        color = (if (moveEnergy > 0.25f) solarGold else prismCyan).copy(alpha = (0.44f + moveEnergy * 0.40f) * cursorAnimAlpha),
+                                        color = (if (moveEnergy > 0.25f) starGold else frostIce).copy(alpha = (0.46f + moveEnergy * 0.38f) * cursorAnimAlpha),
                                         style = Stroke(width = 4.6f * scaleFactor, join = StrokeJoin.Round)
                                     )
                                 }
                                 drawPath(arrow, color = outlineColor, style = Stroke(width = 2.6f * scaleFactor, join = StrokeJoin.Round))
+                                // Snow-White & Frost-Crystal pointer body
                                 drawPath(
                                     path = arrow,
                                     alpha = cursorAnimAlpha,
                                     brush = Brush.linearGradient(
                                         colors = if (isHolding) {
-                                            listOf(Color.White, solarGold, prismCyan)
+                                            listOf(Color.White, starGold, santaCrimson)
                                         } else {
-                                            listOf(Color.White, dawnIvory, Color(0xFFB3F7FF))
+                                            listOf(Color.White, Color(0xFFF0F9FF), Color(0xFFBAE6FD))
                                         },
                                         start = Offset(xPx, yPx),
                                         end = Offset(xPx + 14f * scaleFactor, yPx + 21f * scaleFactor)
                                     )
                                 )
-                                // Refractive inner prism facet
-                                val facet = Path().apply {
-                                    moveTo(xPx + 1.2f * scaleFactor, yPx + 2.4f * scaleFactor)
-                                    lineTo(xPx + 1.2f * scaleFactor, yPx + 15.0f * scaleFactor)
-                                    lineTo(xPx + 4.6f * scaleFactor, yPx + 11.4f * scaleFactor)
-                                    lineTo(xPx + 10.6f * scaleFactor, yPx + 10.8f * scaleFactor)
+                                // Festive Crimson Candy-Cane Inner Stripe on Blade
+                                val candyStripe = Path().apply {
+                                    moveTo(xPx + 1.4f * scaleFactor, yPx + 3.2f * scaleFactor)
+                                    lineTo(xPx + 1.4f * scaleFactor, yPx + 14.6f * scaleFactor)
+                                    lineTo(xPx + 4.2f * scaleFactor, yPx + 11.6f * scaleFactor)
+                                    lineTo(xPx + 9.2f * scaleFactor, yPx + 10.8f * scaleFactor)
                                     close()
                                 }
                                 drawPath(
-                                    path = facet,
-                                    alpha = cursorAnimAlpha,
+                                    path = candyStripe,
+                                    alpha = cursorAnimAlpha * 0.88f,
                                     brush = Brush.verticalGradient(
-                                        colors = listOf(Color.White.copy(alpha = 0.88f), prismCyan.copy(alpha = 0.46f)),
-                                        startY = yPx,
+                                        colors = listOf(santaCrimson, Color(0xFFBE123C)),
+                                        startY = yPx + 2f * scaleFactor,
                                         endY = yPx + 15f * scaleFactor
                                     )
                                 )
+                                // Golden tail highlight
                                 drawLine(
-                                    color = solarGold.copy(alpha = cursorAnimAlpha * 0.94f),
+                                    color = starGold.copy(alpha = cursorAnimAlpha * 0.95f),
                                     start = Offset(xPx + 5.2f * scaleFactor, yPx + 14.2f * scaleFactor),
                                     end = Offset(xPx + 9.4f * scaleFactor, yPx + 21.2f * scaleFactor),
-                                    strokeWidth = 1.45f * scaleFactor,
+                                    strokeWidth = 1.5f * scaleFactor,
                                     cap = StrokeCap.Round
                                 )
-                                val gemCenter = Offset(xPx + 2.7f * scaleFactor, yPx + 5.4f * scaleFactor)
-                                drawFourPointStar(
-                                    center = gemCenter,
-                                    radius = 2.35f * scaleFactor,
-                                    rotationDeg = auraRotation * 0.35f,
-                                    color = if (isHolding) solarGold else prismCyan,
+
+                                // Cute Santa Hat perched on the back ridge (leaves the click tip razor-sharp!)
+                                val hatAnchorX = xPx + 7.4f * scaleFactor
+                                val hatAnchorY = yPx + 5.4f * scaleFactor
+                                val santaCap = Path().apply {
+                                    moveTo(hatAnchorX - 4.0f * scaleFactor, hatAnchorY + 1.0f * scaleFactor)
+                                    quadraticTo(
+                                        hatAnchorX + 0.5f * scaleFactor, hatAnchorY - 6.8f * scaleFactor,
+                                        hatAnchorX + 7.2f * scaleFactor, hatAnchorY - 3.6f * scaleFactor
+                                    )
+                                    quadraticTo(
+                                        hatAnchorX + 4.4f * scaleFactor, hatAnchorY + 0.6f * scaleFactor,
+                                        hatAnchorX + 4.6f * scaleFactor, hatAnchorY + 2.8f * scaleFactor
+                                    )
+                                    close()
+                                }
+                                drawPath(
+                                    santaCap,
+                                    brush = Brush.linearGradient(
+                                        colors = listOf(Color(0xFFEF4444), Color(0xFFB91C1C)),
+                                        start = Offset(hatAnchorX, hatAnchorY - 6f * scaleFactor),
+                                        end = Offset(hatAnchorX + 5f * scaleFactor, hatAnchorY + 2f * scaleFactor)
+                                    ),
                                     alpha = cursorAnimAlpha
                                 )
+                                drawPath(
+                                    santaCap,
+                                    color = outlineColor,
+                                    style = Stroke(width = 1.0f * scaleFactor, join = StrokeJoin.Round)
+                                )
+                                // Fluffy snow-white hat brim
+                                drawLine(
+                                    color = snowWhite.copy(alpha = cursorAnimAlpha),
+                                    start = Offset(hatAnchorX - 4.2f * scaleFactor, hatAnchorY + 0.9f * scaleFactor),
+                                    end = Offset(hatAnchorX + 4.9f * scaleFactor, hatAnchorY + 2.9f * scaleFactor),
+                                    strokeWidth = 2.6f * scaleFactor,
+                                    cap = StrokeCap.Round
+                                )
+                                // Fluffy pom-pom at hat tip
                                 drawCircle(
-                                    color = (if (isHolding) Color.White else solarGold).copy(alpha = cursorAnimAlpha),
-                                    radius = 0.9f * scaleFactor,
-                                    center = gemCenter
+                                    color = snowWhite.copy(alpha = cursorAnimAlpha),
+                                    radius = 1.9f * scaleFactor,
+                                    center = Offset(hatAnchorX + 7.6f * scaleFactor, hatAnchorY - 3.3f * scaleFactor)
+                                )
+
+                                // Mini Golden Jingle Bell / Snowflake Gem near hilt
+                                val gemCenter = Offset(xPx + 2.8f * scaleFactor, yPx + 6.4f * scaleFactor)
+                                drawSnowflakeCrystal(
+                                    center = gemCenter,
+                                    radius = 2.3f * scaleFactor,
+                                    rotationDeg = auraRotation * 0.35f,
+                                    color = starGold,
+                                    alpha = cursorAnimAlpha,
+                                    detailed = false
                                 )
                             }
                         }
@@ -2675,65 +2277,70 @@ private fun PcCursorOverlay(
                                 if (animationsEnabled) {
                                     drawPath(
                                         hand,
-                                        color = (if (moveEnergy > 0.25f) solarGold else prismCyan).copy(alpha = (0.45f + moveEnergy * 0.38f) * cursorAnimAlpha),
+                                        color = (if (moveEnergy > 0.25f) starGold else frostIce).copy(alpha = (0.45f + moveEnergy * 0.38f) * cursorAnimAlpha),
                                         style = Stroke(width = 4.6f * scaleFactor, join = StrokeJoin.Round)
-                                    )
-                                    drawArc(
-                                        brush = Brush.horizontalGradient(listOf(prismCyan, solarGold, opalRose)),
-                                        startAngle = 15f,
-                                        sweepAngle = 150f,
-                                        useCenter = false,
-                                        topLeft = Offset(xPx - 2.2f * scaleFactor, yPx + 16.2f * scaleFactor),
-                                        size = Size(12.6f * scaleFactor, 5.2f * scaleFactor),
-                                        style = Stroke(width = 1.35f * scaleFactor, cap = StrokeCap.Round)
                                     )
                                 }
                                 drawPath(hand, color = outlineColor, style = Stroke(width = 2.5f * scaleFactor, join = StrokeJoin.Round))
+                                // Santa Velvet Crimson Mitten / Glove
                                 drawPath(
                                     path = hand,
                                     alpha = cursorAnimAlpha,
                                     brush = Brush.verticalGradient(
                                         colors = if (isHolding) {
-                                            listOf(Color.White, solarGold, prismCyan)
+                                            listOf(starGold, Color(0xFFEF4444), Color(0xFF9F1239))
                                         } else {
-                                            listOf(Color.White, dawnIvory, Color(0xFFA8F2FF))
+                                            listOf(Color(0xFFF43F5E), Color(0xFFDC2626), Color(0xFF9F1239))
                                         },
                                         startY = yPx,
                                         endY = yPx + 20f * scaleFactor
                                     )
                                 )
+                                // Fluffy Snow-White Fur Cuff on Santa Glove
                                 drawLine(
-                                    color = solarGold.copy(alpha = cursorAnimAlpha * 0.90f),
-                                    start = Offset(xPx + 0.5f * scaleFactor, yPx + 17.4f * scaleFactor),
-                                    end = Offset(xPx + 7.8f * scaleFactor, yPx + 17.4f * scaleFactor),
-                                    strokeWidth = 1.4f * scaleFactor,
+                                    color = snowWhite.copy(alpha = cursorAnimAlpha),
+                                    start = Offset(xPx - 0.8f * scaleFactor, yPx + 18.2f * scaleFactor),
+                                    end = Offset(xPx + 8.8f * scaleFactor, yPx + 18.2f * scaleFactor),
+                                    strokeWidth = 3.2f * scaleFactor,
                                     cap = StrokeCap.Round
                                 )
-                                val tipStar = Offset(xPx + 0.35f * scaleFactor, yPx + 1.3f * scaleFactor)
-                                drawFourPointStar(
-                                    center = tipStar,
-                                    radius = 2.2f * scaleFactor,
-                                    rotationDeg = auraRotation * 0.4f,
-                                    color = prismCyan,
+                                drawJingleBell(
+                                    center = Offset(xPx + 4.0f * scaleFactor, yPx + 14.0f * scaleFactor),
+                                    radius = 2.1f * scaleFactor,
+                                    tiltDeg = 0f,
                                     alpha = cursorAnimAlpha
                                 )
-                                drawCircle(
-                                    color = solarGold.copy(alpha = cursorAnimAlpha),
-                                    radius = 0.9f * scaleFactor,
-                                    center = tipStar
+                                drawSnowflakeCrystal(
+                                    center = Offset(xPx + 0.35f * scaleFactor, yPx + 1.3f * scaleFactor),
+                                    radius = 2.1f * scaleFactor,
+                                    rotationDeg = auraRotation * 0.4f,
+                                    color = snowWhite,
+                                    alpha = cursorAnimAlpha,
+                                    detailed = false
                                 )
                             }
                         }
 
                         CursorShape.TEXT -> {
+                            // Peppermint Candy-Cane I-Beam
                             val halfH = 9.5f * scaleFactor
                             val serif = 3.8f * scaleFactor
-                            drawLine(outlineColor, Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine(outlineColor, Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 3.6f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(outlineColor, Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
                             drawLine(outlineColor, Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 2.9f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(dawnIvory.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - halfH), Offset(xPx, yPx + halfH), strokeWidth = 1.6f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(prismCyan.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(solarGold.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine(
+                                brush = Brush.verticalGradient(
+                                    colors = listOf(santaCrimson, snowWhite, santaCrimson, snowWhite, santaCrimson),
+                                    startY = yPx - halfH,
+                                    endY = yPx + halfH
+                                ),
+                                start = Offset(xPx, yPx - halfH),
+                                end = Offset(xPx, yPx + halfH),
+                                strokeWidth = 1.8f * scaleFactor,
+                                cap = StrokeCap.Round
+                            )
+                            drawLine(starGold.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx - halfH), Offset(xPx + serif, yPx - halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
+                            drawLine(starGold.copy(alpha = cursorAnimAlpha), Offset(xPx - serif, yPx + halfH), Offset(xPx + serif, yPx + halfH), strokeWidth = 1.4f * scaleFactor, cap = StrokeCap.Round)
                         }
 
                         CursorShape.MOVE -> {
@@ -2741,14 +2348,15 @@ private fun PcCursorOverlay(
                                 val arm = 8.5f * scaleFactor
                                 drawLine(outlineColor, Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
                                 drawLine(outlineColor, Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 3.4f * scaleFactor, cap = StrokeCap.Round)
-                                drawLine(prismCyan.copy(alpha = cursorAnimAlpha), Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                                drawLine(solarGold.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                                drawFourPointStar(
+                                drawLine(frostIce.copy(alpha = cursorAnimAlpha), Offset(xPx - arm, yPx), Offset(xPx + arm, yPx), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
+                                drawLine(santaCrimson.copy(alpha = cursorAnimAlpha), Offset(xPx, yPx - arm), Offset(xPx, yPx + arm), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
+                                drawSnowflakeCrystal(
                                     center = Offset(xPx, yPx),
-                                    radius = 2.7f * scaleFactor,
+                                    radius = 3.2f * scaleFactor,
                                     rotationDeg = auraRotation * 0.5f,
-                                    color = dawnIvory,
-                                    alpha = cursorAnimAlpha
+                                    color = starGold,
+                                    alpha = cursorAnimAlpha,
+                                    detailed = false
                                 )
                             }
                         }
@@ -2756,9 +2364,9 @@ private fun PcCursorOverlay(
                         CursorShape.RESIZE -> {
                             val d = 7.5f * scaleFactor
                             drawLine(outlineColor, Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 3.6f * scaleFactor, cap = StrokeCap.Round)
-                            drawLine(solarGold.copy(alpha = cursorAnimAlpha), Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
-                            drawFourPointStar(center = Offset(xPx - d, yPx - d), radius = 2.2f * scaleFactor, rotationDeg = 45f, color = prismCyan, alpha = cursorAnimAlpha)
-                            drawFourPointStar(center = Offset(xPx + d, yPx + d), radius = 2.2f * scaleFactor, rotationDeg = 45f, color = solarGold, alpha = cursorAnimAlpha)
+                            drawLine(starGold.copy(alpha = cursorAnimAlpha), Offset(xPx - d, yPx - d), Offset(xPx + d, yPx + d), strokeWidth = 1.8f * scaleFactor, cap = StrokeCap.Round)
+                            drawSnowflakeCrystal(center = Offset(xPx - d, yPx - d), radius = 2.4f * scaleFactor, rotationDeg = 45f, color = frostIce, alpha = cursorAnimAlpha, detailed = false)
+                            drawSnowflakeCrystal(center = Offset(xPx + d, yPx + d), radius = 2.4f * scaleFactor, rotationDeg = 45f, color = santaCrimson, alpha = cursorAnimAlpha, detailed = false)
                         }
                     }
                 }

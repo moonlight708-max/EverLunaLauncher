@@ -159,15 +159,16 @@ fun Windows11Taskbar(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(1.4.dp)
+                .height(1.6.dp)
                 .background(
                     Brush.horizontalGradient(
                         listOf(
-                            Color(0xFF7AF6FF).copy(alpha = 0.45f),
-                            Color(0xFFFFD86B).copy(alpha = 0.85f),
-                            Color(0xFFFFF8DF).copy(alpha = 0.90f),
-                            Color(0xFFFFD86B).copy(alpha = 0.85f),
-                            Color(0xFF7AF6FF).copy(alpha = 0.45f)
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.78f),
+                            ChristmasColors.StarGold.copy(alpha = 0.88f),
+                            ChristmasColors.FrostIce.copy(alpha = 0.82f),
+                            ChristmasColors.HollyLeaf.copy(alpha = 0.78f),
+                            ChristmasColors.StarGold.copy(alpha = 0.88f),
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.78f)
                         )
                     )
                 )
@@ -178,7 +179,6 @@ fun Windows11Taskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .align(Alignment.CenterStart)
-                    .thunderShockwaveReactive(intensity = 0.72f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .clickable(onClick = onTaskViewClick)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
@@ -221,7 +221,6 @@ fun Windows11Taskbar(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .height(34.dp)
-                    .thunderShockwaveReactive(intensity = 0.65f, cornerRadiusDp = 17.dp)
                     .clip(RoundedCornerShape(17.dp))
                     .background(HydroSurfaceElevated.copy(alpha = 0.72f))
                     .border(1.dp, HydroCardBorder.copy(alpha = 0.6f), RoundedCornerShape(17.dp))
@@ -316,7 +315,6 @@ fun Windows11Taskbar(
                     horizontalArrangement = Arrangement.spacedBy(4.dp),
                     modifier = Modifier
                         .height(34.dp)
-                        .thunderShockwaveReactive(intensity = 0.60f, cornerRadiusDp = 8.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(HydroCyan.copy(alpha = 0.16f))
                         .border(1.dp, HydroCyan.copy(alpha = 0.55f), RoundedCornerShape(8.dp))
@@ -359,19 +357,18 @@ fun Windows11Taskbar(
                 }
             }
 
-            // Virtual Trackpad & PC Cursor Quick Toggle
+            // Virtual Trackpad & PC Cursor Quick Toggle (Christmas Noel Pad)
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .height(34.dp)
-                    .thunderShockwaveReactive(intensity = 0.85f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (settings.isTrackpadEnabled) {
                             Brush.horizontalGradient(
                                 listOf(
-                                    Color(0xFFFFD86B).copy(alpha = 0.22f),
-                                    Color(0xFF7AF6FF).copy(alpha = 0.20f)
+                                    ChristmasColors.SantaCrimson.copy(alpha = 0.34f),
+                                    ChristmasColors.PineGreen.copy(alpha = 0.34f)
                                 )
                             )
                         } else {
@@ -382,7 +379,7 @@ fun Windows11Taskbar(
                         width = 1.dp,
                         brush = if (settings.isTrackpadEnabled) {
                             Brush.horizontalGradient(
-                                listOf(Color(0xFFFFD86B), Color(0xFFFFF8DF), Color(0xFF7AF6FF))
+                                listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce)
                             )
                         } else {
                             SolidColor(HydroCardBorder.copy(alpha = 0.5f))
@@ -397,14 +394,14 @@ fun Windows11Taskbar(
                     Icon(
                         imageVector = Icons.Rounded.Mouse,
                         contentDescription = "Toggle Virtual Trackpad",
-                        tint = if (settings.isTrackpadEnabled) Color(0xFFFFE484) else TextSecondary,
+                        tint = if (settings.isTrackpadEnabled) ChristmasColors.StarGold else TextSecondary,
                         modifier = Modifier.size(15.dp)
                     )
                     Text(
-                        text = if (settings.isTrackpadEnabled) "Light I" else "Pad",
+                        text = if (settings.isTrackpadEnabled) "Noel Pad" else "Pad",
                         style = MaterialTheme.typography.labelSmall,
                         fontWeight = if (settings.isTrackpadEnabled) FontWeight.SemiBold else FontWeight.Medium,
-                        color = if (settings.isTrackpadEnabled) Color(0xFFFFF3C4) else TextSecondary
+                        color = if (settings.isTrackpadEnabled) ChristmasColors.SnowWhite else TextSecondary
                     )
                 }
             }
@@ -415,7 +412,6 @@ fun Windows11Taskbar(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier
                     .height(36.dp)
-                    .thunderShockwaveReactive(intensity = 0.42f, cornerRadiusDp = 8.dp)
                     .background(
                         color = if (uiState.isQuickSettingsOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
                         else Color.Transparent,
@@ -427,9 +423,7 @@ fun Windows11Taskbar(
             ) {
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .thunderShockwaveReactive(intensity = 1.05f, cornerRadiusDp = 6.dp)
-                        .padding(3.dp)
+                    modifier = Modifier.padding(3.dp)
                 ) {
                     Icon(
                         imageVector = if (uiState.telemetry.isWifiConnected) Icons.Rounded.Wifi else Icons.Rounded.WifiOff,
@@ -440,9 +434,7 @@ fun Windows11Taskbar(
                 }
                 Box(
                     contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .thunderShockwaveReactive(intensity = 1.0f, cornerRadiusDp = 6.dp)
-                        .padding(3.dp)
+                    modifier = Modifier.padding(3.dp)
                 ) {
                     Icon(
                         imageVector = Icons.Rounded.VolumeUp,
@@ -453,9 +445,7 @@ fun Windows11Taskbar(
                 }
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .thunderShockwaveReactive(intensity = 1.18f, cornerRadiusDp = 6.dp)
-                        .padding(horizontal = 3.dp, vertical = 2.dp)
+                    modifier = Modifier.padding(horizontal = 3.dp, vertical = 2.dp)
                 ) {
                     Icon(
                         imageVector = if (uiState.telemetry.isCharging) Icons.Rounded.BatteryChargingFull else Icons.Rounded.BatteryFull,
@@ -475,7 +465,6 @@ fun Windows11Taskbar(
             Column(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
-                    .thunderShockwaveReactive(intensity = 0.78f, cornerRadiusDp = 8.dp)
                     .clip(RoundedCornerShape(8.dp))
                     .background(
                         if (uiState.isCalendarOpen) HydroSurfaceElevated.copy(alpha = 0.85f)
@@ -502,7 +491,6 @@ fun Windows11Taskbar(
                 modifier = Modifier
                     .width(6.dp)
                     .height(28.dp)
-                    .thunderShockwaveReactive(intensity = 0.9f, cornerRadiusDp = 3.dp)
                     .clip(RoundedCornerShape(3.dp))
                     .background(HydroCardBorder.copy(alpha = 0.6f))
                     .clickable(onClick = onShowDesktopClick)
@@ -524,7 +512,6 @@ private fun TaskbarIconSlot(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(38.dp)
-            .thunderShockwaveReactive(intensity = 0.88f, cornerRadiusDp = 8.dp)
             .clip(RoundedCornerShape(8.dp))
             .background(
                 if (isActive) HydroSurfaceElevated.copy(alpha = 0.9f)
@@ -1361,58 +1348,65 @@ fun LockScreenOverlay(
                 .background(
                     Brush.verticalGradient(
                         listOf(
-                            Color(0xE6040B1A),
-                            Color(0xEB0A1F44),
-                            Color(0xF2040B1A)
+                            Color(0xEB041016),
+                            Color(0xF00B2226),
+                            Color(0xF5041016)
                         )
                     )
                 )
                 .clickable(onClick = onUnlock)
-                .padding(32.dp)
         ) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.TopCenter).padding(top = 36.dp)
-            ) {
-                Text(
-                    text = telemetry.formattedTime,
-                    fontSize = 68.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = PneumaIce
-                )
-                Text(
-                    text = "${telemetry.formattedDayOfWeek}, ${telemetry.formattedDate}",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = HydroCyan
-                )
-            }
+            ChristmasSnowfallOverlay(densityMultiplier = 0.8f)
 
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(32.dp)
             ) {
-                Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                        .size(64.dp)
-                        .clip(CircleShape)
-                        .background(Brush.linearGradient(listOf(HydroCyan, Color(0xFF1D4ED8))))
-                        .border(2.dp, RoyalGold, CircleShape)
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 36.dp)
                 ) {
                     Text(
-                        text = userName.take(1).uppercase(),
-                        style = MaterialTheme.typography.headlineMedium,
-                        color = Color.White
+                        text = telemetry.formattedTime,
+                        fontSize = 68.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = PneumaIce
+                    )
+                    Text(
+                        text = "Merry Christmas • ${telemetry.formattedDayOfWeek}, ${telemetry.formattedDate}",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = ChristmasColors.StarGold
                     )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(userName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
-                Spacer(modifier = Modifier.height(8.dp))
-                Text(
-                    text = "Tap anywhere to Sign In to EverLuna Launcher",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = PneumaIce.copy(alpha = 0.8f)
-                )
+
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 24.dp)
+                ) {
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier
+                            .size(64.dp)
+                            .clip(CircleShape)
+                            .background(Brush.linearGradient(listOf(ChristmasColors.SantaCrimson, ChristmasColors.PineGreen)))
+                            .border(2.dp, ChristmasColors.StarGold, CircleShape)
+                    ) {
+                        Text(
+                            text = userName.take(1).uppercase(),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(userName, style = MaterialTheme.typography.titleLarge, color = TextPrimary)
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "Tap anywhere to Sign In to EverLuna Christmas Launcher",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = PneumaIce.copy(alpha = 0.85f)
+                    )
+                }
             }
         }
     }

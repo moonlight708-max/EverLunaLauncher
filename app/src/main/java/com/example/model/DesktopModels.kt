@@ -87,10 +87,10 @@ data class StorageVolumeInfo(
 }
 
 enum class WallpaperTheme(val title: String, val subtitle: String) {
-    OPERA_EPICLESE("Opera Epiclese", "Midnight Hydro Rose & Gold Crest"),
-    PNEUMA_AZURE("Pneuma Azure", "Luminous Fontaine Daylight Waters"),
-    OUSIA_ABYSS("Ousia Abyss", "Deep Violet-Blue Hydro Ripple"),
-    SALON_SOLITAIRE("Salon Solitaire", "Royal Velvet Sapphire & Bubbles"),
+    OPERA_EPICLESE("Silent Night Pine", "Starlit Evergreen, Falling Snow & Hearth Gold"),
+    PNEUMA_AZURE("Frost Crystal Village", "Icy Aurora Blue & Silver Snowfall"),
+    OUSIA_ABYSS("Santa's Velvet Eve", "Crimson Hearth, Pine & Golden Garland"),
+    SALON_SOLITAIRE("Aurora North Pole", "Northern Lights, Spruce & Festive Frost"),
     CUSTOM_IMAGE("Custom Image", "Selected from Phone Gallery"),
     CUSTOM_VIDEO("Live Video", "Looping Video Wallpaper")
 }

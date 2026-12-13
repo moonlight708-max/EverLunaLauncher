@@ -234,25 +234,25 @@ fun FontaineWindowsLogo(size: Dp = 24.dp, modifier: Modifier = Modifier) {
         val r = CornerRadius(this.size.width * 0.08f, this.size.width * 0.08f)
 
         drawRoundRect(
-            color = Color(0xFF7DD3FC),
+            color = Color(0xFFE11D48),
             topLeft = Offset(0f, 0f),
             size = Size(pane, pane),
             cornerRadius = r
         )
         drawRoundRect(
-            color = Color(0xFF38BDF8),
+            color = Color(0xFF16A34A),
             topLeft = Offset(pane + gap, 0f),
             size = Size(pane, pane),
             cornerRadius = r
         )
         drawRoundRect(
-            color = Color(0xFF38BDF8),
+            color = Color(0xFF7DD3FC),
             topLeft = Offset(0f, pane + gap),
             size = Size(pane, pane),
             cornerRadius = r
         )
         drawRoundRect(
-            color = Color(0xFF0284C7),
+            color = Color(0xFFFFD86B),
             topLeft = Offset(pane + gap, pane + gap),
             size = Size(pane, pane),
             cornerRadius = r
