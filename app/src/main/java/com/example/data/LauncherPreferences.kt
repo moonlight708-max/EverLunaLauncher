@@ -87,8 +87,7 @@ class LauncherPreferences(private val context: Context) {
             TaskbarAlignment.entries.firstOrNull { it.name == name }
         } ?: TaskbarAlignment.CENTER
 
-        val legacyFormTwo = prefs[Keys.CURSOR_FORM_TWO] ?: false
-        val resolvedCursorForm = (prefs[Keys.CURSOR_FORM] ?: if (legacyFormTwo) 2 else 1).coerceIn(1, 3)
+        val resolvedCursorForm = 1
 
         LauncherSettingsState(
             virtualScale = (prefs[Keys.VIRTUAL_SCALE] ?: 0.55f).coerceIn(0.45f, 1.0f),
@@ -106,7 +105,7 @@ class LauncherPreferences(private val context: Context) {
             isTrackpadEnabled = prefs[Keys.TRACKPAD_ENABLED] ?: true,
             isCursorVisible = prefs[Keys.CURSOR_VISIBLE] ?: true,
             cursorForm = resolvedCursorForm,
-            isCursorFormTwo = resolvedCursorForm == 2,
+            isCursorFormTwo = false,
             cursorAnimationEnabled = prefs[Keys.CURSOR_ANIMATION] ?: true,
             cursorSoundEnabled = prefs[Keys.CURSOR_SOUND_ENABLED] ?: true,
             showDesktopWidget = prefs[Keys.SHOW_DESKTOP_WIDGET] ?: true,
@@ -187,15 +186,14 @@ class LauncherPreferences(private val context: Context) {
     }
 
     suspend fun setCursorForm(form: Int) {
-        val clamped = form.coerceIn(1, 3)
         context.launcherDataStore.edit { prefs ->
-            prefs[Keys.CURSOR_FORM] = clamped
-            prefs[Keys.CURSOR_FORM_TWO] = (clamped == 2)
+            prefs[Keys.CURSOR_FORM] = 1
+            prefs[Keys.CURSOR_FORM_TWO] = false
         }
     }
 
     suspend fun setCursorFormTwo(enabled: Boolean) {
-        setCursorForm(if (enabled) 2 else 1)
+        setCursorForm(1)
     }
 
     suspend fun setCursorAnimationEnabled(enabled: Boolean) {

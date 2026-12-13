@@ -484,8 +484,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Dual Lightning Aura & Motion FX",
-                            subtitle = "Wrap all cursor appearances in an animated Blue & Gold lightning aura with electric wakes and thunder click bursts."
+                            title = "Radiant Light Aura & Motion FX",
+                            subtitle = "Wrap the cursor in a shimmering Prism Gold & Cyan light aura with silky light-ribbon wakes and prism starbursts."
                         ) {
                             Switch(
                                 checked = settings.cursorAnimationEnabled,
@@ -499,8 +499,8 @@ fun SettingsApp(
                     }
                     item {
                         SettingsSectionCard(
-                            title = "Thunder Click & Toggle Audio",
-                            subtitle = "Play crisp thunderbolt sound effects on cursor clicks and when summoning or dismissing the trackpad."
+                            title = "Crystal Light Click & Toggle Audio",
+                            subtitle = "Play harmonic crystal chime and harp sound effects on cursor clicks and when summoning or dismissing the trackpad."
                         ) {
                             Switch(
                                 checked = settings.cursorSoundEnabled,

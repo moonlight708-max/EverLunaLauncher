@@ -117,10 +117,7 @@ class MainActivity : ComponentActivity() {
                             desktopRootView = desktopComposeView,
                             onToggleTrackpad = { enabled -> viewModel.setTrackpadEnabled(enabled) },
                             onResizeTrackpad = { w, h -> viewModel.setTrackpadSize(w, h) },
-                            onToggleFormTwo = { enabled -> viewModel.setCursorFormTwo(enabled) },
-                            onSelectCursorForm = { form -> viewModel.setCursorForm(form) },
-                            onTriggerShockwave = { xPx, yPx, power -> viewModel.triggerCursorShockwave(xPx, yPx, power, effectStyle = 0) },
-                            onTriggerJudgmentSkill = { xPx, yPx, power -> viewModel.triggerCursorShockwave(xPx, yPx, power, effectStyle = 1) }
+                            onTriggerShockwave = { xPx, yPx, power -> viewModel.triggerCursorShockwave(xPx, yPx, power, effectStyle = 0) }
                         )
                     }
                 }

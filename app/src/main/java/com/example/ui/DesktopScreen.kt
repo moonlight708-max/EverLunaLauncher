@@ -146,22 +146,17 @@ fun DesktopScreen(
     LaunchedEffect(shockwaveEvent.token) {
         if (shockwaveEvent.token <= 0) return@LaunchedEffect
         val power = shockwaveEvent.powerLevel.coerceIn(1f, 3f)
-        val isJudgment = shockwaveEvent.effectStyle == 1
-        val waveDurationMs = if (isJudgment) {
-            1950f + (power - 1f) * 260f
-        } else {
-            (if (shockwaveEvent.cursorForm == 3) 1520f else 1240f) + (power - 1f) * 240f
-        }
-        val settleTailMs = if (isJudgment) 650f else 580f
+        val waveDurationMs = 1360f + (power - 1f) * 260f
+        val settleTailMs = 620f
         val maxRadius = (rootDiagPx * 1.15f).coerceAtLeast(1200f)
         val startMs = SystemClock.uptimeMillis()
 
         shockwaveHost.originXpx = shockwaveEvent.originXpx
         shockwaveHost.originYpx = shockwaveEvent.originYpx
         shockwaveHost.powerLevel = power
-        shockwaveHost.isFormTwo = shockwaveEvent.isFormTwo
-        shockwaveHost.cursorForm = shockwaveEvent.cursorForm
-        shockwaveHost.effectStyle = shockwaveEvent.effectStyle
+        shockwaveHost.isFormTwo = false
+        shockwaveHost.cursorForm = 1
+        shockwaveHost.effectStyle = 0
         shockwaveHost.waveSpeedPxPerMs = maxRadius / waveDurationMs
         shockwaveHost.waveStartUptimeMs = startMs
         shockwaveHost.frameUptimeMs = startMs
@@ -242,19 +237,14 @@ fun DesktopScreen(
             modifier = rootModifier.graphicsLayer {
                 if (shockwaveHost.isActive) {
                     val elapsedMs = (shockwaveHost.frameUptimeMs - shockwaveHost.waveStartUptimeMs).coerceAtLeast(0L)
-                    if (shockwaveHost.effectStyle == 1) {
-                        if (elapsedMs in 180L..1280L) {
-                            val pulseT = (elapsedMs - 180L) / 1100f
-                            val starfallDecay = sin(pulseT * PI.toFloat())
-                            val amp = (2.2f + (shockwaveHost.powerLevel - 1f) * 2.0f).dp.toPx() * starfallDecay
-                            translationX = sin(elapsedMs * 0.09f) * amp * 0.7f
-                            translationY = cos(elapsedMs * 0.16f) * amp
-                        }
-                    } else if (elapsedMs < 360L) {
-                        val decay = exp(-elapsedMs / 105f)
-                        val amp = (2.8f + (shockwaveHost.powerLevel - 1f) * 3.4f).dp.toPx() * decay
-                        translationX = sin(elapsedMs * 0.14f) * amp
-                        translationY = cos(elapsedMs * 0.19f) * amp * 0.8f
+                    if (elapsedMs < 520L) {
+                        val pulseT = (elapsedMs / 520f).coerceIn(0f, 1f)
+                        val waveBreath = sin(pulseT * PI.toFloat())
+                        val liftAmp = (1.6f + (shockwaveHost.powerLevel - 1f) * 1.4f).dp.toPx() * waveBreath
+                        translationY = -liftAmp
+                        val sc = 1f + (0.005f + (shockwaveHost.powerLevel - 1f) * 0.004f) * waveBreath
+                        scaleX = sc
+                        scaleY = sc
                     }
                 }
             }
