@@ -234,6 +234,26 @@ fun FurinaWallpaper(
                 center = moonCenter
             )
 
+            // 4b. Distant Santa Sleigh gliding gracefully across the aurora & moonlit sky
+            val sleighX = w * ((phase * 1.3f) % 1.25f - 0.12f)
+            val sleighY = h * 0.22f - sin(phase * 2f * PI).toFloat() * h * 0.045f
+            for (d in 1..6) {
+                drawChristmasStar(
+                    center = Offset(sleighX - d * 14.dp.toPx(), sleighY + d * 2.dp.toPx()),
+                    radius = (2.6f - d * 0.28f).dp.toPx().coerceAtLeast(0.8f),
+                    rotationDeg = phase * 360f + d * 25f,
+                    color = ChristmasColors.StarGold,
+                    alpha = (0.72f - d * 0.10f).coerceAtLeast(0.05f)
+                )
+            }
+            drawSleighSilhouette(
+                center = Offset(sleighX, sleighY),
+                scalePx = 11.dp.toPx(),
+                tiltDeg = -8f,
+                color = ChristmasColors.SantaCrimson.copy(alpha = 0.85f),
+                alpha = 0.78f
+            )
+
             // 5. Distant Snowy Hills
             val backHill = Path().apply {
                 moveTo(0f, h)
@@ -373,6 +393,98 @@ fun FurinaWallpaper(
                 alpha = 0.98f
             )
 
+            // 7b. Cozy Warm-Lit Snowy Winter Cabin on Left Hillside
+            val cabX = w * 0.24f
+            val cabY = h * 0.78f
+            val cabW = 46.dp.toPx()
+            val cabH = 28.dp.toPx()
+            // Chimney & warm drifting winter smoke puffs
+            drawRect(
+                color = Color(0xFF3F1D2B),
+                topLeft = Offset(cabX + cabW * 0.20f, cabY - cabH - 12.dp.toPx()),
+                size = Size(8.dp.toPx(), 14.dp.toPx())
+            )
+            for (sm in 0..3) {
+                val smPhase = (phase * 4f + sm * 0.25f) % 1f
+                drawCircle(
+                    color = ChristmasColors.SnowTint.copy(alpha = (1f - smPhase) * 0.28f),
+                    radius = (3.5f + smPhase * 5.5f).dp.toPx(),
+                    center = Offset(
+                        cabX + cabW * 0.24f + sin(smPhase * 4f) * 6.dp.toPx() + smPhase * 8.dp.toPx(),
+                        cabY - cabH - 14.dp.toPx() - smPhase * 26.dp.toPx()
+                    )
+                )
+            }
+            drawRect(
+                color = Color(0xFF2B171D),
+                topLeft = Offset(cabX - cabW * 0.5f, cabY - cabH),
+                size = Size(cabW, cabH)
+            )
+            // Snowy gable roof
+            val roof = Path().apply {
+                moveTo(cabX - cabW * 0.62f, cabY - cabH + 2.dp.toPx())
+                lineTo(cabX, cabY - cabH - 18.dp.toPx())
+                lineTo(cabX + cabW * 0.62f, cabY - cabH + 2.dp.toPx())
+                close()
+            }
+            drawPath(roof, color = Color(0xFF4C0818))
+            drawPath(
+                Path().apply {
+                    moveTo(cabX - cabW * 0.64f, cabY - cabH + 2.dp.toPx())
+                    lineTo(cabX, cabY - cabH - 19.dp.toPx())
+                    lineTo(cabX + cabW * 0.64f, cabY - cabH + 2.dp.toPx())
+                },
+                color = ChristmasColors.SnowWhite.copy(alpha = 0.85f),
+                style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round)
+            )
+            // Warm glowing cabin windows
+            drawRect(
+                color = ChristmasColors.StarGold.copy(alpha = 0.88f * pulse.coerceAtMost(1f)),
+                topLeft = Offset(cabX - cabW * 0.30f, cabY - cabH * 0.66f),
+                size = Size(10.dp.toPx(), 10.dp.toPx())
+            )
+            drawRect(
+                color = ChristmasColors.CandleGold.copy(alpha = 0.90f),
+                topLeft = Offset(cabX + cabW * 0.08f, cabY - cabH * 0.66f),
+                size = Size(10.dp.toPx(), 10.dp.toPx())
+            )
+
+            // 7c. Wrapped Christmas Gift Boxes & Cheerful Snowman near Hero Tree
+            val gift1X = heroX - heroW * 0.34f
+            val giftY = heroBaseY - 12.dp.toPx()
+            drawRect(color = ChristmasColors.SantaCrimson, topLeft = Offset(gift1X, giftY), size = Size(16.dp.toPx(), 13.dp.toPx()))
+            drawRect(color = ChristmasColors.StarGold, topLeft = Offset(gift1X + 6.5.dp.toPx(), giftY), size = Size(3.dp.toPx(), 13.dp.toPx()))
+            drawRect(color = ChristmasColors.StarGold, topLeft = Offset(gift1X, giftY + 5.dp.toPx()), size = Size(16.dp.toPx(), 3.dp.toPx()))
+
+            val gift2X = heroX + heroW * 0.14f
+            drawRect(color = ChristmasColors.PineGreen, topLeft = Offset(gift2X, giftY - 2.dp.toPx()), size = Size(18.dp.toPx(), 15.dp.toPx()))
+            drawRect(color = ChristmasColors.SnowWhite, topLeft = Offset(gift2X + 7.5.dp.toPx(), giftY - 2.dp.toPx()), size = Size(3.dp.toPx(), 15.dp.toPx()))
+            drawRect(color = ChristmasColors.SantaCrimson, topLeft = Offset(gift2X, giftY + 4.dp.toPx()), size = Size(18.dp.toPx(), 3.dp.toPx()))
+
+            // Cute Snowman beside the Christmas tree
+            val smX = heroX + heroW * 0.44f
+            val smBaseY = heroBaseY + 2.dp.toPx()
+            drawCircle(color = ChristmasColors.SnowTint, radius = 12.dp.toPx(), center = Offset(smX, smBaseY - 11.dp.toPx()))
+            drawCircle(color = ChristmasColors.SnowWhite, radius = 8.5.dp.toPx(), center = Offset(smX, smBaseY - 27.dp.toPx()))
+            drawCircle(color = ChristmasColors.SnowWhite, radius = 6.2.dp.toPx(), center = Offset(smX, smBaseY - 39.dp.toPx()))
+            // Red festive scarf + hat
+            drawLine(
+                color = ChristmasColors.SantaCrimson,
+                start = Offset(smX - 6.dp.toPx(), smBaseY - 33.dp.toPx()),
+                end = Offset(smX + 7.dp.toPx(), smBaseY - 33.dp.toPx()),
+                strokeWidth = 3.2.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawLine(
+                color = ChristmasColors.SantaCrimson,
+                start = Offset(smX + 4.dp.toPx(), smBaseY - 33.dp.toPx()),
+                end = Offset(smX + 8.dp.toPx(), smBaseY - 24.dp.toPx()),
+                strokeWidth = 2.6.dp.toPx(),
+                cap = StrokeCap.Round
+            )
+            drawRect(color = Color(0xFF1E293B), topLeft = Offset(smX - 5.dp.toPx(), smBaseY - 52.dp.toPx()), size = Size(10.dp.toPx(), 8.dp.toPx()))
+            drawLine(color = Color(0xFF1E293B), start = Offset(smX - 7.5.dp.toPx(), smBaseY - 44.dp.toPx()), end = Offset(smX + 7.5.dp.toPx(), smBaseY - 44.dp.toPx()), strokeWidth = 2.2.dp.toPx(), cap = StrokeCap.Round)
+
             // 8. Soft Foreground Snowbank
             val frontSnow = Path().apply {
                 moveTo(0f, h)
@@ -396,11 +508,11 @@ fun FurinaWallpaper(
                     quadraticTo(w * 0.32f, h * 0.78f, w * 0.62f, h * 0.84f)
                     quadraticTo(w * 0.86f, h * 0.89f, w, h * 0.82f)
                 },
-                color = ChristmasColors.SnowWhite.copy(alpha = 0.30f),
-                style = Stroke(width = 2.6.dp.toPx(), cap = StrokeCap.Round)
+                color = ChristmasColors.SnowWhite.copy(alpha = 0.36f),
+                style = Stroke(width = 2.8.dp.toPx(), cap = StrokeCap.Round)
             )
 
-            // 9. Delicate Festive Fairy-Light Garland Draped Across Top Corners
+            // 9. Delicate Festive Fairy-Light Garland & Shimmering Icicles Draped Across Top Corners
             val garlandDroop = 16.dp.toPx()
             val garlandPath = Path().apply {
                 moveTo(0f, 4.dp.toPx())
@@ -409,10 +521,10 @@ fun FurinaWallpaper(
             }
             drawPath(
                 garlandPath,
-                color = Color(0xFF14532D).copy(alpha = 0.75f),
-                style = Stroke(width = 2.0.dp.toPx(), cap = StrokeCap.Round)
+                color = Color(0xFF14532D).copy(alpha = 0.80f),
+                style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
             )
-            val bulbCount = 22
+            val bulbCount = 24
             for (b in 1 until bulbCount) {
                 val u = b.toFloat() / bulbCount.toFloat()
                 val bx = w * u
@@ -425,6 +537,21 @@ fun FurinaWallpaper(
                     2 -> ChristmasColors.FrostIce
                     else -> ChristmasColors.HollyLeaf
                 }
+                // Tiny shimmering crystal icicle between lights
+                if (b % 2 == 1) {
+                    val icicleLen = (7f + (b % 3) * 3f).dp.toPx()
+                    drawLine(
+                        brush = Brush.verticalGradient(
+                            listOf(ChristmasColors.SnowWhite.copy(alpha = 0.55f), ChristmasColors.FrostIce.copy(alpha = 0.15f)),
+                            startY = by,
+                            endY = by + icicleLen
+                        ),
+                        start = Offset(bx - 12.dp.toPx(), by),
+                        end = Offset(bx - 12.dp.toPx(), by + icicleLen),
+                        strokeWidth = 1.6.dp.toPx(),
+                        cap = StrokeCap.Round
+                    )
+                }
                 drawCircle(
                     color = bCol.copy(alpha = 0.30f * blink),
                     radius = 7.dp.toPx(),
@@ -432,7 +559,7 @@ fun FurinaWallpaper(
                 )
                 drawCircle(
                     color = bCol.copy(alpha = 0.92f * blink),
-                    radius = 2.3.dp.toPx(),
+                    radius = 2.4.dp.toPx(),
                     center = Offset(bx, by + 2.dp.toPx())
                 )
             }

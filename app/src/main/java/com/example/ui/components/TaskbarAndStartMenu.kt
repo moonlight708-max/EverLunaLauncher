@@ -1,10 +1,17 @@
 package com.example.ui.components
 
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -67,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
@@ -136,43 +144,89 @@ fun Windows11Taskbar(
         PcAppType.SETTINGS
     )
 
+    val taskbarInfinite = rememberInfiniteTransition(label = "taskbar_xmas_lights")
+    val lightTick by taskbarInfinite.animateFloat(
+        initialValue = 0f,
+        targetValue = 6.28318f,
+        animationSpec = infiniteRepeatable(
+            animation = tween(durationMillis = 3600, easing = LinearEasing),
+            repeatMode = RepeatMode.Restart
+        ),
+        label = "taskbar_light_tick"
+    )
+
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(48.dp)
+            .height(50.dp)
             .background(
-                Brush.verticalGradient(
+                Brush.horizontalGradient(
                     listOf(
-                        FontaineNavy.copy(alpha = 0.88f),
-                        AbyssalMidnight.copy(alpha = 0.94f)
+                        Color(0xFF071B1E).copy(alpha = 0.94f),
+                        Color(0xFF0E2C29).copy(alpha = 0.92f),
+                        Color(0xFF280C17).copy(alpha = 0.92f),
+                        Color(0xFF071B1E).copy(alpha = 0.94f)
                     )
                 )
             )
             .border(
                 width = 1.dp,
-                color = HydroCardBorder.copy(alpha = 0.45f)
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        ChristmasColors.FrostIce.copy(alpha = 0.42f),
+                        ChristmasColors.StarGold.copy(alpha = 0.52f),
+                        ChristmasColors.SantaCrimson.copy(alpha = 0.46f)
+                    )
+                ),
+                shape = androidx.compose.ui.graphics.RectangleShape
             )
             .cursorOccluding()
             .padding(horizontal = 8.dp)
     ) {
-        Box(
+        // Festive twinkling Christmas Fairy-Light Garland along the top edge of Taskbar
+        Canvas(
             modifier = Modifier
                 .align(Alignment.TopCenter)
                 .fillMaxWidth()
-                .height(1.6.dp)
-                .background(
-                    Brush.horizontalGradient(
-                        listOf(
-                            ChristmasColors.SantaCrimson.copy(alpha = 0.78f),
-                            ChristmasColors.StarGold.copy(alpha = 0.88f),
-                            ChristmasColors.FrostIce.copy(alpha = 0.82f),
-                            ChristmasColors.HollyLeaf.copy(alpha = 0.78f),
-                            ChristmasColors.StarGold.copy(alpha = 0.88f),
-                            ChristmasColors.SantaCrimson.copy(alpha = 0.78f)
-                        )
+                .height(6.dp)
+        ) {
+            drawLine(
+                brush = Brush.horizontalGradient(
+                    listOf(
+                        ChristmasColors.SantaCrimson.copy(alpha = 0.85f),
+                        ChristmasColors.StarGold.copy(alpha = 0.92f),
+                        ChristmasColors.FrostIce.copy(alpha = 0.85f),
+                        ChristmasColors.HollyLeaf.copy(alpha = 0.85f),
+                        ChristmasColors.StarGold.copy(alpha = 0.92f),
+                        ChristmasColors.SantaCrimson.copy(alpha = 0.85f)
                     )
+                ),
+                start = Offset(0f, 1.dp.toPx()),
+                end = Offset(size.width, 1.dp.toPx()),
+                strokeWidth = 1.6.dp.toPx()
+            )
+            val bulbCount = 24
+            for (i in 1 until bulbCount) {
+                val bx = size.width * (i.toFloat() / bulbCount.toFloat())
+                val blink = 0.52f + 0.48f * kotlin.math.sin(lightTick + i * 0.85f)
+                val bCol = when (i % 4) {
+                    0 -> ChristmasColors.StarGold
+                    1 -> ChristmasColors.SantaCrimson
+                    2 -> ChristmasColors.FrostIce
+                    else -> ChristmasColors.HollyLeaf
+                }
+                drawCircle(
+                    color = bCol.copy(alpha = 0.30f * blink),
+                    radius = 4.2.dp.toPx(),
+                    center = Offset(bx, 2.2.dp.toPx())
                 )
-        )
+                drawCircle(
+                    color = bCol.copy(alpha = 0.95f * blink),
+                    radius = 1.6.dp.toPx(),
+                    center = Offset(bx, 2.2.dp.toPx())
+                )
+            }
+        }
         // Left side indicator (Desktop Name or mini weather/status)
         if (settings.taskbarAlignment == TaskbarAlignment.CENTER) {
             Row(
@@ -216,14 +270,30 @@ fun Windows11Taskbar(
                 FontaineWindowsLogo(size = 20.dp)
             }
 
-            // Search Pill
+            // Festive Winter Search Pill
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .height(34.dp)
                     .clip(RoundedCornerShape(17.dp))
-                    .background(HydroSurfaceElevated.copy(alpha = 0.72f))
-                    .border(1.dp, HydroCardBorder.copy(alpha = 0.6f), RoundedCornerShape(17.dp))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                Color(0xFF10302F).copy(alpha = 0.84f),
+                                Color(0xFF28121A).copy(alpha = 0.78f)
+                            )
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(
+                                ChristmasColors.SnowWhite.copy(alpha = 0.55f),
+                                ChristmasColors.StarGold.copy(alpha = 0.65f)
+                            )
+                        ),
+                        shape = RoundedCornerShape(17.dp)
+                    )
                     .clickable(onClick = onSearchClick)
                     .padding(horizontal = 10.dp)
                     .testTag("taskbar_search_button")
@@ -231,14 +301,14 @@ fun Windows11Taskbar(
                 Icon(
                     imageVector = Icons.Rounded.Search,
                     contentDescription = "Search",
-                    tint = HydroCyan,
+                    tint = ChristmasColors.StarGold,
                     modifier = Modifier.size(16.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Search",
+                    text = "Search Xmas",
                     style = MaterialTheme.typography.bodyMedium,
-                    color = TextSecondary
+                    color = ChristmasColors.SnowTint
                 )
             }
 
@@ -486,13 +556,21 @@ fun Windows11Taskbar(
                 )
             }
 
-            // Show Desktop sliver
+            // Show Desktop Peppermint Sliver
             Box(
                 modifier = Modifier
                     .width(6.dp)
                     .height(28.dp)
                     .clip(RoundedCornerShape(3.dp))
-                    .background(HydroCardBorder.copy(alpha = 0.6f))
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(
+                                ChristmasColors.SantaCrimson.copy(alpha = 0.85f),
+                                ChristmasColors.SnowWhite.copy(alpha = 0.85f),
+                                ChristmasColors.StarGold.copy(alpha = 0.85f)
+                            )
+                        )
+                    )
                     .clickable(onClick = onShowDesktopClick)
                     .testTag("taskbar_show_desktop")
             )
@@ -512,10 +590,38 @@ private fun TaskbarIconSlot(
         contentAlignment = Alignment.Center,
         modifier = modifier
             .size(38.dp)
-            .clip(RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
             .background(
-                if (isActive) HydroSurfaceElevated.copy(alpha = 0.9f)
-                else Color.White.copy(alpha = 0.04f)
+                if (isActive) {
+                    Brush.verticalGradient(
+                        listOf(
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.28f),
+                            ChristmasColors.PineGreen.copy(alpha = 0.30f)
+                        )
+                    )
+                } else {
+                    Brush.verticalGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.08f),
+                            Color.White.copy(alpha = 0.03f)
+                        )
+                    )
+                }
+            )
+            .border(
+                width = if (isActive) 1.dp else 0.7.dp,
+                brush = if (isActive) {
+                    Brush.linearGradient(
+                        listOf(
+                            ChristmasColors.SnowWhite.copy(alpha = 0.78f),
+                            ChristmasColors.StarGold.copy(alpha = 0.85f),
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.72f)
+                        )
+                    )
+                } else {
+                    SolidColor(ChristmasColors.SnowWhite.copy(alpha = 0.14f))
+                },
+                shape = RoundedCornerShape(10.dp)
             )
             .clickable(onClick = onClick)
     ) {
@@ -525,10 +631,18 @@ private fun TaskbarIconSlot(
                 modifier = Modifier
                     .align(Alignment.BottomCenter)
                     .padding(bottom = 2.dp)
-                    .width(if (isActive) 16.dp else 7.dp)
+                    .width(if (isActive) 18.dp else 8.dp)
                     .height(3.dp)
                     .clip(RoundedCornerShape(2.dp))
-                    .background(if (isActive) HydroCyan else PneumaIce.copy(alpha = 0.7f))
+                    .background(
+                        if (isActive) {
+                            Brush.horizontalGradient(
+                                listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce)
+                            )
+                        } else {
+                            SolidColor(ChristmasColors.FrostIce.copy(alpha = 0.72f))
+                        }
+                    )
             )
         }
     }
@@ -569,11 +683,45 @@ fun StartMenuOverlay(
                 .width(560.dp)
                 .height(470.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(FontaineNavy.copy(alpha = 0.94f))
-                .border(1.2.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A2422).copy(alpha = 0.95f),
+                            FontaineNavy.copy(alpha = 0.95f),
+                            Color(0xFF280B15).copy(alpha = 0.94f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.4.dp,
+                    brush = Brush.linearGradient(
+                        listOf(
+                            ChristmasColors.SnowWhite.copy(alpha = 0.68f),
+                            ChristmasColors.StarGold.copy(alpha = 0.75f),
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.68f)
+                        )
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                )
                 .cursorOccluding()
                 .clickable(enabled = false, onClick = {})
         ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(
+                                ChristmasColors.SantaCrimson,
+                                ChristmasColors.StarGold,
+                                ChristmasColors.SnowWhite,
+                                ChristmasColors.HollyLeaf,
+                                ChristmasColors.SantaCrimson
+                            )
+                        )
+                    )
+            )
             // Search Bar inside Start Menu
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -900,8 +1048,21 @@ fun QuickSettingsFlyout(
             modifier = Modifier
                 .width(340.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(FontaineNavy.copy(alpha = 0.95f))
-                .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0B2524).copy(alpha = 0.96f),
+                            Color(0xFF210B14).copy(alpha = 0.95f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(ChristmasColors.StarGold.copy(alpha = 0.72f), ChristmasColors.FrostIce.copy(alpha = 0.62f))
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                )
                 .cursorOccluding()
                 .clickable(enabled = false, onClick = {})
                 .padding(14.dp)
@@ -1027,12 +1188,27 @@ private fun QuickTile(
         modifier = modifier
             .height(62.dp)
             .clip(RoundedCornerShape(10.dp))
-            .background(if (active) HydroCyan.copy(alpha = 0.22f) else HydroSurfaceElevated)
-            .border(1.dp, if (active) HydroCyan else HydroCardBorder, RoundedCornerShape(10.dp))
+            .background(
+                if (active) {
+                    Brush.linearGradient(
+                        listOf(
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.34f),
+                            ChristmasColors.PineGreen.copy(alpha = 0.34f)
+                        )
+                    )
+                } else {
+                    SolidColor(HydroSurfaceElevated.copy(alpha = 0.85f))
+                }
+            )
+            .border(
+                width = 1.dp,
+                color = if (active) ChristmasColors.StarGold.copy(alpha = 0.88f) else HydroCardBorder.copy(alpha = 0.65f),
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .padding(6.dp)
     ) {
-        Icon(icon, contentDescription = label, tint = if (active) HydroCyan else TextSecondary, modifier = Modifier.size(18.dp))
+        Icon(icon, contentDescription = label, tint = if (active) ChristmasColors.StarGold else TextSecondary, modifier = Modifier.size(18.dp))
         Spacer(modifier = Modifier.height(4.dp))
         Text(label, style = MaterialTheme.typography.labelSmall, color = TextPrimary, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
@@ -1060,12 +1236,25 @@ fun CalendarFlyout(
             modifier = Modifier
                 .width(300.dp)
                 .clip(RoundedCornerShape(14.dp))
-                .background(FontaineNavy.copy(alpha = 0.95f))
-                .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A2422).copy(alpha = 0.96f),
+                            Color(0xFF280B15).copy(alpha = 0.94f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.2.dp,
+                    brush = Brush.linearGradient(
+                        listOf(ChristmasColors.StarGold.copy(alpha = 0.72f), ChristmasColors.FrostIce.copy(alpha = 0.62f))
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                )
                 .clickable(enabled = false, onClick = {})
                 .padding(14.dp)
         ) {
-            Text(telemetry.formattedDayOfWeek, style = MaterialTheme.typography.titleMedium, color = HydroCyan)
+            Text("Merry Christmas • ${telemetry.formattedDayOfWeek}", style = MaterialTheme.typography.titleMedium, color = ChristmasColors.StarGold)
             Text("${telemetry.formattedDate} • ${telemetry.formattedTime}", style = MaterialTheme.typography.headlineMedium, color = TextPrimary)
             Spacer(modifier = Modifier.height(10.dp))
 
@@ -1098,13 +1287,19 @@ fun CalendarFlyout(
                                 modifier = Modifier
                                     .size(34.dp)
                                     .clip(CircleShape)
-                                    .background(if (isToday) HydroCyan else Color.Transparent)
+                                    .background(
+                                        if (isToday) Brush.linearGradient(listOf(ChristmasColors.SantaCrimson, Color(0xFF9F1239)))
+                                        else SolidColor(Color.Transparent)
+                                    )
+                                    .then(
+                                        if (isToday) Modifier.border(1.3.dp, ChristmasColors.StarGold, CircleShape) else Modifier
+                                    )
                             ) {
                                 if (valid) {
                                     Text(
                                         text = dayNum.toString(),
                                         style = MaterialTheme.typography.bodyMedium,
-                                        color = if (isToday) AbyssalMidnight else TextPrimary,
+                                        color = if (isToday) ChristmasColors.SnowWhite else TextPrimary,
                                         fontWeight = if (isToday) FontWeight.Bold else FontWeight.Normal
                                     )
                                 }
@@ -1136,7 +1331,7 @@ fun TaskViewOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(AbyssalMidnight.copy(alpha = 0.82f))
+                .background(AbyssalMidnight.copy(alpha = 0.85f))
                 .clickable(onClick = onDismiss)
                 .padding(24.dp)
         ) {
@@ -1144,7 +1339,7 @@ fun TaskViewOverlay(
                 verticalArrangement = Arrangement.spacedBy(18.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
-                Text("Virtual Desktops & Open Windows", style = MaterialTheme.typography.headlineMedium, color = PneumaIce)
+                Text("Winter Desktops & Open Windows", style = MaterialTheme.typography.headlineMedium, color = ChristmasColors.CandleGold)
 
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     VirtualDesktopId.entries.forEach { desktop ->
@@ -1152,15 +1347,34 @@ fun TaskViewOverlay(
                         val count = uiState.windows.count { it.desktopId == desktop }
                         Column(
                             modifier = Modifier
-                                .width(200.dp)
+                                .width(205.dp)
                                 .clip(RoundedCornerShape(12.dp))
-                                .background(if (active) HydroSurfaceElevated else FontaineNavy)
-                                .border(1.5.dp, if (active) HydroCyan else HydroCardBorder, RoundedCornerShape(12.dp))
+                                .background(
+                                    if (active) {
+                                        Brush.linearGradient(
+                                            listOf(
+                                                Color(0xFF143C36).copy(alpha = 0.94f),
+                                                Color(0xFF42101F).copy(alpha = 0.92f)
+                                            )
+                                        )
+                                    } else {
+                                        SolidColor(FontaineNavy.copy(alpha = 0.92f))
+                                    }
+                                )
+                                .border(
+                                    width = if (active) 1.6.dp else 1.dp,
+                                    brush = if (active) {
+                                        Brush.horizontalGradient(listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce))
+                                    } else {
+                                        SolidColor(HydroCardBorder)
+                                    },
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                                 .clickable { onSwitchDesktop(desktop) }
                                 .padding(14.dp)
                         ) {
-                            Text(desktop.label, style = MaterialTheme.typography.titleMedium, color = if (active) HydroCyan else TextPrimary)
-                            Text("$count open window(s)", style = MaterialTheme.typography.bodyMedium, color = TextSecondary)
+                            Text(desktop.label, style = MaterialTheme.typography.titleMedium, color = if (active) ChristmasColors.StarGold else TextPrimary)
+                            Text("$count open window(s)", style = MaterialTheme.typography.bodyMedium, color = if (active) ChristmasColors.SnowTint else TextSecondary)
                         }
                     }
                 }
@@ -1182,8 +1396,15 @@ fun TaskViewOverlay(
                                 modifier = Modifier
                                     .height(130.dp)
                                     .clip(RoundedCornerShape(12.dp))
-                                    .background(HydroGlassDark)
-                                    .border(1.dp, HydroCardBorder, RoundedCornerShape(12.dp))
+                                    .background(
+                                        Brush.verticalGradient(
+                                            listOf(
+                                                ChristmasColors.PineVelvet.copy(alpha = 0.94f),
+                                                Color(0xFF280B15).copy(alpha = 0.90f)
+                                            )
+                                        )
+                                    )
+                                    .border(1.1.dp, ChristmasColors.StarGold.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
                                     .clickable {
                                         onSelectWindow(win.id)
                                         onDismiss()
@@ -1253,8 +1474,22 @@ fun SearchOverlay(
                 .width(500.dp)
                 .height(420.dp)
                 .clip(RoundedCornerShape(16.dp))
-                .background(FontaineNavy.copy(alpha = 0.95f))
-                .border(1.2.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(16.dp))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A2422).copy(alpha = 0.96f),
+                            FontaineNavy.copy(alpha = 0.96f),
+                            Color(0xFF280B15).copy(alpha = 0.94f)
+                        )
+                    )
+                )
+                .border(
+                    width = 1.3.dp,
+                    brush = Brush.linearGradient(
+                        listOf(ChristmasColors.SnowWhite.copy(alpha = 0.65f), ChristmasColors.StarGold.copy(alpha = 0.72f), ChristmasColors.SantaCrimson.copy(alpha = 0.65f))
+                    ),
+                    shape = RoundedCornerShape(16.dp)
+                )
                 .clickable(enabled = false, onClick = {})
                 .padding(16.dp)
         ) {
@@ -1264,11 +1499,11 @@ fun SearchOverlay(
                     .fillMaxWidth()
                     .height(40.dp)
                     .clip(RoundedCornerShape(20.dp))
-                    .background(AbyssalMidnight.copy(alpha = 0.8f))
-                    .border(1.dp, HydroCyan.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                    .background(AbyssalMidnight.copy(alpha = 0.82f))
+                    .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.65f), RoundedCornerShape(20.dp))
                     .padding(horizontal = 14.dp)
             ) {
-                Icon(Icons.Rounded.Search, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(18.dp))
+                Icon(Icons.Rounded.Search, contentDescription = null, tint = ChristmasColors.StarGold, modifier = Modifier.size(18.dp))
                 Spacer(modifier = Modifier.width(8.dp))
                 BasicTextField(
                     value = query,

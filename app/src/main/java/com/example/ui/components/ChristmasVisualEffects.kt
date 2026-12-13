@@ -588,12 +588,201 @@ fun ChristmasSnowfallOverlay(
 }
 
 /**
- * Christmas Trackpad Summon & Dismiss Animation (no skill — pure appear & vanish magic):
- * - Summon: Star of Bethlehem opens overhead -> winter frost & golden sleigh-dust ribbons cascade
- *   down into the pad -> blooms into a rotating Christmas Wreath & 6-Branch Snowflake Seal with flying
- *   snowflakes, holly berries, and golden fairy-light bokeh.
- * - Dismiss: Trackpad folds cleanly into an inward-spinning Christmas Snowflake Seal & ascends upward
- *   on a gentle Winter Blizzard Swirl of snow crystals and sleigh-bell stardust.
+ * Draws a charming Striped Peppermint Candy Cane with glossy sheen.
+ */
+internal fun DrawScope.drawCandyCane(
+    center: Offset,
+    scalePx: Float,
+    rotationDeg: Float,
+    alpha: Float
+) {
+    if (alpha <= 0.02f || scalePx <= 3f) return
+    rotate(degrees = rotationDeg, pivot = center) {
+        val strokeW = (scalePx * 0.24f).coerceAtLeast(1.8f)
+        val canePath = Path().apply {
+            moveTo(center.x - scalePx * 0.14f, center.y + scalePx * 0.65f)
+            lineTo(center.x - scalePx * 0.14f, center.y - scalePx * 0.28f)
+            quadraticTo(
+                center.x - scalePx * 0.14f, center.y - scalePx * 0.68f,
+                center.x + scalePx * 0.18f, center.y - scalePx * 0.68f
+            )
+            quadraticTo(
+                center.x + scalePx * 0.44f, center.y - scalePx * 0.68f,
+                center.x + scalePx * 0.44f, center.y - scalePx * 0.34f
+            )
+        }
+        drawPath(
+            canePath,
+            color = ChristmasColors.BerryDeep.copy(alpha = alpha * 0.72f),
+            style = Stroke(width = strokeW * 1.45f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawPath(
+            canePath,
+            color = ChristmasColors.SnowWhite.copy(alpha = alpha),
+            style = Stroke(width = strokeW, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+        drawPath(
+            canePath,
+            brush = Brush.verticalGradient(
+                colors = listOf(
+                    ChristmasColors.SantaCrimson,
+                    ChristmasColors.SnowWhite,
+                    ChristmasColors.SantaCrimson,
+                    ChristmasColors.SnowWhite,
+                    ChristmasColors.SantaCrimson
+                ),
+                startY = center.y - scalePx * 0.7f,
+                endY = center.y + scalePx * 0.7f
+            ),
+            alpha = alpha * 0.92f,
+            style = Stroke(width = strokeW * 0.78f, cap = StrokeCap.Round, join = StrokeJoin.Round)
+        )
+    }
+}
+
+/**
+ * Draws a lush Satin Christmas Gift Bow with looping crimson ribbons, gold trim, and a central jingle gem.
+ */
+internal fun DrawScope.drawGiftBow(
+    center: Offset,
+    scalePx: Float,
+    rotationDeg: Float,
+    alpha: Float
+) {
+    if (alpha <= 0.02f || scalePx <= 4f) return
+    rotate(degrees = rotationDeg, pivot = center) {
+        for (side in listOf(-1f, 1f)) {
+            // Flowing tail
+            val tail = Path().apply {
+                moveTo(center.x, center.y)
+                quadraticTo(
+                    center.x + side * scalePx * 0.55f,
+                    center.y + scalePx * 0.35f,
+                    center.x + side * scalePx * 0.86f,
+                    center.y + scalePx * 0.78f
+                )
+                lineTo(center.x + side * scalePx * 0.52f, center.y + scalePx * 0.62f)
+                lineTo(center.x + side * scalePx * 0.36f, center.y + scalePx * 0.84f)
+                close()
+            }
+            drawPath(
+                tail,
+                brush = Brush.linearGradient(
+                    listOf(ChristmasColors.SantaCrimson, Color(0xFF9F1239)),
+                    start = center,
+                    end = Offset(center.x + side * scalePx * 0.8f, center.y + scalePx * 0.8f)
+                ),
+                alpha = alpha * 0.94f
+            )
+
+            // Satin bow loop
+            val loop = Path().apply {
+                moveTo(center.x, center.y)
+                cubicTo(
+                    center.x + side * scalePx * 0.48f, center.y - scalePx * 0.72f,
+                    center.x + side * scalePx * 1.15f, center.y - scalePx * 0.42f,
+                    center.x + side * scalePx * 0.98f, center.y + scalePx * 0.06f
+                )
+                cubicTo(
+                    center.x + side * scalePx * 0.76f, center.y + scalePx * 0.34f,
+                    center.x + side * scalePx * 0.30f, center.y + scalePx * 0.22f,
+                    center.x, center.y
+                )
+                close()
+            }
+            drawPath(
+                loop,
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color(0xFFFB7185),
+                        ChristmasColors.SantaCrimson,
+                        Color(0xFF881337)
+                    ),
+                    center = Offset(center.x + side * scalePx * 0.48f, center.y - scalePx * 0.16f),
+                    radius = scalePx * 0.95f
+                ),
+                alpha = alpha
+            )
+            drawPath(
+                loop,
+                color = ChristmasColors.StarGold.copy(alpha = alpha * 0.82f),
+                style = Stroke(width = (scalePx * 0.07f).coerceAtLeast(1.0f), join = StrokeJoin.Round)
+            )
+        }
+        // Central gold knot
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color.White, ChristmasColors.StarGold, Color(0xFFD97706)),
+                center = Offset(center.x - scalePx * 0.06f, center.y - scalePx * 0.06f),
+                radius = scalePx * 0.28f
+            ),
+            radius = scalePx * 0.22f,
+            center = center,
+            alpha = alpha
+        )
+    }
+}
+
+/**
+ * Draws a sleek glowing miniature Santa Sleigh silhouette for Midnight Departure / Wallpaper accents.
+ */
+internal fun DrawScope.drawSleighSilhouette(
+    center: Offset,
+    scalePx: Float,
+    tiltDeg: Float,
+    color: Color,
+    alpha: Float
+) {
+    if (alpha <= 0.02f || scalePx <= 4f) return
+    rotate(degrees = tiltDeg, pivot = center) {
+        // Curved sleigh runner
+        val runner = Path().apply {
+            moveTo(center.x - scalePx * 0.95f, center.y + scalePx * 0.44f)
+            lineTo(center.x + scalePx * 0.78f, center.y + scalePx * 0.44f)
+            quadraticTo(
+                center.x + scalePx * 1.12f, center.y + scalePx * 0.42f,
+                center.x + scalePx * 1.05f, center.y + scalePx * 0.14f
+            )
+        }
+        drawPath(
+            runner,
+            color = ChristmasColors.StarGold.copy(alpha = alpha),
+            style = Stroke(width = (scalePx * 0.10f).coerceAtLeast(1.2f), cap = StrokeCap.Round)
+        )
+        // Sleigh body
+        val body = Path().apply {
+            moveTo(center.x - scalePx * 0.75f, center.y + scalePx * 0.25f)
+            lineTo(center.x - scalePx * 0.88f, center.y - scalePx * 0.30f)
+            quadraticTo(
+                center.x - scalePx * 0.30f, center.y - scalePx * 0.10f,
+                center.x + scalePx * 0.15f, center.y - scalePx * 0.06f
+            )
+            quadraticTo(
+                center.x + scalePx * 0.55f, center.y - scalePx * 0.34f,
+                center.x + scalePx * 0.78f, center.y + scalePx * 0.10f
+            )
+            lineTo(center.x + scalePx * 0.55f, center.y + scalePx * 0.26f)
+            close()
+        }
+        drawPath(body, color = color.copy(alpha = alpha))
+        // Tiny reindeer lead star
+        drawCircle(
+            color = ChristmasColors.SantaCrimson.copy(alpha = alpha * 0.92f),
+            radius = scalePx * 0.11f,
+            center = Offset(center.x + scalePx * 1.48f, center.y - scalePx * 0.06f)
+        )
+    }
+}
+
+/**
+ * NEW Christmas Trackpad Appear & Disappear Animation:
+ * - Appear ("Gift Ribbon Unbox & Crystal Snowglobe Awakening"):
+ *   Two crimson-and-gold satin ribbons sweep in horizontally from opposite sides to tie a glowing
+ *   Christmas Gift Bow at the pad center, then pop open a translucent Frost Snowglobe Dome scattering
+ *   candy canes, holly sprigs, jingle bells, golden stars, and snowflakes!
+ * - Disappear ("Midnight Parcel Wrap & Sleigh Departure"):
+ *   Satin ribbons tuck softly back over the pad as a golden lantern glow condenses, then a luminous
+ *   Santa Sleigh sweeps diagonally into the starry sky trailing sleigh-bell stardust and swirling snow.
  */
 @Composable
 internal fun TrackpadScreenChristmasOverlay(
@@ -609,204 +798,197 @@ internal fun TrackpadScreenChristmasOverlay(
         val padCenter = Offset(cx, cy)
 
         if (isAppear) {
-            val skyGlow = (exp(-p * 5.0f) + if (p > 0.14f) exp(-(p - 0.14f) * 6.0f) * 0.55f else 0f).coerceIn(0f, 1f)
-            val starCenter = Offset(cx, 28.dp.toPx())
-            val starReveal = sin((p / 0.74f).coerceIn(0f, 1f) * PI).toFloat()
+            // Phase 1 (0..0.42): Sweeping horizontal crimson-and-gold gift ribbons closing toward center
+            val sweepT = (p / 0.42f).coerceIn(0f, 1f)
+            val sweepEase = 1f - (1f - sweepT) * (1f - sweepT) * (1f - sweepT)
+            val ribbonAlpha = if (p < 0.55f) sin((p / 0.55f) * PI).toFloat().coerceIn(0f, 1f) else 0f
 
-            // Soft winter twilight mist & Star of Bethlehem overhead
-            if (skyGlow > 0.01f) {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            ChristmasColors.CandleGold.copy(alpha = skyGlow * 0.22f),
-                            ChristmasColors.FrostIce.copy(alpha = skyGlow * 0.12f),
-                            Color.Transparent
-                        ),
-                        startY = 0f,
-                        endY = (cy + 150.dp.toPx()).coerceAtMost(size.height)
-                    )
+            if (ribbonAlpha > 0.01f) {
+                val leftStart = Offset(0f, cy)
+                val leftEnd = Offset(cx * sweepEase, cy)
+                val rightStart = Offset(size.width, cy)
+                val rightEnd = Offset(size.width - (size.width - cx) * sweepEase, cy)
+
+                drawWinterFrostStream(
+                    start = leftStart,
+                    end = leftEnd,
+                    beamWidthPx = 4.6.dp.toPx(),
+                    primaryColor = ChristmasColors.SantaCrimson,
+                    secondaryColor = ChristmasColors.StarGold,
+                    phase = p * 3.6f,
+                    alpha = ribbonAlpha * 0.94f
+                )
+                drawWinterFrostStream(
+                    start = rightStart,
+                    end = rightEnd,
+                    beamWidthPx = 4.6.dp.toPx(),
+                    primaryColor = ChristmasColors.PineGreen,
+                    secondaryColor = ChristmasColors.StarGold,
+                    phase = -p * 3.6f + 0.5f,
+                    alpha = ribbonAlpha * 0.94f
                 )
             }
 
-            if (starReveal > 0.02f) {
-                val starR = 20.dp.toPx() * (0.4f + 0.6f * starReveal)
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = starReveal * 0.85f),
-                            ChristmasColors.StarGold.copy(alpha = starReveal * 0.44f),
-                            Color.Transparent
-                        ),
-                        center = starCenter,
-                        radius = starR * 2.5f
-                    ),
-                    radius = starR * 2.5f,
-                    center = starCenter
-                )
-                drawChristmasStar(
-                    center = starCenter,
-                    radius = starR,
-                    rotationDeg = p * 45f,
-                    color = ChristmasColors.StarGold,
-                    alpha = starReveal * 0.96f
+            // Phase 2 (0.20..0.70): Satin Gift Bow snaps & pops open at pad center
+            if (p in 0.16f..0.76f) {
+                val bowT = ((p - 0.16f) / 0.60f).coerceIn(0f, 1f)
+                val bowPop = sin(bowT * PI).toFloat()
+                drawGiftBow(
+                    center = Offset(cx, cy - 12.dp.toPx() * bowT),
+                    scalePx = (24.dp.toPx() + 18.dp.toPx() * bowPop),
+                    rotationDeg = sin(bowT * PI * 2).toFloat() * 9f,
+                    alpha = bowPop * 0.96f
                 )
             }
 
-            // 5 Converging Winter Frost & Golden Sleigh-Dust Streams descending to the Trackpad
-            if (p < 0.74f) {
-                val beamT = (p / 0.74f).coerceIn(0f, 1f)
-                val reach = (beamT / 0.26f).coerceIn(0f, 1f)
-                val beamAlpha = sin(beamT * PI).toFloat() * 0.96f
-                val beamOffsets = listOf(-84f, -40f, 0f, 40f, 84f)
-                beamOffsets.forEachIndexed { idx, xOffDp ->
-                    val startPt = Offset(cx + xOffDp.dp.toPx(), 20.dp.toPx())
-                    val curEnd = Offset(
-                        startPt.x + (cx - startPt.x) * reach,
-                        startPt.y + (cy - startPt.y) * reach
-                    )
-                    drawWinterFrostStream(
-                        start = startPt,
-                        end = curEnd,
-                        beamWidthPx = (if (idx == 2) 5.0f else 2.8f).dp.toPx() * (1f - beamT * 0.25f),
-                        primaryColor = when (idx % 3) {
-                            0 -> ChristmasColors.FrostIce
-                            1 -> ChristmasColors.StarGold
-                            else -> ChristmasColors.SantaCrimson
-                        },
-                        secondaryColor = ChristmasColors.SnowWhite,
-                        phase = p * 3.4f + idx * 0.22f,
-                        alpha = beamAlpha * (if (idx == 2) 1f else 0.78f)
-                    )
-                }
-            }
-
-            // Trackpad Blooming Christmas Wreath & Snowflake Mandala + Festive Scatter
-            if (p >= 0.12f) {
-                val bloomT = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                val eased = 1f - (1f - bloomT) * (1f - bloomT)
-                val bloomAlpha = (1f - bloomT).coerceIn(0f, 1f)
+            // Phase 3 (0.24..1.0): Crystal Snowglobe Dome + Festive Unbox Scatter (Candy Canes, Bells, Holly, Snow)
+            if (p >= 0.22f) {
+                val domeT = ((p - 0.22f) / 0.78f).coerceIn(0f, 1f)
+                val eased = 1f - (1f - domeT) * (1f - domeT)
+                val domeAlpha = (1f - domeT).coerceIn(0f, 1f)
+                val globeR = 26.dp.toPx() + 118.dp.toPx() * eased
 
                 drawCircle(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = bloomAlpha * 0.78f),
-                            ChristmasColors.FrostIce.copy(alpha = bloomAlpha * 0.36f),
-                            ChristmasColors.StarGold.copy(alpha = bloomAlpha * 0.24f),
+                            Color.White.copy(alpha = domeAlpha * 0.65f),
+                            ChristmasColors.FrostIce.copy(alpha = domeAlpha * 0.34f),
+                            ChristmasColors.SantaCrimson.copy(alpha = domeAlpha * 0.16f),
                             Color.Transparent
                         ),
                         center = padCenter,
-                        radius = 135.dp.toPx() * (0.4f + 0.6f * eased)
+                        radius = globeR * 1.25f
                     ),
-                    radius = 135.dp.toPx() * (0.4f + 0.6f * eased),
+                    radius = globeR * 1.25f,
                     center = padCenter
                 )
-
-                val wreathR = 26.dp.toPx() + 98.dp.toPx() * eased
-                drawChristmasWreathSeal(
+                // Snowglobe dual crystalline rings
+                drawCircle(
+                    color = ChristmasColors.FrostIce.copy(alpha = domeAlpha * 0.85f),
+                    radius = globeR,
                     center = padCenter,
-                    radius = wreathR,
-                    rotationDeg = bloomT * 130f,
-                    alpha = bloomAlpha * 0.94f,
-                    strokePx = 1.8.dp.toPx()
+                    style = Stroke(width = 2.2.dp.toPx() * (1f - domeT * 0.45f))
+                )
+                drawCircle(
+                    color = ChristmasColors.StarGold.copy(alpha = domeAlpha * 0.75f),
+                    radius = globeR * 0.78f,
+                    center = padCenter,
+                    style = Stroke(width = 1.5.dp.toPx())
                 )
 
+                // Festive Unboxing Burst: Candy Canes, Jingle Bells, Holly, Snowflakes, Stars
                 for (i in 0 until 24) {
-                    val ang = (i * (360.0 / 24.0) + fxToken * 19.0 + bloomT * 28.0) * PI / 180.0
-                    val dist = 24.dp.toPx() + (if (i % 2 == 0) 158.dp.toPx() else 110.dp.toPx()) * eased
+                    val ang = (i * (360.0 / 24.0) + fxToken * 23.0 + domeT * 22.0) * PI / 180.0
+                    val dist = 22.dp.toPx() + (if (i % 2 == 0) 152.dp.toPx() else 104.dp.toPx()) * eased
                     val sx = cx + cos(ang).toFloat() * dist
-                    val sy = cy + sin(ang).toFloat() * dist * 0.76f
-                    when (i % 4) {
-                        0 -> drawSnowflakeCrystal(
+                    val sy = cy + sin(ang).toFloat() * dist * 0.76f - domeT * 12.dp.toPx()
+                    when (i % 5) {
+                        0 -> drawCandyCane(
                             center = Offset(sx, sy),
-                            radius = (6.8f + (i % 3) * 1.4f).dp.toPx() * (1f - bloomT * 0.3f),
-                            rotationDeg = bloomT * 140f + i * 20f,
-                            color = ChristmasColors.SnowWhite,
-                            alpha = bloomAlpha * 0.95f
+                            scalePx = 9.5.dp.toPx() * (1f - domeT * 0.25f),
+                            rotationDeg = (ang * 180.0 / PI).toFloat() + domeT * 85f,
+                            alpha = domeAlpha * 0.94f
                         )
-                        1 -> drawChristmasStar(
+                        1 -> drawJingleBell(
                             center = Offset(sx, sy),
-                            radius = 4.2.dp.toPx() * (1f - bloomT * 0.3f),
-                            rotationDeg = -bloomT * 180f + i * 25f,
-                            color = ChristmasColors.StarGold,
-                            alpha = bloomAlpha * 0.95f
+                            radius = 4.6.dp.toPx() * (1f - domeT * 0.25f),
+                            tiltDeg = sin(domeT * 14f + i) * 24f,
+                            alpha = domeAlpha * 0.95f
                         )
                         2 -> drawHollySprig(
                             center = Offset(sx, sy),
-                            scalePx = 7.5.dp.toPx() * (1f - bloomT * 0.25f),
-                            rotationDeg = (ang * 180.0 / PI).toFloat() + bloomT * 60f,
-                            alpha = bloomAlpha * 0.90f
+                            scalePx = 7.4.dp.toPx() * (1f - domeT * 0.25f),
+                            rotationDeg = (ang * 180.0 / PI).toFloat() - domeT * 50f,
+                            alpha = domeAlpha * 0.92f
                         )
-                        else -> drawFrostBokeh(
+                        3 -> drawSnowflakeCrystal(
                             center = Offset(sx, sy),
-                            radius = (5.0f + (i % 3) * 1.5f).dp.toPx(),
-                            color = if (i % 2 == 0) ChristmasColors.SantaCrimson else ChristmasColors.FrostIce,
-                            alpha = bloomAlpha * 0.85f
+                            radius = 6.2.dp.toPx() * (1f - domeT * 0.30f),
+                            rotationDeg = domeT * 165f + i * 19f,
+                            color = ChristmasColors.SnowWhite,
+                            alpha = domeAlpha * 0.96f
+                        )
+                        else -> drawChristmasStar(
+                            center = Offset(sx, sy),
+                            radius = 4.2.dp.toPx() * (1f - domeT * 0.30f),
+                            rotationDeg = -domeT * 155f + i * 27f,
+                            color = ChristmasColors.StarGold,
+                            alpha = domeAlpha * 0.96f
                         )
                     }
                 }
             }
         } else {
-            // Trackpad Dismiss: Inward Snowflake Seal Fold + Ascending Winter Snow Swirl
-            val foldT = (p / 0.56f).coerceIn(0f, 1f)
-            val foldAlpha = (1f - foldT * foldT).coerceIn(0f, 1f)
-            if (p < 0.56f) {
-                val rNow = (112.dp.toPx() * (1f - foldT * 0.78f)).coerceAtLeast(10.dp.toPx())
-                drawChristmasWreathSeal(
+            // Disappear: Cozy Parcel Ribbon Tie + Santa Sleigh Gliding Across the Starry Sky
+            val wrapT = (p / 0.45f).coerceIn(0f, 1f)
+            val wrapAlpha = (1f - wrapT * wrapT).coerceIn(0f, 1f)
+            if (wrapAlpha > 0.02f) {
+                drawGiftBow(
                     center = padCenter,
-                    radius = rNow,
-                    rotationDeg = -foldT * 195f,
-                    alpha = foldAlpha * 0.92f,
-                    strokePx = 1.7.dp.toPx()
+                    scalePx = 28.dp.toPx() * (0.4f + 0.6f * (1f - wrapT)),
+                    rotationDeg = wrapT * 35f,
+                    alpha = wrapAlpha * 0.92f
                 )
             }
-            if (p > 0.12f) {
-                val liftT = ((p - 0.12f) / 0.88f).coerceIn(0f, 1f)
-                val liftEase = 1f - (1f - liftT) * (1f - liftT)
-                val streamAlpha = sin(liftT * PI).toFloat() * 0.94f
-                val headY = cy + (-32f - cy) * liftEase
-                val tailY = cy + (-32f - cy) * (liftT * liftT)
-                if (tailY > headY + 4f) {
-                    drawWinterFrostStream(
-                        start = Offset(cx, tailY),
-                        end = Offset(cx, headY),
-                        beamWidthPx = 5.8.dp.toPx() * (1f - liftT * 0.35f),
-                        primaryColor = ChristmasColors.FrostIce,
-                        secondaryColor = ChristmasColors.StarGold,
-                        phase = p * 3.8f,
-                        alpha = streamAlpha
+
+            // Ascending diagonal Sleigh Arc departing into the starry night
+            val flightT = ((p - 0.08f) / 0.92f).coerceIn(0f, 1f)
+            val flightEase = 1f - (1f - flightT) * (1f - flightT)
+            val startPos = Offset(cx - 32.dp.toPx(), cy)
+            val endPos = Offset((cx + 220.dp.toPx()).coerceAtMost(size.width + 40f), -28.dp.toPx())
+            val sleighPos = Offset(
+                startPos.x + (endPos.x - startPos.x) * flightEase,
+                startPos.y + (endPos.y - startPos.y) * flightEase - sin(flightEase * PI).toFloat() * 44.dp.toPx()
+            )
+            val flightAlpha = sin(flightT * PI).toFloat().coerceIn(0f, 1f)
+
+            if (flightAlpha > 0.02f) {
+                drawWinterFrostStream(
+                    start = padCenter,
+                    end = sleighPos,
+                    beamWidthPx = 4.5.dp.toPx() * (1f - flightT * 0.4f),
+                    primaryColor = ChristmasColors.StarGold,
+                    secondaryColor = ChristmasColors.SantaCrimson,
+                    phase = p * 4.2f,
+                    alpha = flightAlpha * 0.85f
+                )
+                drawSleighSilhouette(
+                    center = sleighPos,
+                    scalePx = 16.dp.toPx(),
+                    tiltDeg = -18f,
+                    color = ChristmasColors.SantaCrimson,
+                    alpha = flightAlpha
+                )
+            }
+
+            // Chimney snow-flurry embers drifting softly upward
+            for (m in 0 until 20) {
+                val mAng = (xmasDet(fxToken * 37 + m * 23) * PI).toFloat()
+                val spread = 16.dp.toPx() + (m % 5) * 18.dp.toPx()
+                val mx = cx + cos(mAng) * spread * (0.35f + 0.65f * p) + p * 34.dp.toPx()
+                val my = cy - p * (54.dp.toPx() + (m % 4) * 32.dp.toPx())
+                val fade = (1f - p) * 0.92f
+                when (m % 3) {
+                    0 -> drawSnowflakeCrystal(
+                        center = Offset(mx, my),
+                        radius = 4.8.dp.toPx() * (1f - p * 0.25f),
+                        rotationDeg = p * 170f + m * 20f,
+                        color = ChristmasColors.SnowWhite,
+                        alpha = fade
                     )
-                }
-                for (m in 0 until 22) {
-                    val mAng = (xmasDet(fxToken * 43 + m * 29) * PI).toFloat()
-                    val spread = 14.dp.toPx() + (m % 5) * 15.dp.toPx()
-                    val swirl = sin(liftT * 6.5f + m) * 10.dp.toPx()
-                    val mx = cx + cos(mAng) * spread * (0.4f + 0.6f * liftT) + swirl
-                    val my = cy - liftT * (58.dp.toPx() + (m % 4) * 26.dp.toPx())
-                    val fade = (1f - liftT) * 0.92f
-                    if (m % 3 == 0) {
-                        drawSnowflakeCrystal(
-                            center = Offset(mx, my),
-                            radius = 5.4.dp.toPx() * (1f - liftT * 0.3f),
-                            rotationDeg = liftT * 180f + m * 25f,
-                            color = ChristmasColors.SnowWhite,
-                            alpha = fade
-                        )
-                    } else if (m % 3 == 1) {
-                        drawChristmasStar(
-                            center = Offset(mx, my),
-                            radius = 3.8.dp.toPx() * (1f - liftT * 0.35f),
-                            rotationDeg = -liftT * 160f + m * 20f,
-                            color = ChristmasColors.StarGold,
-                            alpha = fade
-                        )
-                    } else {
-                        drawFrostBokeh(
-                            center = Offset(mx, my),
-                            radius = 4.0.dp.toPx(),
-                            color = ChristmasColors.SantaCrimson,
-                            alpha = fade * 0.85f
-                        )
-                    }
+                    1 -> drawChristmasStar(
+                        center = Offset(mx, my),
+                        radius = 3.4.dp.toPx() * (1f - p * 0.30f),
+                        rotationDeg = -p * 140f + m * 25f,
+                        color = ChristmasColors.StarGold,
+                        alpha = fade
+                    )
+                    else -> drawFrostBokeh(
+                        center = Offset(mx, my),
+                        radius = 3.8.dp.toPx(),
+                        color = if (m % 2 == 0) ChristmasColors.SantaCrimson else ChristmasColors.FrostIce,
+                        alpha = fade * 0.86f
+                    )
                 }
             }
         }
@@ -814,10 +996,13 @@ internal fun TrackpadScreenChristmasOverlay(
 }
 
 /**
- * Christmas Cursor Summon & Dismiss Animation:
- * - Summon: Descending Winter Starbeam -> Crystalline Snowflake Seal, Crimson/Gold/Ice rings,
- *   and twinkling snowflakes radiating softly around the pointer.
- * - Dismiss: Warm Sleigh-Bell Glow + Rising Blizzard Swirl lifting upward into snowflakes & fairy sparks.
+ * NEW Christmas Cursor Appear & Disappear Animation:
+ * - Appear ("Peppermint Swirl Portal & Jingle Spark"):
+ *   Spinning Crimson-and-White Peppermint arcs swirl into the cursor spawn point while golden
+ *   jingle bells & crisp snowflakes pop outward — no vertical top beam!
+ * - Disappear ("Frost Crystal Dissolve & Aurora Wisp"):
+ *   Expands into an icy Aurora mint-and-frost snowflake halo that dissolves into floating snowdust
+ *   and twinkling stars drifting gently upward.
  */
 @Composable
 internal fun CursorScreenChristmasOverlay(
@@ -833,164 +1018,147 @@ internal fun CursorScreenChristmasOverlay(
         val anchor = Offset(cx, cy)
 
         if (isAppear) {
-            val rayReach = (p / 0.25f).coerceIn(0f, 1f)
-            val rayAlpha = (1f - ((p - 0.16f).coerceAtLeast(0f) / 0.56f)).coerceIn(0f, 1f)
-            val zenith = Offset(cx, -24f)
-            val curTip = Offset(cx, -24f + (cy + 24f) * rayReach)
+            val portalEnv = sin(p * PI).toFloat().coerceIn(0f, 1f)
+            val eased = 1f - (1f - p) * (1f - p)
+            val portalR = (48.dp.toPx() * (1f - eased * 0.72f)).coerceAtLeast(8.dp.toPx())
 
-            drawWinterFrostStream(
-                start = zenith,
-                end = curTip,
-                beamWidthPx = 4.4.dp.toPx() * (1f - p * 0.25f),
-                primaryColor = ChristmasColors.FrostIce,
-                secondaryColor = ChristmasColors.StarGold,
-                phase = p * 3.0f,
-                alpha = rayAlpha
+            drawCircle(
+                brush = Brush.radialGradient(
+                    colors = listOf(
+                        Color.White.copy(alpha = portalEnv * 0.72f),
+                        ChristmasColors.SantaCrimson.copy(alpha = portalEnv * 0.32f),
+                        ChristmasColors.StarGold.copy(alpha = portalEnv * 0.22f),
+                        Color.Transparent
+                    ),
+                    center = anchor,
+                    radius = portalR * 2.2f
+                ),
+                radius = portalR * 2.2f,
+                center = anchor
             )
 
-            if (p >= 0.14f) {
-                val impactT = ((p - 0.14f) / 0.86f).coerceIn(0f, 1f)
-                val eased = 1f - (1f - impactT) * (1f - impactT)
-                val impactAlpha = (1f - impactT).coerceIn(0f, 1f)
-
-                val flareHalfW = (28.dp.toPx() + 110.dp.toPx() * eased) * (1f - impactT * 0.35f)
-                drawLine(
-                    brush = Brush.horizontalGradient(
-                        colors = listOf(
-                            Color.Transparent,
-                            ChristmasColors.FrostIce.copy(alpha = impactAlpha * 0.55f),
-                            Color.White.copy(alpha = impactAlpha * 0.94f),
-                            ChristmasColors.StarGold.copy(alpha = impactAlpha * 0.62f),
-                            Color.Transparent
-                        ),
-                        startX = cx - flareHalfW,
-                        endX = cx + flareHalfW
-                    ),
-                    start = Offset(cx - flareHalfW, cy),
-                    end = Offset(cx + flareHalfW, cy),
-                    strokeWidth = 3.0.dp.toPx() * (1f - impactT * 0.5f),
-                    cap = StrokeCap.Round
+            // Rotating Peppermint Swirl Spiral Arcs (Crimson + Snow + Gold)
+            for (arm in 0 until 6) {
+                val baseAng = arm * 60f + p * 340f
+                val arcCol = when (arm % 3) {
+                    0 -> ChristmasColors.SantaCrimson
+                    1 -> ChristmasColors.SnowWhite
+                    else -> ChristmasColors.StarGold
+                }
+                drawArc(
+                    color = arcCol.copy(alpha = portalEnv * 0.94f),
+                    startAngle = baseAng,
+                    sweepAngle = 42f,
+                    useCenter = false,
+                    topLeft = Offset(cx - portalR, cy - portalR),
+                    size = Size(portalR * 2f, portalR * 2f),
+                    style = Stroke(width = 3.2.dp.toPx() * (1f - p * 0.4f), cap = StrokeCap.Round)
                 )
+            }
 
-                drawChristmasWreathSeal(
-                    center = anchor,
-                    radius = 16.dp.toPx() + 54.dp.toPx() * eased,
-                    rotationDeg = impactT * 165f,
-                    alpha = impactAlpha * 0.88f,
-                    strokePx = 1.4.dp.toPx()
-                )
-
+            // Inner glowing starburst ring
+            if (p >= 0.16f) {
+                val popT = ((p - 0.16f) / 0.84f).coerceIn(0f, 1f)
+                val popEase = 1f - (1f - popT) * (1f - popT)
+                val popAlpha = (1f - popT).coerceIn(0f, 1f)
                 drawCircle(
-                    color = ChristmasColors.FrostIce.copy(alpha = impactAlpha * 0.85f),
-                    radius = 10.dp.toPx() + 108.dp.toPx() * eased,
+                    color = ChristmasColors.StarGold.copy(alpha = popAlpha * 0.85f),
+                    radius = 8.dp.toPx() + 56.dp.toPx() * popEase,
                     center = anchor,
-                    style = Stroke(width = 2.2.dp.toPx() * (1f - impactT * 0.55f))
+                    style = Stroke(width = 1.9.dp.toPx() * (1f - popT * 0.45f))
                 )
-                drawCircle(
-                    color = ChristmasColors.SantaCrimson.copy(alpha = impactAlpha * 0.72f),
-                    radius = 6.dp.toPx() + 72.dp.toPx() * eased,
-                    center = anchor,
-                    style = Stroke(width = 1.7.dp.toPx() * (1f - impactT * 0.45f))
-                )
-
-                for (i in 0 until 16) {
-                    val ang = (i * (360.0 / 16.0) + fxToken * 17.0) * PI / 180.0
-                    val dist = 12.dp.toPx() + (if (i % 2 == 0) 94.dp.toPx() else 60.dp.toPx()) * eased
+                for (i in 0 until 12) {
+                    val ang = (i * 30.0 + fxToken * 21.0 + popT * 40.0) * PI / 180.0
+                    val dist = 10.dp.toPx() + (if (i % 2 == 0) 64.dp.toPx() else 42.dp.toPx()) * popEase
                     val sx = cx + cos(ang).toFloat() * dist
                     val sy = cy + sin(ang).toFloat() * dist
-                    if (i % 2 == 0) {
-                        drawSnowflakeCrystal(
+                    when (i % 3) {
+                        0 -> drawCandyCane(
                             center = Offset(sx, sy),
-                            radius = 4.5.dp.toPx() * (1f - impactT * 0.35f),
-                            rotationDeg = impactT * 160f + i * 22f,
-                            color = ChristmasColors.SnowWhite,
-                            alpha = impactAlpha * 0.95f
+                            scalePx = 5.5.dp.toPx() * (1f - popT * 0.3f),
+                            rotationDeg = popT * 180f + i * 30f,
+                            alpha = popAlpha * 0.92f
                         )
-                    } else {
-                        drawChristmasStar(
+                        1 -> drawSnowflakeCrystal(
                             center = Offset(sx, sy),
-                            radius = 3.0.dp.toPx() * (1f - impactT * 0.4f),
-                            rotationDeg = -impactT * 170f + i * 20f,
-                            color = if (i % 3 == 1) ChristmasColors.StarGold else ChristmasColors.SantaCrimson,
-                            alpha = impactAlpha * 0.94f
+                            radius = 4.2.dp.toPx() * (1f - popT * 0.3f),
+                            rotationDeg = -popT * 150f + i * 25f,
+                            color = ChristmasColors.SnowWhite,
+                            alpha = popAlpha * 0.96f
+                        )
+                        else -> drawChristmasStar(
+                            center = Offset(sx, sy),
+                            radius = 3.2.dp.toPx() * (1f - popT * 0.35f),
+                            rotationDeg = popT * 120f,
+                            color = ChristmasColors.StarGold,
+                            alpha = popAlpha * 0.95f
                         )
                     }
                 }
             }
         } else {
-            val igniteAlpha = exp(-p * 5.0f).coerceIn(0f, 1f)
+            // Disappear: Frost Crystal Dissolve & Northern Aurora Wisp (no rising beam)
+            val dissolveAlpha = (1f - p * p).coerceIn(0f, 1f)
+            val eased = 1f - (1f - p) * (1f - p)
+
             drawCircle(
                 brush = Brush.radialGradient(
                     colors = listOf(
-                        Color.White.copy(alpha = igniteAlpha * 0.85f),
-                        ChristmasColors.StarGold.copy(alpha = igniteAlpha * 0.48f),
-                        ChristmasColors.FrostIce.copy(alpha = igniteAlpha * 0.28f),
+                        ChristmasColors.FrostIce.copy(alpha = dissolveAlpha * 0.72f),
+                        ChristmasColors.HollyLeaf.copy(alpha = dissolveAlpha * 0.30f),
                         Color.Transparent
                     ),
                     center = anchor,
-                    radius = 64.dp.toPx()
+                    radius = 58.dp.toPx() * (0.4f + 0.6f * eased)
                 ),
-                radius = 64.dp.toPx(),
+                radius = 58.dp.toPx() * (0.4f + 0.6f * eased),
                 center = anchor
             )
 
-            if (p < 0.68f) {
-                val liftP = (p / 0.68f).coerceIn(0f, 1f)
-                val headY = cy + (-28f - cy) * (1f - (1f - (liftP / 0.38f).coerceIn(0f, 1f)).let { it * it })
-                val tailY = cy + (-28f - cy) * (liftP * liftP)
-                val rayAlpha = (1f - liftP * liftP).coerceIn(0f, 1f)
-                if (tailY > headY + 4f) {
-                    drawWinterFrostStream(
-                        start = Offset(cx, tailY),
-                        end = Offset(cx, headY),
-                        beamWidthPx = 4.0.dp.toPx() * (1f - liftP * 0.35f),
-                        primaryColor = ChristmasColors.StarGold,
-                        secondaryColor = ChristmasColors.FrostIce,
-                        phase = p * 3.8f,
-                        alpha = rayAlpha
+            drawSnowflakeCrystal(
+                center = anchor,
+                radius = 12.dp.toPx() + 30.dp.toPx() * eased,
+                rotationDeg = p * 95f,
+                color = ChristmasColors.FrostIce,
+                alpha = dissolveAlpha * 0.90f,
+                detailed = true
+            )
+
+            for (d in 0 until 22) {
+                val ang = (xmasDet(fxToken * 53 + d * 31) * PI).toFloat()
+                val spread = (8.dp.toPx() + (d % 5) * 14.dp.toPx()) * eased
+                val swayX = sin(p * 7.5f + d) * 6.dp.toPx()
+                val liftY = p * (18.dp.toPx() + (d % 4) * 12.dp.toPx())
+                val dx = cx + cos(ang) * spread + swayX
+                val dy = cy + sin(ang) * spread * 0.7f - liftY
+                val twinkle = 0.55f + 0.45f * sin(p * 10f + d * 1.7f)
+                val alpha = (dissolveAlpha * twinkle).coerceIn(0f, 1f)
+                if (d % 3 == 0) {
+                    drawSnowflakeCrystal(
+                        center = Offset(dx, dy),
+                        radius = 3.6.dp.toPx() * (1f - p * 0.3f),
+                        rotationDeg = p * 140f + d * 24f,
+                        color = ChristmasColors.SnowWhite,
+                        alpha = alpha
                     )
-                }
-            }
-
-            if (p > 0.05f) {
-                val dustT = ((p - 0.05f) / 0.95f).coerceIn(0f, 1f)
-                val dustEnv = ((dustT / 0.14f).coerceIn(0f, 1f)) * (1f - dustT * dustT)
-                for (d in 0 until 30) {
-                    val baseAngle = (xmasDet(fxToken * 73 + d * 41) * PI).toFloat()
-                    val radialSpread = (6.dp.toPx() + ((d % 7) / 6f) * 38.dp.toPx()) * (0.35f + 0.65f * dustT)
-                    val swayX = sin(dustT * 6.0f + d * 1.2f) * 7.dp.toPx()
-                    val floatUp = dustT * (28.dp.toPx() + (d % 4) * 14.dp.toPx())
-                    val dx = cx + cos(baseAngle) * radialSpread + swayX
-                    val dy = cy - ((d % 5) / 4f) * 76.dp.toPx() * (0.2f + 0.8f * dustT) - floatUp
-
-                    val twinkle = 0.50f + 0.50f * sin(dustT * 11f + d * 2.0f).let { it * it }
-                    val alpha = (dustEnv * twinkle).coerceIn(0f, 1f)
-                    if (alpha > 0.02f) {
-                        when (d % 3) {
-                            0 -> drawSnowflakeCrystal(
-                                center = Offset(dx, dy),
-                                radius = (3.4f + (d % 3) * 0.9f).dp.toPx() * (1f - dustT * 0.25f),
-                                rotationDeg = dustT * 150f + d * 24f,
-                                color = ChristmasColors.SnowWhite,
-                                alpha = alpha * 0.94f
-                            )
-                            1 -> drawChristmasStar(
-                                center = Offset(dx, dy),
-                                radius = (2.4f + (d % 3) * 0.7f).dp.toPx() * (1f - dustT * 0.3f),
-                                rotationDeg = -dustT * 140f + d * 22f,
-                                color = ChristmasColors.StarGold,
-                                alpha = alpha * 0.94f
-                            )
-                            else -> drawFrostBokeh(
-                                center = Offset(dx, dy),
-                                radius = (2.8f + (d % 3) * 0.8f).dp.toPx(),
-                                color = if (d % 2 == 0) ChristmasColors.SantaCrimson else ChristmasColors.FrostIce,
-                                alpha = alpha * 0.80f
-                            )
-                        }
-                    }
+                } else if (d % 3 == 1) {
+                    drawFrostBokeh(
+                        center = Offset(dx, dy),
+                        radius = 3.2.dp.toPx(),
+                        color = if (d % 2 == 0) ChristmasColors.HollyLeaf else ChristmasColors.FrostIce,
+                        alpha = alpha * 0.85f
+                    )
+                } else {
+                    drawChristmasStar(
+                        center = Offset(dx, dy),
+                        radius = 2.6.dp.toPx(),
+                        rotationDeg = -p * 120f,
+                        color = ChristmasColors.StarGold,
+                        alpha = alpha
+                    )
                 }
             }
         }
     }
 }
+

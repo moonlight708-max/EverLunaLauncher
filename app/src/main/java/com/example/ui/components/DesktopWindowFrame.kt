@@ -81,7 +81,22 @@ fun DesktopWindowFrame(
     val effectiveH = if (window.isMaximized) desktopHeightDp else window.heightDp.coerceAtMost(desktopHeightDp.coerceAtLeast(240f))
 
     val shape = if (window.isMaximized) RoundedCornerShape(0.dp) else RoundedCornerShape(12.dp)
-    val borderColor = if (isFocused) HydroCyan.copy(alpha = 0.72f) else HydroCardBorder.copy(alpha = 0.5f)
+    val borderBrush = if (isFocused) {
+        Brush.linearGradient(
+            listOf(
+                ChristmasColors.StarGold.copy(alpha = 0.85f),
+                ChristmasColors.SantaCrimson.copy(alpha = 0.72f),
+                ChristmasColors.FrostIce.copy(alpha = 0.78f)
+            )
+        )
+    } else {
+        Brush.linearGradient(
+            listOf(
+                HydroCardBorder.copy(alpha = 0.55f),
+                ChristmasColors.FrostIce.copy(alpha = 0.25f)
+            )
+        )
+    }
 
     Box(
         modifier = Modifier
@@ -93,14 +108,21 @@ fun DesktopWindowFrame(
             }
             .size(width = effectiveW.dp, height = effectiveH.dp)
             .shadow(
-                elevation = if (isFocused) 20.dp else 8.dp,
+                elevation = if (isFocused) 22.dp else 8.dp,
                 shape = shape,
-                ambientColor = HydroCyan.copy(alpha = 0.25f),
+                ambientColor = if (isFocused) ChristmasColors.StarGold.copy(alpha = 0.28f) else HydroCyan.copy(alpha = 0.18f),
                 spotColor = Color.Black
             )
             .clip(shape)
-            .background(FontaineNavy.copy(alpha = glassOpacity.coerceIn(0.65f, 0.96f)))
-            .border(width = if (isFocused) 1.25.dp else 1.dp, color = borderColor, shape = shape)
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        ChristmasColors.PineVelvet.copy(alpha = glassOpacity.coerceIn(0.68f, 0.96f)),
+                        FontaineNavy.copy(alpha = glassOpacity.coerceIn(0.72f, 0.96f))
+                    )
+                )
+            )
+            .border(width = if (isFocused) 1.4.dp else 1.dp, brush = borderBrush, shape = shape)
             .cursorOccluding()
             .pointerInput(window.id) {
                 detectTapGestures(onPress = {
@@ -109,7 +131,7 @@ fun DesktopWindowFrame(
             }
     ) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Windows 11 Furina Title Bar
+            // Christmas Frosted Velvet Title Bar
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
@@ -120,14 +142,14 @@ fun DesktopWindowFrame(
                         Brush.horizontalGradient(
                             colors = if (isFocused) {
                                 listOf(
-                                    HydroGlassDark.copy(alpha = 0.96f),
-                                    Color(0xFF143836).copy(alpha = 0.95f),
-                                    Color(0xFF2B131B).copy(alpha = 0.92f)
+                                    Color(0xFF0A2622).copy(alpha = 0.96f),
+                                    Color(0xFF133B33).copy(alpha = 0.95f),
+                                    Color(0xFF42101E).copy(alpha = 0.94f)
                                 )
                             } else {
                                 listOf(
-                                    FontaineNavy.copy(alpha = 0.9f),
-                                    FontaineNavy.copy(alpha = 0.9f)
+                                    FontaineNavy.copy(alpha = 0.92f),
+                                    Color(0xFF10242A).copy(alpha = 0.92f)
                                 )
                             }
                         )
@@ -202,17 +224,19 @@ fun DesktopWindowFrame(
                 )
             }
 
-            // Thin Royal Gold / Hydro divider
+            // Festive Christmas Ribbon & Frost Garland Divider
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(1.dp)
+                    .height(1.5.dp)
                     .background(
                         Brush.horizontalGradient(
                             listOf(
                                 Color.Transparent,
-                                if (isFocused) HydroCyan.copy(alpha = 0.6f) else HydroCardBorder.copy(alpha = 0.4f),
-                                if (isFocused) RoyalGold.copy(alpha = 0.4f) else Color.Transparent,
+                                if (isFocused) ChristmasColors.SantaCrimson.copy(alpha = 0.85f) else HydroCardBorder.copy(alpha = 0.4f),
+                                if (isFocused) ChristmasColors.StarGold.copy(alpha = 0.92f) else HydroCardBorder.copy(alpha = 0.4f),
+                                if (isFocused) ChristmasColors.FrostIce.copy(alpha = 0.85f) else Color.Transparent,
+                                if (isFocused) ChristmasColors.HollyLeaf.copy(alpha = 0.78f) else Color.Transparent,
                                 Color.Transparent
                             )
                         )
@@ -255,10 +279,10 @@ fun DesktopWindowFrame(
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     horizontalAlignment = Alignment.End
                 ) {
-                    Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(HydroCyan.copy(alpha = 0.55f)))
+                    Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(ChristmasColors.FrostIce.copy(alpha = 0.78f)))
                     Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(HydroCyan.copy(alpha = 0.45f)))
-                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(RoyalGold.copy(alpha = 0.65f)))
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(ChristmasColors.SantaCrimson.copy(alpha = 0.80f)))
+                        Box(modifier = Modifier.size(4.dp).clip(CircleShape).background(ChristmasColors.StarGold.copy(alpha = 0.90f)))
                     }
                 }
             }

@@ -826,21 +826,23 @@ private fun VirtualTrackpadOverlay(
             .graphicsLayer {
                 val p = presence.coerceIn(0f, 1.15f)
                 alpha = presence.coerceIn(0f, 1f)
-                cameraDistance = 14f * density.density
+                cameraDistance = 16f * density.density
                 if (isAppearing) {
-                    val scale = 0.44f + 0.56f * p
-                    scaleX = scale
-                    scaleY = 0.36f + 0.64f * p
-                    rotationX = (1f - p.coerceIn(0f, 1f)) * 20f
-                    rotationZ = (1f - p.coerceIn(0f, 1f)) * -3.5f + padDragTilt
-                    translationY = (1f - p) * with(density) { 22.dp.toPx() }
-                } else {
-                    val scale = 0.20f + 0.80f * p
+                    val scale = 0.26f + 0.74f * p
                     scaleX = scale
                     scaleY = scale
-                    rotationX = (1f - p.coerceIn(0f, 1f)) * -16f
-                    rotationZ = padDragTilt
-                    translationY = (1f - p) * with(density) { -20.dp.toPx() }
+                    rotationX = (1f - p.coerceIn(0f, 1f)) * 18f
+                    rotationY = (1f - p.coerceIn(0f, 1f)) * -22f
+                    rotationZ = (1f - p.coerceIn(0f, 1f)) * 4f + padDragTilt
+                    translationY = (1f - p) * with(density) { 18.dp.toPx() }
+                } else {
+                    val scale = 0.15f + 0.85f * p
+                    scaleX = scale
+                    scaleY = scale
+                    rotationX = (1f - p.coerceIn(0f, 1f)) * -18f
+                    rotationZ = (1f - p.coerceIn(0f, 1f)) * 12f + padDragTilt
+                    translationX = (1f - p) * with(density) { 26.dp.toPx() }
+                    translationY = (1f - p) * with(density) { -28.dp.toPx() }
                 }
             }
             .size(width = liveWidthDp.dp, height = liveHeightDp.dp)
@@ -1816,45 +1818,55 @@ private fun PcCursorOverlay(
             else -> Offset(xPx, yPx)
         }
 
-        // 0. Localized Cursor Appear & Disappear Snowflake Wreath Bloom
+        // 0. Localized Cursor Appear (Peppermint Swirl) & Disappear (Frost Crystal Dissolve)
         if (animationsEnabled && pUnit in 0.02f..0.98f) {
             if (isAppearing) {
-                val convergeR = 48.dp.toPx() * (1f - pUnit * 0.60f)
+                val portalR = (36.dp.toPx() * (1f - pUnit * 0.68f)).coerceAtLeast(6.dp.toPx())
                 val fxAlpha = sin(pUnit * PI).toFloat() * 0.96f
-                drawChristmasWreathSeal(
-                    center = auraCenter,
-                    radius = convergeR,
-                    rotationDeg = pUnit * 185f,
-                    alpha = fxAlpha * 0.92f,
-                    strokePx = 1.3.dp.toPx()
+                for (arm in 0 until 6) {
+                    val arcCol = when (arm % 3) {
+                        0 -> santaCrimson
+                        1 -> snowWhite
+                        else -> starGold
+                    }
+                    drawArc(
+                        color = arcCol.copy(alpha = fxAlpha * 0.92f),
+                        startAngle = arm * 60f + pUnit * 280f,
+                        sweepAngle = 40f,
+                        useCenter = false,
+                        topLeft = Offset(auraCenter.x - portalR, auraCenter.y - portalR),
+                        size = Size(portalR * 2f, portalR * 2f),
+                        style = Stroke(width = 2.2.dp.toPx(), cap = StrokeCap.Round)
+                    )
+                }
+                drawJingleBell(
+                    center = Offset(auraCenter.x, auraCenter.y - portalR * 0.4f),
+                    radius = 3.2.dp.toPx(),
+                    tiltDeg = sin(pUnit * 12f) * 20f,
+                    alpha = fxAlpha * 0.90f
                 )
             } else {
                 val vanishT = 1f - pUnit
                 val easedV = 1f - (1f - vanishT) * (1f - vanishT)
                 val vanishAlpha = (1f - vanishT) * 0.95f
-                drawCircle(
-                    color = frostIce.copy(alpha = vanishAlpha * 0.78f),
-                    radius = 8.dp.toPx() + 34.dp.toPx() * easedV,
+                drawSnowflakeCrystal(
                     center = auraCenter,
-                    style = Stroke(width = 1.7.dp.toPx() * (1f - vanishT * 0.5f))
-                )
-                drawCircle(
-                    color = santaCrimson.copy(alpha = vanishAlpha * 0.72f),
-                    radius = 4.dp.toPx() + 24.dp.toPx() * easedV,
-                    center = auraCenter,
-                    style = Stroke(width = 1.4.dp.toPx())
+                    radius = 10.dp.toPx() + 26.dp.toPx() * easedV,
+                    rotationDeg = vanishT * 125f,
+                    color = frostIce,
+                    alpha = vanishAlpha * 0.90f,
+                    detailed = true
                 )
                 for (s in 0 until 8) {
-                    val ang = (s * 45.0 - vanishT * 95.0) * PI / 180.0
-                    val dist = 6.dp.toPx() + 30.dp.toPx() * easedV
+                    val ang = (s * 45.0 + vanishT * 70.0) * PI / 180.0
+                    val dist = 8.dp.toPx() + 28.dp.toPx() * easedV
                     val sx = auraCenter.x + cos(ang).toFloat() * dist
-                    val sy = auraCenter.y + sin(ang).toFloat() * dist - vanishT * 10.dp.toPx()
-                    drawSnowflakeCrystal(
+                    val sy = auraCenter.y + sin(ang).toFloat() * dist - vanishT * 12.dp.toPx()
+                    drawFrostBokeh(
                         center = Offset(sx, sy),
-                        radius = 3.6.dp.toPx() * (1f - vanishT * 0.35f),
-                        rotationDeg = vanishT * 150f + s * 22f,
-                        color = if (s % 2 == 0) snowWhite else frostIce,
-                        alpha = vanishAlpha
+                        radius = 3.2.dp.toPx(),
+                        color = if (s % 2 == 0) hollyGreen else frostIce,
+                        alpha = vanishAlpha * 0.86f
                     )
                 }
             }

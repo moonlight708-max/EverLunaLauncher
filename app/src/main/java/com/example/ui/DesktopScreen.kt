@@ -64,7 +64,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
@@ -515,10 +517,23 @@ fun DesktopScreen(
                                         )
                                     }
                                 }
-                                .width(220.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(FontaineNavy.copy(alpha = 0.96f))
-                                .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(10.dp))
+                                .width(226.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.verticalGradient(
+                                        listOf(
+                                            Color(0xFF0A2422).copy(alpha = 0.96f),
+                                            Color(0xFF280B15).copy(alpha = 0.95f)
+                                        )
+                                    )
+                                )
+                                .border(
+                                    width = 1.2.dp,
+                                    brush = Brush.linearGradient(
+                                        listOf(ChristmasColors.StarGold.copy(alpha = 0.72f), ChristmasColors.FrostIce.copy(alpha = 0.62f))
+                                    ),
+                                    shape = RoundedCornerShape(12.dp)
+                                )
                                 .cursorOccluding()
                                 .padding(6.dp)
                         ) {
@@ -641,14 +656,21 @@ fun DesktopScreen(
                         Box(
                             modifier = Modifier
                                 .clip(RoundedCornerShape(20.dp))
-                                .background(FontaineNavy.copy(alpha = 0.92f))
-                                .border(1.dp, HydroCyan.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                                .background(
+                                    Brush.horizontalGradient(
+                                        listOf(
+                                            Color(0xFF0A2622).copy(alpha = 0.94f),
+                                            Color(0xFF3E0F1D).copy(alpha = 0.92f)
+                                        )
+                                    )
+                                )
+                                .border(1.2.dp, ChristmasColors.StarGold.copy(alpha = 0.75f), RoundedCornerShape(20.dp))
                                 .padding(horizontal = 16.dp, vertical = 8.dp)
                         ) {
                             Text(
                                 text = uiState.toastMessage.orEmpty(),
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = PneumaIce
+                                color = ChristmasColors.SnowWhite
                             )
                         }
                     }
@@ -696,13 +718,28 @@ private fun DesktopIconTile(
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
-            .width(82.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) HydroCyan.copy(alpha = 0.24f) else Color.Transparent)
+            .width(84.dp)
+            .clip(RoundedCornerShape(12.dp))
+            .background(
+                if (selected) {
+                    Brush.verticalGradient(
+                        listOf(
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.32f),
+                            ChristmasColors.PineGreen.copy(alpha = 0.30f)
+                        )
+                    )
+                } else {
+                    SolidColor(Color(0xFF06161B).copy(alpha = 0.24f))
+                }
+            )
             .border(
-                width = 1.dp,
-                color = if (selected) HydroCyan.copy(alpha = 0.7f) else Color.Transparent,
-                shape = RoundedCornerShape(10.dp)
+                width = if (selected) 1.2.dp else 0.6.dp,
+                brush = if (selected) {
+                    Brush.linearGradient(listOf(ChristmasColors.StarGold, ChristmasColors.FrostIce))
+                } else {
+                    SolidColor(ChristmasColors.SnowWhite.copy(alpha = 0.14f))
+                },
+                shape = RoundedCornerShape(12.dp)
             )
             .pointerInput(shortcut.id) {
                 detectTapGestures(
@@ -714,15 +751,15 @@ private fun DesktopIconTile(
             .testTag("desktop_icon_${shortcut.id}")
     ) {
         if (shortcut.appType != null) {
-            PcAppIconBadge(appType = shortcut.appType, size = 40.dp)
+            PcAppIconBadge(appType = shortcut.appType, size = 42.dp)
         } else {
-            AndroidAppIconImage(drawable = androidApp?.icon, label = shortcut.label, size = 40.dp)
+            AndroidAppIconImage(drawable = androidApp?.icon, label = shortcut.label, size = 42.dp)
         }
         Spacer(modifier = Modifier.height(5.dp))
         Text(
             text = shortcut.label,
             style = MaterialTheme.typography.labelMedium,
-            color = TextPrimary,
+            color = if (selected) ChristmasColors.CandleGold else ChristmasColors.SnowWhite,
             maxLines = 2,
             overflow = TextOverflow.Ellipsis,
             textAlign = TextAlign.Center
@@ -744,7 +781,7 @@ private fun DesktopContextMenuItem(
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 8.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(16.dp))
+        Icon(icon, contentDescription = null, tint = ChristmasColors.StarGold, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(8.dp))
         Text(label, style = MaterialTheme.typography.bodyMedium, color = TextPrimary)
     }
@@ -765,52 +802,80 @@ private fun FontaineDesktopWidget(
     Column(
         verticalArrangement = Arrangement.spacedBy(8.dp),
         modifier = modifier
-            .width(235.dp)
-            .clip(RoundedCornerShape(14.dp))
-            .background(HydroGlassDark.copy(alpha = 0.72f))
-            .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.45f), RoundedCornerShape(14.dp))
+            .width(242.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .background(
+                Brush.verticalGradient(
+                    listOf(
+                        Color(0xFF0A2422).copy(alpha = 0.84f),
+                        Color(0xFF280B15).copy(alpha = 0.80f)
+                    )
+                )
+            )
+            .border(
+                width = 1.25.dp,
+                brush = Brush.linearGradient(
+                    listOf(
+                        ChristmasColors.SnowWhite.copy(alpha = 0.65f),
+                        ChristmasColors.StarGold.copy(alpha = 0.78f),
+                        ChristmasColors.SantaCrimson.copy(alpha = 0.65f)
+                    )
+                ),
+                shape = RoundedCornerShape(16.dp)
+            )
             .padding(12.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(2.dp)
+                .clip(RoundedCornerShape(2.dp))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce, ChristmasColors.HollyLeaf)
+                    )
+                )
+        )
         Row(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
             modifier = Modifier.fillMaxWidth()
         ) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Canvas(modifier = Modifier.size(24.dp)) {
+                Canvas(modifier = Modifier.size(26.dp)) {
                     drawSnowflakeCrystal(
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = size.minDimension * 0.42f,
+                        radius = size.minDimension * 0.44f,
                         rotationDeg = 15f,
                         color = ChristmasColors.FrostIce,
-                        alpha = 0.95f
+                        alpha = 0.96f
                     )
                     drawChristmasStar(
                         center = Offset(size.width * 0.5f, size.height * 0.5f),
-                        radius = size.minDimension * 0.18f,
+                        radius = size.minDimension * 0.20f,
                         rotationDeg = 0f,
                         color = ChristmasColors.StarGold,
-                        alpha = 0.95f
+                        alpha = 0.98f
                     )
                 }
                 Column {
                     Text(
                         text = telemetry.formattedTime,
                         style = MaterialTheme.typography.headlineMedium,
-                        color = PneumaIce
+                        color = ChristmasColors.SnowWhite
                     )
                     Text(
                         text = "Xmas • ${telemetry.formattedDayOfWeek.take(3)}, ${telemetry.formattedDate}",
                         style = MaterialTheme.typography.labelMedium,
-                        color = ChristmasColors.CandleGold
+                        color = ChristmasColors.StarGold
                     )
                 }
             }
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(HydroCyan.copy(alpha = 0.16f))
-                    .border(1.dp, HydroCyan.copy(alpha = 0.45f), RoundedCornerShape(8.dp))
+                    .background(ChristmasColors.SantaCrimson.copy(alpha = 0.26f))
+                    .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                     .clickable(onClick = onScaleClick)
                     .padding(horizontal = 8.dp, vertical = 4.dp)
                     .testTag("desktop_widget_scale_badge")
@@ -818,7 +883,7 @@ private fun FontaineDesktopWidget(
                 Text(
                     text = "${(virtualScale * 100).toInt()}% PC",
                     style = MaterialTheme.typography.labelSmall,
-                    color = HydroCyan
+                    color = ChristmasColors.CandleGold
                 )
             }
         }
@@ -833,10 +898,11 @@ private fun FontaineDesktopWidget(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(FontaineNavy.copy(alpha = 0.65f))
+                    .background(Color(0xFF0C2A29).copy(alpha = 0.78f))
+                    .border(0.7.dp, ChristmasColors.FrostIce.copy(alpha = 0.35f), RoundedCornerShape(8.dp))
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
-                Icon(Icons.Rounded.Memory, contentDescription = null, tint = HydroCyan, modifier = Modifier.size(14.dp))
+                Icon(Icons.Rounded.Memory, contentDescription = null, tint = ChristmasColors.FrostIce, modifier = Modifier.size(14.dp))
                 Spacer(modifier = Modifier.width(5.dp))
                 Text("RAM $ramPercent%", style = MaterialTheme.typography.labelSmall, color = TextPrimary)
             }
@@ -845,14 +911,15 @@ private fun FontaineDesktopWidget(
                 modifier = Modifier
                     .weight(1f)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(FontaineNavy.copy(alpha = 0.65f))
+                    .background(Color(0xFF31101C).copy(alpha = 0.74f))
+                    .border(0.7.dp, ChristmasColors.StarGold.copy(alpha = 0.38f), RoundedCornerShape(8.dp))
                     .clickable(onClick = onWallpaperClick)
                     .padding(horizontal = 8.dp, vertical = 5.dp)
             ) {
                 Text(
                     text = if (isLiveVideo) "Live Video" else "Bat ${telemetry.batteryPercent}%",
                     style = MaterialTheme.typography.labelSmall,
-                    color = if (isLiveVideo) RoyalGold else HydroEmerald,
+                    color = if (isLiveVideo) ChristmasColors.StarGold else ChristmasColors.HollyLeaf,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

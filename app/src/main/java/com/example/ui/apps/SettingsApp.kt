@@ -65,6 +65,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.testTag
@@ -82,6 +83,7 @@ import com.example.model.SystemTelemetry
 import com.example.model.TaskbarAlignment
 import com.example.model.WallpaperTheme
 import com.example.ui.components.AndroidAppIconImage
+import com.example.ui.components.ChristmasColors
 import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
 import com.example.ui.theme.HydroCardBorder
@@ -141,17 +143,42 @@ fun SettingsApp(
     )
 
     Row(modifier = Modifier.fillMaxSize().background(AbyssalMidnight.copy(alpha = 0.6f))) {
-        // Left Navigation Rail
+        // Left Christmas Navigation Rail
         Column(
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
             modifier = Modifier
-                .width(185.dp)
+                .width(190.dp)
                 .fillMaxHeight()
-                .background(FontaineNavy.copy(alpha = 0.72f))
-                .border(1.dp, HydroCardBorder.copy(alpha = 0.3f))
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            Color(0xFF0A2422).copy(alpha = 0.88f),
+                            FontaineNavy.copy(alpha = 0.86f),
+                            Color(0xFF280B15).copy(alpha = 0.84f)
+                        )
+                    )
+                )
+                .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.35f))
                 .padding(12.dp)
         ) {
-            Text("Windows Settings", style = MaterialTheme.typography.titleMedium, color = PneumaIce, modifier = Modifier.padding(bottom = 6.dp))
+            Text(
+                "Xmas Settings",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = ChristmasColors.StarGold,
+                modifier = Modifier.padding(bottom = 4.dp)
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(1.5.dp)
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce)
+                        )
+                    )
+            )
+            Spacer(modifier = Modifier.height(2.dp))
             SettingsTabItem(Icons.Rounded.DisplaySettings, SettingsTab.DISPLAY, activeTab == SettingsTab.DISPLAY) {
                 activeTab = SettingsTab.DISPLAY
             }
@@ -745,10 +772,18 @@ fun PcVirtualResolutionScaleCard(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(10.dp))
-                        .background(if (isSelected) HydroCyan.copy(alpha = 0.14f) else Color(0xFF111A2B))
+                        .background(
+                            if (isSelected) {
+                                Brush.horizontalGradient(
+                                    listOf(ChristmasColors.SantaCrimson.copy(alpha = 0.28f), ChristmasColors.PineGreen.copy(alpha = 0.28f))
+                                )
+                            } else {
+                                SolidColor(Color(0xFF0E2326))
+                            }
+                        )
                         .border(
                             width = if (isSelected) 1.4.dp else 1.dp,
-                            color = if (isSelected) HydroCyan else Color(0xFF283548),
+                            color = if (isSelected) ChristmasColors.StarGold else HydroCardBorder.copy(alpha = 0.65f),
                             shape = RoundedCornerShape(10.dp)
                         )
                         .clickable { onScaleChange(preset.scale) }
@@ -758,7 +793,7 @@ fun PcVirtualResolutionScaleCard(
                     Text(
                         text = preset.label,
                         style = MaterialTheme.typography.labelMedium,
-                        color = if (isSelected) HydroCyan else TextPrimary
+                        color = if (isSelected) ChristmasColors.StarGold else TextPrimary
                     )
                 }
             }
@@ -777,14 +812,56 @@ private fun SettingsTabItem(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) HydroCyan.copy(alpha = 0.2f) else Color.Transparent)
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                if (selected) {
+                    Brush.horizontalGradient(
+                        listOf(
+                            ChristmasColors.SantaCrimson.copy(alpha = 0.34f),
+                            ChristmasColors.PineGreen.copy(alpha = 0.32f)
+                        )
+                    )
+                } else {
+                    SolidColor(Color.White.copy(alpha = 0.03f))
+                }
+            )
+            .border(
+                width = if (selected) 1.1.dp else 0.7.dp,
+                brush = if (selected) {
+                    Brush.horizontalGradient(
+                        listOf(ChristmasColors.SantaCrimson, ChristmasColors.StarGold, ChristmasColors.FrostIce)
+                    )
+                } else {
+                    SolidColor(Color.White.copy(alpha = 0.08f))
+                },
+                shape = RoundedCornerShape(10.dp)
+            )
             .clickable(onClick = onClick)
             .padding(horizontal = 10.dp, vertical = 9.dp)
     ) {
-        Icon(icon, contentDescription = null, tint = if (selected) HydroCyan else TextSecondary, modifier = Modifier.size(18.dp))
-        Spacer(modifier = Modifier.width(10.dp))
-        Text(tab.title, style = MaterialTheme.typography.titleMedium, color = if (selected) PneumaIce else TextPrimary)
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .width(3.dp)
+                    .height(16.dp)
+                    .clip(RoundedCornerShape(2.dp))
+                    .background(ChristmasColors.StarGold)
+            )
+            Spacer(modifier = Modifier.width(7.dp))
+        }
+        Icon(
+            icon,
+            contentDescription = null,
+            tint = if (selected) ChristmasColors.StarGold else ChristmasColors.FrostIce.copy(alpha = 0.78f),
+            modifier = Modifier.size(18.dp)
+        )
+        Spacer(modifier = Modifier.width(9.dp))
+        Text(
+            tab.title,
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+            color = if (selected) ChristmasColors.SnowWhite else TextPrimary
+        )
     }
 }
 
@@ -800,8 +877,15 @@ private fun SettingsSectionCard(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(12.dp))
-            .background(HydroGlassDark.copy(alpha = 0.72f))
-            .border(1.dp, HydroCardBorder.copy(alpha = 0.5f), RoundedCornerShape(12.dp))
+            .background(
+                Brush.horizontalGradient(
+                    listOf(
+                        ChristmasColors.PineVelvet.copy(alpha = 0.78f),
+                        Color(0xFF1A1420).copy(alpha = 0.74f)
+                    )
+                )
+            )
+            .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
             .padding(14.dp)
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {

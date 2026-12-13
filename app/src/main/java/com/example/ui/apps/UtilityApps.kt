@@ -68,6 +68,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -81,6 +82,7 @@ import com.example.data.SystemRepository
 import com.example.model.PcWindow
 import com.example.model.RecycleBinEntry
 import com.example.model.SystemTelemetry
+import com.example.ui.components.ChristmasColors
 import com.example.ui.components.PcAppIconBadge
 import com.example.ui.theme.AbyssalMidnight
 import com.example.ui.theme.FontaineNavy
@@ -661,29 +663,44 @@ fun BrowserApp(
         webViewRef?.loadUrl(url)
     }
 
-    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF202124))) {
-        // Chrome Top Tab Strip
+    Column(modifier = Modifier.fillMaxSize().background(Color(0xFF0A1B1E))) {
+        // Christmas Frosted Chrome Top Tab Strip
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween,
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF17181B))
+                .background(
+                    Brush.horizontalGradient(
+                        listOf(Color(0xFF061618), Color(0xFF112C29), Color(0xFF280B15))
+                    )
+                )
                 .padding(horizontal = 10.dp, vertical = 4.dp)
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp))
-                    .background(Color(0xFF292A2D))
+                    .background(
+                        Brush.horizontalGradient(
+                            listOf(Color(0xFF153B37), Color(0xFF3E111E))
+                        )
+                    )
+                    .border(
+                        width = 1.dp,
+                        brush = Brush.horizontalGradient(
+                            listOf(ChristmasColors.SnowWhite.copy(alpha = 0.65f), ChristmasColors.StarGold.copy(alpha = 0.72f))
+                        ),
+                        shape = RoundedCornerShape(topStart = 10.dp, topEnd = 10.dp)
+                    )
                     .padding(horizontal = 12.dp, vertical = 5.dp)
             ) {
-                com.example.ui.components.ChromeEmblemIcon(size = 15.dp)
+                com.example.ui.components.ChromeEmblemIcon(size = 16.dp)
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = if (isHomeTab) "New Tab — Chrome" else currentLoadedUrl.removePrefix("https://").removePrefix("http://").take(28),
+                    text = if (isHomeTab) "Noel Tab — Chrome" else currentLoadedUrl.removePrefix("https://").removePrefix("http://").take(28),
                     style = MaterialTheme.typography.labelMedium,
-                    color = Color(0xFFE8EAED),
+                    color = ChristmasColors.SnowWhite,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -692,26 +709,26 @@ fun BrowserApp(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color(0xFF1A73E8).copy(alpha = 0.22f))
-                    .border(1.dp, Color(0xFF8AB4F8).copy(alpha = 0.5f), RoundedCornerShape(8.dp))
+                    .background(ChristmasColors.SantaCrimson.copy(alpha = 0.28f))
+                    .border(1.dp, ChristmasColors.StarGold.copy(alpha = 0.65f), RoundedCornerShape(8.dp))
                     .clickable {
                         onOpenInExternalChrome(if (isHomeTab) "https://www.google.com" else currentLoadedUrl)
                     }
                     .padding(horizontal = 9.dp, vertical = 4.dp)
             ) {
-                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open Chrome App", tint = Color(0xFF8AB4F8), modifier = Modifier.size(13.dp))
+                Icon(Icons.Rounded.OpenInNew, contentDescription = "Open Chrome App", tint = ChristmasColors.StarGold, modifier = Modifier.size(13.dp))
                 Spacer(modifier = Modifier.width(4.dp))
-                Text("Open Real Chrome", style = MaterialTheme.typography.labelSmall, color = Color(0xFF8AB4F8))
+                Text("Open Real Chrome", style = MaterialTheme.typography.labelSmall, color = ChristmasColors.CandleGold)
             }
         }
 
-        // Chrome Omnibox Navigation Bar
+        // Christmas Omnibox Navigation Bar
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF292A2D))
+                .background(Color(0xFF11292B))
                 .padding(horizontal = 8.dp, vertical = 6.dp)
         ) {
             IconButton(
